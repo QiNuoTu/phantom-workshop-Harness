@@ -488,7 +488,12 @@ func _test_threaded_render() -> void:
 	service.connect("rendered", func(_image: Image, _stats: Dictionary) -> void: frames.append(1))
 	service.connect("node_previewed", func(_id: String, _img: Image) -> void: got_preview[0] = true)
 	service.call("request_render")
-	for i in range(300):
+	# 等**墙钟**，不等帧数：headless 下 `process_frame` 跑得飞快，
+	# 300 帧在并行回归里可能只过去几十毫秒 —— 工作线程还没交回帧，
+	# 断言就红了（实测在 6 路并发下偶发，单独跑必过）。这类「按帧等线程结果」
+	# 的写法与墙钟门禁是同一个坑：等的是别的东西，量的却是自己的帧数。
+	var deadline := Time.get_ticks_msec() + 8000
+	while Time.get_ticks_msec() < deadline:
 		if not frames.is_empty():
 			break
 		await process_frame

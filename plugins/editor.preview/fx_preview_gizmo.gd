@@ -143,6 +143,12 @@ func _process(delta: float) -> void:
 func refresh() -> void:
 	if store == null or stage == null:
 		return
+	# **先丢掉上一帧的求值上下文**：`_ctx` 里缓存着「本帧的场景相机」，
+	# 而转 3D 视角时机位正是在两次 refresh 之间变的。
+	# 不清的话，这一帧的选框会拿**上一台机位**算四角 —— 于是在 3D 视角里
+	# 框永远落后一帧：画面已经转了，框还停在原处，按下去还打不中（命中的是旧框）。
+	# 这类错不报错，用户只会说「3D 下控制柄不灵」。
+	_ctx = null
 	_tool = _current_tool()
 	mouse_filter = Control.MOUSE_FILTER_STOP if _accepts_pointer() else Control.MOUSE_FILTER_IGNORE
 	var selected := String(store.selected_id)
@@ -172,8 +178,7 @@ func refresh() -> void:
 	_anchor_screen = _to_screen(_anchor_point(_pose))
 	_has_box = true
 	# 网格与 Z 手柄都按**当前机位**重算：视图缩放、转视角、改 z 都会影响它们。
-	# 上下文每次 refresh 重建一个（`view_camera` 可能刚被面板换掉）。
-	_ctx = null
+	# （上下文已在函数开头重建；这里复用同一份，省掉一次相机解析。）
 	_build_grid()
 	_compute_depth_handle()
 	queue_redraw()
@@ -749,7 +754,10 @@ func _click_select(local: Vector2) -> void:
 
 
 func _panning() -> bool:
-	return _has_view_host() and bool(view_host.get("_panning"))
+	if not _has_view_host() or not view_host.has("_panning"):
+		return false
+	var raw: Variant = view_host.get("_panning")
+	return raw is bool and bool(raw)
 
 
 # ================= 点击选层（命中测试） =================
@@ -974,8 +982,9 @@ func _drag_to(at: Vector2) -> void:
 				var dz := _world_along(pose, Vector3(0.0, 0.0, 1.0), delta_screen)
 				moved["position"] = Vector3(position.x, position.y, position.z + dz)
 			else:
-				var world := _screen_delta_to_world(pose, delta_screen)
-				moved["position"] = position + Vector3(world.x, world.y, 0.0)
+				# 沿「拖动轴」移动整层。3D 视角下轴是相机的 right/up，
+				# 于是屏幕平面里拖动可能同时改到 z —— 那正是「在空间里挪这张纸」。
+				moved["position"] = position + _screen_delta_to_world(pose, delta_screen)
 		"rotate":
 			# 屏幕上绕锚点转过的角度就是 rotation.z 的增量（y 向下，两者同向）。
 			# 按住 Shift 吸附到 15°：美工对齐「正 90°」靠肉眼几乎不可能。
@@ -984,11 +993,7 @@ func _drag_to(at: Vector2) -> void:
 			var v1 := at - pivot
 			if v0.length() > 4.0 and v1.length() > 4.0:
 				var deg := rad_to_deg(atan2(v1.y, v1.x) - atan2(v0.y, v0.x))
-				var rotation: Vector3 = pose.get("rotation", Vector3.ZERO)
-				var next := rotation.z + deg
-				if Input.is_key_pressed(KEY_SHIFT):
-					next = roundf(next / ROTATE_SNAP) * ROTATE_SNAP
-				moved["rotation"] = Vector3(rotation.x, rotation.y, next)
+				moved["rotation"] = _rotate_by(pose, deg)
 		"scale", "scale_edge":
 			# 以锚点为不动点。判据用**到锚点的距离比**，不用 x/y 分量比：
 			# 图层转过 30° 之后，屏幕上的 x 分量不再是它的「宽」，
@@ -1078,31 +1083,74 @@ func _screen_per_world(pose: Dictionary, axis: Vector3) -> Vector2:
 	return b - a
 
 
-## 屏幕位移 → 世界位移（XY）。解一个 2×2 线性方程：屏幕 = J · 世界。
+## 拖动的两条世界轴。
 ##
-## 为什么能直接解：XY 平移不改变锚点的深度（z 与倾角都没变），
-## 所以在锚点处「世界 → 屏幕」对 XY 是**线性**的。J 由两条轴各探一次得到。
-func _screen_delta_to_world(pose: Dictionary, delta_screen: Vector2) -> Vector2:
-	var ax := _screen_per_world(pose, Vector3(1.0, 0.0, 0.0))
-	var ay := _screen_per_world(pose, Vector3(0.0, 1.0, 0.0))
-	var det := ax.x * ay.y - ax.y * ay.x
+##   平视（2D 图层，或 3D 图层但没开 3D 视角）→ 世界 X / Y。
+##     与参数面板上那两个数字一一对应，用户心里也是「左右、上下」。
+##   3D 视角下的 3D 图层 → 相机的 right / up（**屏幕平面**）。
+##
+## 为什么 3D 视角下不能继续用世界 X/Y：机位俯到接近头顶时，世界 X 在屏幕上被
+## 压成一个很短的向量，2×2 求解接近奇异 —— 手一抖图层就飞出去（实测 75° 俯仰下
+## 放大 4 倍、85° 下 11 倍）。屏幕平面对任何机位都不退化，而且「抓住它拖」
+## 本来就是用户的本意（AE 的 3D 视图也是这样）。
+func _drag_axes(pose: Dictionary) -> Array[Vector3]:
+	if not bool(pose.get("is_3d", false)) or view_camera.is_empty():
+		return [Vector3(1.0, 0.0, 0.0), Vector3(0.0, 1.0, 0.0)]
+	var basis := FxCamera.view_basis(view_camera)
+	return [basis["right"], basis["up"]]
+
+
+## 屏幕位移 → 世界位移。解一个 2×2 线性方程：屏幕 = J · 世界。
+##
+## 为什么能直接解：沿两条轴平移不改变锚点的深度（z 与倾角都没变），
+## 所以在锚点处「世界 → 屏幕」对这两个方向是**线性**的。J 由两条轴各探一次得到。
+func _screen_delta_to_world(pose: Dictionary, delta_screen: Vector2) -> Vector3:
+	var axes := _drag_axes(pose)
+	var a := _screen_per_world(pose, axes[0])
+	var b := _screen_per_world(pose, axes[1])
+	var det := a.x * b.y - a.y * b.x
 	if absf(det) < 1e-6:
-		# 退化（机位正对着轴、或 3D 层几乎侧对镜头）：退回画布像素口径。
-		return _screen_to_canvas(_start_mouse + delta_screen) - _screen_to_canvas(_start_mouse)
-	return Vector2(
-		(delta_screen.x * ay.y - delta_screen.y * ay.x) / det,
-		(ax.x * delta_screen.y - ax.y * delta_screen.x) / det)
-
-
-## 屏幕位移在**某一根世界轴**上的分量（用于 Z 推拉 / Shift 轴约束）。
-func _world_along(pose: Dictionary, axis: Vector3, delta_screen: Vector2) -> float:
-	var s := _screen_per_world(pose, axis)
-	if s.length_squared() < 1e-6:
-		return 0.0
-	return delta_screen.dot(s) / s.length_squared()
+		# 退化（两条轴在屏幕上重合）：退回画布像素口径，至少不会跳。
+		var flat := _screen_to_canvas(_start_mouse + delta_screen) - _screen_to_canvas(_start_mouse)
+		return Vector3(flat.x, flat.y, 0.0)
+	var ca := (delta_screen.x * b.y - delta_screen.y * b.x) / det
+	var cb := (a.x * delta_screen.y - a.y * delta_screen.x) / det
+	return axes[0] * ca + axes[1] * cb
 
 
 ## 「改了锚点之后，画面被挪走了多少」（画布像素）。锚点不跳画面关着时才用得上。
+## 屏幕位移在**某一根世界轴**上的分量（Z 推拉 / Shift 轴约束用它）。
+##
+## 与 `_screen_delta_to_world` 的分工：那个把位移**分解到两条轴**上（跟手移动），
+## 这个只沿一根轴取投影（轴约束）。两者用的是同一把尺子
+## `_screen_per_world`（世界 +1 在屏幕上有多长）。
+func _world_along(pose: Dictionary, axis: Vector3, delta_screen: Vector2) -> float:
+	var per := _screen_per_world(pose, axis)
+	if per.length_squared() < 1e-6:
+		return 0.0
+	return delta_screen.dot(per) / per.length_squared()
+
+
+## 旋转手势 → 新的欧拉角（度）。
+##
+## **只改 `rotation.z`**，2D 与 3D 视角都一样。三个理由：
+##
+##   1. 与参数面板上的「自转（顺时针为正）」是同一个数字，改了看得见；
+##   2. 3D 视角下倾斜层绕自身 z 轴转，在屏幕上画的是椭圆弧 —— 这是**对的**：
+##      那张纸确实是在它自己的平面里转，只是你斜着看它（AE 的 Z 旋转同理）；
+##   3. 「绕视线转」在数学上要同时改俯仰/偏航，落到欧拉角上是一组
+##      没有直觉的数字（实测一次 90° 会变成 (-5.7, -4.7, -83.9)），
+##      而且层被转动后透视形状会变 —— 美工看不出自己在改什么。
+##
+## Shift 吸附 15°：0/15/30/45/60/90 是美工真正会对的几档。
+func _rotate_by(pose: Dictionary, deg: float) -> Vector3:
+	var rotation: Vector3 = pose.get("rotation", Vector3.ZERO)
+	var next := rotation.z + deg
+	if Input.is_key_pressed(KEY_SHIFT):
+		next = roundf(next / ROTATE_SNAP) * ROTATE_SNAP
+	return Vector3(rotation.x, rotation.y, next)
+
+
 func _content_shift(before: Dictionary, after: Dictionary) -> Vector2:
 	var fwd_before := _forward_matrix(before)
 	var fwd_after := _forward_matrix(after)
@@ -1156,6 +1204,17 @@ func _push_if_changed(params: Dictionary, pid: String, value: Array) -> void:
 	if current.is_equal_approx(next):
 		return
 	store.apply_param(_node_id, pid, value)
+
+
+## 选中图层在**世界**里的中心（画布像素，含深度）。没有选中时返回 null。
+##
+## 预览面板的「聚焦」用它当环绕中心：那是这一层的锚点（旋转/缩放中心），
+## 也就是用户心里「这一层在哪」。取画布中心或原点都不行 ——
+## 层推到 z=120 或缩到画面角落时，绕原点转等于「转一张远在天边的纸」。
+func selected_world_center() -> Variant:
+	if not _has_box or _pose.is_empty():
+		return null
+	return _anchor_world(_pose)
 
 
 ## 把「正在拖控制柄」这件事报给渲染服务：拖的时候只算当前帧，

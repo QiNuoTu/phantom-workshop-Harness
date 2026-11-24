@@ -89,6 +89,8 @@ python tools/audit_project.py
 | 横切参数组（一个能力同时落到一批节点） | `scripts/graph/kernel/fx_param_groups.gd` |
 | 图层变换（位置/锚点/缩放/旋转/不透明度） | `plugins/core.layer/fx_layer.gd` |
 | 预览选框 / 点选命中 / 3D 视角 | `plugins/editor.preview/fx_preview_gizmo.gd`、`fx_preview_panel.gd` |
+| 3D 视角的相机（环绕/推拉/平移机位/聚焦） | `fx_preview_panel.gd` 的 `_view_camera` / `orbit_by` / `dolly_view3d` / `pan_view3d` / `focus_view3d` |
+| 相机的右/上/前与欧拉换算（唯一一份） | `plugins/core.camera/fx_camera.gd` 的 `view_basis` / `rotation_basis` / `rotation_euler` |
 | 选框的几何（唯一约定：uv → 画布像素） | `fx_preview_gizmo.gd` 的 `_forward_matrix` / `_screen_per_world`；对拍见 `tests/test_fx_gizmo_geometry.gd` |
 | 测试工程（16 块板块） | `tools/make_bench.gd` → `examples/demo/测试工程.fxproj`；说明见 `docs/测试工程.md` |
 | 工程整洁度门禁 | `tools/audit_project.py` |

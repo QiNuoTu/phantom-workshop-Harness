@@ -123,6 +123,8 @@ func _run() -> void:
 	_test_drag_rotate()
 	_test_drag_anchor()
 	_test_drag_depth()
+	_test_drag_extreme_camera()
+	_test_rotate_in_3d_view()
 	_test_cancel_with_escape()
 
 	print("----")
@@ -616,3 +618,96 @@ func _test_cancel_with_escape() -> void:
 	var pos := _layer_pos("n_front")
 	_check(pos.length() < 0.5, "Esc 之后位姿回到拖动之前（%s）" % str(pos))
 	_check(gizmo._drag_mode.is_empty(), "Esc 之后不再处于拖动状态")
+
+
+# ================= 极端机位：屏幕平面拖动 =================
+
+## 近俯视机位（俯仰 75°）+ 大偏航：世界 XY 在屏幕上被压扁，
+## 「按世界轴解 2×2」在这里会放大 4 倍以上（85° 时 11 倍）——
+## 表现是「手一动层就飞」。判据仍然是那条唯一的：锚点标记必须跟着鼠标。
+func _test_drag_extreme_camera() -> void:
+	print("-- 大俯仰机位下拖动（俯仰 60°）")
+	_reset("n_front")
+	store.apply_param("n_front", "layer_3d", true)
+	store.apply_param("n_front", "layer_position", [0.0, 0.0, 30.0])
+	store.set_selection("n_front")
+	var yaw := deg_to_rad(120.0)
+	var pitch := deg_to_rad(60.0)
+	gizmo.view_camera = {
+		"position": [sin(yaw) * cos(pitch) * 420.0, -sin(pitch) * 420.0,
+			cos(yaw) * cos(pitch) * 420.0],
+		"target": [0.0, 0.0, 0.0], "fov": FxCamera.DEFAULT_FOV, "ortho": false, "zoom": 1.0,
+	}
+	gizmo.refresh()
+	_check(gizmo._has_box, "极端机位下仍画得出选框")
+	var anchor_before: Vector2 = gizmo._anchor_screen
+	var center := _box_center_screen()
+	var delta := Vector2(31.0, -19.0)
+	_press(center, true)
+	_check(gizmo._drag_mode == "move", "极端机位下按内部进入移动（%s）" % gizmo._drag_mode)
+	_motion(center + delta)
+	_check(gizmo._anchor_screen.distance_to(anchor_before + delta) <= 1.5,
+		"极端机位下锚点标记仍跟手（偏 %.2f px）"
+			% gizmo._anchor_screen.distance_to(anchor_before + delta))
+	_press(center + delta, false)
+	# 拖完框还得和画面对得上（同一台机位）。
+	var got := PackedVector2Array()
+	for corner in gizmo._corners:
+		got.append(view.screen_to_canvas(corner))
+	var pose: Dictionary = FxLayerXform.pose_of(_params("n_front"), Vector2i(W, H))
+	var worst := _worst(got, _expected_3d(pose, gizmo.view_camera))
+	_near(got.size() == 4 and worst <= EPS, worst, "拖完之后选框仍与画面同源")
+	gizmo.view_camera = {}
+	_reset("n_front")
+
+
+# ================= 3D 视角下旋转：绕视线 =================
+
+## 3D 视角下拖旋转手柄：**改的仍然是 `rotation.z`**（层自身平面内的自转）。
+##
+## 为什么不是「绕视线转」：那要同时改俯仰/偏航，落到面板上是三个看不懂的数字
+## （实测一次 90° 会变成 (-5.7, -4.7, -83.9)），而且层的透视形状会变 ——
+## 用户看不出自己改了什么。倾斜层绕自身 z 转在屏幕上画椭圆弧，那是对的。
+## 这条断言钉住「拖多少，面板上的 Z 就变多少」。
+func _test_rotate_in_3d_view() -> void:
+	print("-- 3D 视角下旋转（写自身 Z 轴）")
+	_reset("n_front")
+	store.apply_param("n_front", "layer_3d", true)
+	store.apply_param("n_front", "layer_rotation", [26.0, 0.0, 0.0])
+	store.set_selection("n_front")
+	gizmo.view_camera = {
+		"position": [60.0, -40.0, 170.0], "target": [0.0, 0.0, 0.0],
+		"fov": FxCamera.DEFAULT_FOV, "ortho": false, "zoom": 1.0,
+	}
+	gizmo.refresh()
+	var before := _layer_rot("n_front")
+	var center := _box_center_screen()
+	var corner: Vector2 = gizmo._corners[0]
+	var handle := corner + (corner - center).normalized() * FxPreviewGizmo.ROTATE_RADIUS
+	_press(handle, true)
+	_check(gizmo._drag_mode == "rotate", "3D 视角下按角外圈进入旋转（%s）" % gizmo._drag_mode)
+	# 绕**锚点**把鼠标点到「顺时针 90°」的位置（`_drag_to` 用的就是锚点当枢轴；
+	# 用选框中心当枢轴会差几度，因为倾斜层的重心不是锚点的投影）。
+	# 屏幕 y 向下，顺时针 = atan2 增大。
+	var pivot := _anchor_screen()
+	var v := handle - pivot
+	var target := pivot + Vector2(-v.y, v.x)
+	_motion(target)
+	_press(target, false)
+	var after := _layer_rot("n_front")
+	_check(absf((after.z - before.z) - 90.0) <= 3.0,
+		"自转增加了约 90°（%.1f → %.1f）" % [before.z, after.z])
+	_check(absf(after.x - before.x) < 0.01 and absf(after.y - before.y) < 0.01,
+		"俯仰/偏航没被顺带改掉（%s）" % str(after))
+	gizmo.view_camera = {}
+	_reset("n_front")
+
+
+## 选框第 0 个角相对锚点的**屏幕角**（弧度，y 向下，顺时针为正）。
+func _corner_screen_angle() -> float:
+	return (gizmo._corners[0] - _anchor_screen()).angle()
+
+
+func _anchor_screen() -> Vector2:
+	return view.canvas_to_screen(gizmo._anchor_point(gizmo._pose))
+

@@ -319,6 +319,64 @@ static func anchor_world(pose: Dictionary, canvas: Vector2i) -> Vector3:
 		offset.z if bool(pose.get("is_3d", false)) else 0.0)
 
 
+## 相机的世界基向量（单位向量）。屏幕映射约定与 `project_world` 同一把尺子：
+##
+##   +right → 屏幕 x 增大（向右）
+##   +up    → 屏幕 y 增大（**向下**：这个工程的 y 轴朝下）
+##   +forward → 从镜头指向目标（朝画面里）
+##
+## 为什么要有这个入口：预览窗的「沿屏幕平面拖动」「中键平移机位」
+## 都要把屏幕位移换成世界位移。**这两处绝不能自己再算一遍**右/上/前 ——
+## 一旦与 `view_matrix` 的取法不同（`right = forward × up`、`cam_up = right × forward`），
+## 拖动的方向会和画面对不上，而且只在倾斜机位下才看得出来。
+## 改 `view_matrix` 时必须同时改这里，`test_fx_gizmo_geometry` 有对拍。
+static func view_basis(camera: Dictionary) -> Dictionary:
+	var pos: Array = camera.get("position", [0.0, 0.0, 1.0])
+	var tgt: Array = camera.get("target", [0.0, 0.0, 0.0])
+	var eye := Vector3(float(pos[0]), float(pos[1]), float(pos[2]))
+	var at := Vector3(float(tgt[0]), float(tgt[1]), float(tgt[2]))
+	var forward := at - eye
+	if forward.length_squared() < 0.000001:
+		forward = Vector3(0, 0, -1)
+	forward = forward.normalized()
+	var up := Vector3(0, 1, 0)
+	if absf(forward.dot(up)) > 0.9995:
+		up = Vector3(0, 0, 1)
+	var right := forward.cross(up)
+	if right.length_squared() < 0.000001:
+		right = Vector3(1, 0, 0)
+	right = right.normalized()
+	return {
+		"right": right,
+		"up": right.cross(forward).normalized(),
+		"forward": forward,
+	}
+
+
+## 位姿的欧拉角（度）→ Godot `Basis`。
+##
+## **顺序只有一种：ZYX**（= `Rz·Ry·Rx`，与 `rotation_matrix()` 逐字一致）。
+## 这是本条管线最容易踩的坑：换一种欧拉顺序不报错，只是「转出来的方向和
+## 你在面板里填的数字不一样」。`tests/_probe_euler.gd` 的结论是 ZYX 能往返，
+## 其余五种都不能 —— 而 `test_fx_gizmo_geometry` 把往返钉进了回归。
+##
+## 列排法也要注意：`rotation_matrix()` 是**行主序**（`M·v`），
+## 而 Godot 的 `Basis` 用列，所以构造时把行转成列（`Vector3(m0, m3, m6)` …）。
+static func rotation_basis(rotation: Vector3) -> Basis:
+	var m := rotation_matrix(rotation.z, rotation.x, rotation.y)
+	return Basis(
+		Vector3(m[0], m[3], m[6]),
+		Vector3(m[1], m[4], m[7]),
+		Vector3(m[2], m[5], m[8]))
+
+
+## `rotation_basis()` 的逆：任意 `Basis` → 本管线的欧拉角（度）。
+## 用来把「绕视线转」这种矩阵级操作写回参数面板的三个数字。
+static func rotation_euler(basis_in: Basis) -> Vector3:
+	var e := basis_in.get_euler(EULER_ORDER_ZYX)
+	return Vector3(rad_to_deg(e.x), rad_to_deg(e.y), rad_to_deg(e.z))
+
+
 ## 8 元单应 → 6 元仿射（仅当第三行是 (0,0,1) 的量级时可表示）。
 ##
 ## **元素顺序是这条管线唯一容易搞错的地方**：单应按行主序是

@@ -111,6 +111,7 @@ func _run() -> void:
 	await _test_interaction_flag()
 	await _test_view3d()
 	await _test_z_handle()
+	await _test_view3d_camera()
 	await _test_playback_resume()
 	await _test_playback_3d()
 	await _test_orbit_reuse()
@@ -526,6 +527,134 @@ func _test_exit_unsubscribes() -> void:
 		still_connected = store.changed.is_connected(preview._on_store_changed)
 	_check(not still_connected,
 		"面板释放后不再订阅 store.changed（否则退出阶段可能打到已释放对象）")
+
+
+## 3D 视角的**相机操作**：滚轮推拉 / 中键平移机位 / 环绕跟手 / 聚焦。
+##
+## 为什么这一组必须单列：它们全是「手势 → 状态」的映射，画面上看不出来
+## （画面只会告诉你「变了」，不会告诉你「变对了没有」）。旧实现里：
+##   · 滚轮在 3D 下还在缩放 2D 视图（透视一点没变，用户以为缩放失效）；
+##   · 中键在 3D 下平移 2D 视图（画面被裁一块，相机没动）；
+##   · 环绕方向与手指相反（拖右，画面往左跑）。
+## 三条都不会报错，只会被描述成「3D 摄像机控制不直观」。
+func _test_view3d_camera() -> void:
+	print("-- 3D 相机操作")
+	preview.set_view3d(true)
+	preview.reset_view3d()
+	await _wait(4)
+	var canvas: Vector2i = preview._doc_canvas()
+	var focal := FxCamera.auto_distance(FxCamera.DEFAULT_FOV, canvas)
+
+	# ---- 1. 滚轮 = 推拉机位（不是放大像素）
+	var zoom_before := preview.view_scale()
+	var dist_before := preview._view3d_distance
+	if dist_before <= 0.001:
+		dist_before = focal
+	preview.handle_preview_input(_wheel(MOUSE_BUTTON_WHEEL_UP, preview._stage.size * 0.5))
+	_check(preview._view3d_distance < dist_before - 0.5,
+		"3D 视角下滚轮推近（%.1f → %.1f）" % [dist_before, preview._view3d_distance])
+	_check(absf(preview.view_scale() - zoom_before) < 0.0001,
+		"3D 视角下滚轮不改 2D 视图倍率（%.3f）" % preview.view_scale())
+
+	# ---- 2. 2D 视角下滚轮仍然是缩放视图（别把老行为改坏）
+	preview.set_view3d(false)
+	await _wait(2)
+	var dist_after_off := preview._view3d_distance
+	var zoom2 := preview.view_scale()
+	preview.handle_preview_input(_wheel(MOUSE_BUTTON_WHEEL_UP, preview._stage.size * 0.5))
+	_check(preview.view_scale() > zoom2 + 0.001,
+		"2D 视角下滚轮仍然缩放视图（%.3f → %.3f）" % [zoom2, preview.view_scale()])
+	_check(absf(preview._view3d_distance - dist_after_off) < 0.001,
+		"2D 视角下滚轮不动机位距离")
+	preview.set_fit_view()
+
+	# ---- 3. 中键 = 平移兴趣点（不是平移 2D 视图）
+	preview.set_view3d(true)
+	preview.reset_view3d()
+	await _wait(4)
+	var target_before := preview._view3d_target
+	var pan_before := preview._view_pan
+	preview.handle_preview_input(_button(MOUSE_BUTTON_MIDDLE, true, preview._stage.size * 0.5))
+	preview._input(_mm_event(preview._stage.size * 0.5 + Vector2(24.0, -12.0),
+		Vector2(24.0, -12.0)))
+	preview.handle_preview_input(_button(MOUSE_BUTTON_MIDDLE, false,
+		preview._stage.size * 0.5 + Vector2(24.0, -12.0)))
+	_check(preview._view3d_target != target_before,
+		"3D 视角下中键拖动平移了兴趣点（%s → %s）" % [
+			str(target_before), str(preview._view3d_target)])
+	_check(preview._view_pan.is_equal_approx(pan_before),
+		"3D 视角下中键不再平移 2D 视图（%s）" % str(preview._view_pan))
+
+	# ---- 4. 环绕跟手：拖右 → 画面上的点往右走
+	preview.reset_view3d()
+	preview._view3d_yaw = 0.0
+	preview._view3d_pitch = 0.0
+	preview._publish_view_camera()
+	await _wait(2)
+	var probe_point := Vector3(50.0, 0.0, 0.0)
+	var before_x := _screen_x(preview, probe_point)
+	preview.orbit_by(Vector2(60.0, 0.0))
+	var after_x := _screen_x(preview, probe_point)
+	_check(after_x > before_x + 0.5,
+		"右拖 → 画面向右移（屏幕 x %.1f → %.1f）" % [before_x, after_x])
+	preview.reset_view3d()
+	preview._view3d_yaw = 0.0
+	preview._view3d_pitch = 0.0
+	preview._publish_view_camera()
+	await _wait(2)
+	var before_y := _screen_y(preview, Vector3(0.0, 40.0, 0.0))
+	preview.orbit_by(Vector2(0.0, 40.0))
+	var after_y := _screen_y(preview, Vector3(0.0, 40.0, 0.0))
+	_check(after_y > before_y + 0.5,
+		"下拖 → 画面向下移（屏幕 y %.1f → %.1f）" % [before_y, after_y])
+
+	# ---- 5. 聚焦：兴趣点挪到选中层的锚点，距离拉近
+	await _select("pose_2d")
+	preview.focus_view3d()
+	await _wait(2)
+	var center: Variant = gizmo.selected_world_center()
+	_check(center is Vector3, "选中层能报出世界中心")
+	if center is Vector3:
+		_check(preview._view3d_target.distance_to(center as Vector3) < 0.01,
+			"聚焦把兴趣点移到选中层（%s）" % str(preview._view3d_target))
+	_check(preview._view3d_distance > 0.0 and preview._view3d_distance < focal,
+		"聚焦把机位拉近（%.1f < 焦距 %.1f）" % [preview._view3d_distance, focal])
+	preview.reset_view3d()
+	preview.set_view3d(false)
+	await _wait(4)
+
+
+func _wheel(button: int, at: Vector2) -> InputEventMouseButton:
+	var mb := InputEventMouseButton.new()
+	mb.button_index = button
+	mb.pressed = true
+	mb.position = at
+	return mb
+
+
+func _button(button: int, pressed: bool, at: Vector2) -> InputEventMouseButton:
+	var mb := InputEventMouseButton.new()
+	mb.button_index = button
+	mb.pressed = pressed
+	mb.position = at
+	return mb
+
+
+func _mm_event(at: Vector2, relative: Vector2) -> InputEventMouseMotion:
+	var mm := InputEventMouseMotion.new()
+	mm.position = at
+	mm.relative = relative
+	return mm
+
+
+func _screen_x(panel: FxPreviewPanel, world: Vector3) -> float:
+	var got: Dictionary = FxCamera.project_world(panel._view_camera(), panel._doc_canvas(), world)
+	return float((got.get("screen", Vector2.ZERO) as Vector2).x)
+
+
+func _screen_y(panel: FxPreviewPanel, world: Vector3) -> float:
+	var got: Dictionary = FxCamera.project_world(panel._view_camera(), panel._doc_canvas(), world)
+	return float((got.get("screen", Vector2.ZERO) as Vector2).y)
 
 
 ## 等下一张 3D 帧（视角求值是异步合并的，不能按帧数等）。

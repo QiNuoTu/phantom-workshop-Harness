@@ -37,6 +37,12 @@ var _last_canvas := Vector2i.ZERO
 const ZOOM_MIN := 0.02
 const ZOOM_MAX := 16.0
 const ZOOM_STEP := 1.15
+## 环绕灵敏度：每像素多少度。0.45 在 290px 宽的栏里「拖过半屏约 65°」，
+## 够快又不至于一抖就过头。
+const ORBIT_DEG_PER_PX := 0.45
+## 滚轮推拉一格的倍率（<1 靠近）。1.12 与 2D 的 ZOOM_STEP 同量级，
+## 手感一致：一格一步，不会「一格跳过半个画布」。
+const DOLLY_STEP := 1.12
 
 # ================= 3D 视角（预览专用机位） =================
 #
@@ -53,10 +59,17 @@ var _view3d_yaw: float = 22.0
 var _view3d_pitch: float = 16.0
 ## 0 = 自动（与画布 1:1 的机位距离，和默认相机一致）。
 var _view3d_distance: float = 0.0
+## 环绕中心（世界像素）。默认原点；「聚焦选中」会把它挪到那一层的锚点。
+##
+## 为什么必须有它：只绕原点转的话，把一层推到画面角落就再也「看不清」它 ——
+## 想绕着它看，只能把整台相机往那边挪。AE 的 Orbit 也是绕「兴趣点」转。
+var _view3d_target := Vector3.ZERO
 var _view3d_button: Button
 var _view3d_hud: PanelContainer
 var _view3d_label: Label
 var _orbiting: bool = false
+## 3D 视角下中键拖动 = 平移机位（不是平移 2D 视图）。
+var _panning_view3d: bool = false
 ## 角度变了、还没求值。拖动中按「上一次实测耗时」合并成一次，松手再出精确帧。
 var _orbit_pending: bool = false
 var _orbit_wait: float = 0.0
@@ -386,36 +399,103 @@ func _view_camera() -> Dictionary:
 	var yaw := deg_to_rad(_view3d_yaw)
 	var pitch := deg_to_rad(clampf(_view3d_pitch, -85.0, 85.0))
 	var cos_p := cos(pitch)
+	var eye := _view3d_target + Vector3(sin(yaw) * cos_p * dist, -sin(pitch) * dist,
+		cos(yaw) * cos_p * dist)
 	return {
-		"position": [sin(yaw) * cos_p * dist, -sin(pitch) * dist, cos(yaw) * cos_p * dist],
-		"target": [0.0, 0.0, 0.0],
+		"position": [eye.x, eye.y, eye.z],
+		"target": [_view3d_target.x, _view3d_target.y, _view3d_target.z],
 		"fov": fov,
 		"ortho": false,
 		"zoom": 1.0,
 	}
 
 
-## 绕 Z 轴环绕（水平拖动）／抬头低头（垂直拖动）。
+## 绕「兴趣点」环绕：**画面跟着手指走**（抓住画面拖的手感）。
+##
+## 符号是实测定的，不是推的 —— 这一件事最容易「想对了做反了」，而且不会报错，
+## 只会被描述成「3D 视角不直观」。判据只有一条：拖动之后，
+## **原来在画面右上方的那个点，应该继续往右/往下走**。
+##   · 右拖 → yaw 增：绕到目标右侧，画面上偏右的点继续向右（实测 146 → 150 px）；
+##   · 下拖 → pitch 减：镜头压低，画面上偏下的点继续向下。
+## `test_fx_preview_interaction` 的「环绕跟手」两条断言把这两个方向钉住了。
 ##
 ## 这里**只改角度、不立刻求值**：鼠标事件一秒几十个，每次都同步算一帧
-## （示范工程上百毫秒）会让界面彻底卡住。真正的求值在 `_process` 里按实测耗时
+## （测试工程上百毫秒）会让界面彻底卡住。真正的求值在 `_process` 里按实测耗时
 ## 合并成一次 —— 拖动中看到的是「比手指慢半拍但连续」，松手后才出精确帧。
 func orbit_by(relative: Vector2, dolly: float = 0.0) -> void:
 	if not _view3d_on:
 		return
-	_view3d_yaw = fmod(_view3d_yaw + relative.x * 0.45, 360.0)
-	_view3d_pitch = clampf(_view3d_pitch - relative.y * 0.45, -85.0, 85.0)
+	_view3d_yaw = fmod(_view3d_yaw + relative.x * ORBIT_DEG_PER_PX, 360.0)
+	_view3d_pitch = clampf(_view3d_pitch - relative.y * ORBIT_DEG_PER_PX, -85.0, 85.0)
 	if absf(dolly) > 0.0001:
-		var canvas := _doc_canvas()
-		var focal := maxf(1.0, FxCamera.auto_distance(FxCamera.DEFAULT_FOV, canvas))
-		var base := _view3d_distance
-		if base <= 0.001:
-			base = focal
-		# 推拉范围按焦距的倍数算：0.15×（贴脸）到 20×（看全整张图）。
-		_view3d_distance = clampf(base * (1.0 + dolly * 0.01), focal * 0.15, focal * 20.0)
+		dolly_view3d(1.0 + dolly * 0.01)
 	_sync_view3d_hud()
 	_publish_view_camera()
 	_orbit_pending = true
+
+
+## 推拉（滚轮 / Shift+右键）。`factor < 1` 靠近，`> 1` 远离。
+##
+## 距离按**焦距的倍数**夹住：0.15×（贴脸看细节）到 20×（看全整张图）。
+## 夹的是「像素距离」，不是「视场角」—— 改 fov 会改变透视强度，
+## 而那与「相机后退」是两件事，用户不该在查看器里意外改掉透视。
+func dolly_view3d(factor: float) -> void:
+	if not _view3d_on or factor <= 0.0:
+		return
+	var canvas := _doc_canvas()
+	var focal := maxf(1.0, FxCamera.auto_distance(FxCamera.DEFAULT_FOV, canvas))
+	var base := _view3d_distance
+	if base <= 0.001:
+		base = focal
+	_view3d_distance = clampf(base * factor, focal * 0.15, focal * 20.0)
+	_sync_view3d_hud()
+	_publish_view_camera()
+	_orbit_pending = true
+
+
+## 3D 视角下中键拖动 = **平移机位（兴趣点）**，不是平移 2D 视图。
+##
+## 为什么必须分开：2D 的 `_view_pan` 只是把图像矩形挪一挪，相机一点没动；
+## 在 3D 视角下那样做，用户看到的是「画面被裁掉一块」，而选框与内容仍按原机位画 ——
+## 于是「中键一拖就不对劲」。这里改成真正把兴趣点沿**屏幕平面**挪：
+## 屏幕上 `delta` 像素对应世界 `delta × 距离/焦距`。
+func pan_view3d(delta: Vector2) -> void:
+	if not _view3d_on:
+		return
+	var canvas := _doc_canvas()
+	var focal := maxf(1.0, FxCamera.auto_distance(FxCamera.DEFAULT_FOV, canvas))
+	var dist := _view3d_distance
+	if dist <= 0.001:
+		dist = focal
+	var per_px := dist / focal
+	var basis := FxCamera.view_basis(_view_camera())
+	var right: Vector3 = basis["right"]
+	var up: Vector3 = basis["up"]
+	_view3d_target -= (right * delta.x + up * delta.y) * per_px
+	_sync_view3d_hud()
+	_publish_view_camera()
+	_orbit_pending = true
+
+
+## 把兴趣点挪到「当前选中图层的锚点」并拉近到看得清的距离。
+##
+## 为什么用选框的锚点世界坐标：那是这一层在空间里的**旋转中心**，
+## 也是用户心里「这一层在哪」。取画布中心或原点都不行 ——
+## 层推到 z=120 或在画面角落时，绕原点转等于「转一张远在天边的纸」。
+func focus_view3d() -> void:
+	if not _view3d_on or gizmo == null:
+		return
+	var center: Variant = gizmo.call("selected_world_center")
+	if not center is Vector3:
+		return
+	_view3d_target = center as Vector3
+	var canvas := _doc_canvas()
+	var focal := maxf(1.0, FxCamera.auto_distance(FxCamera.DEFAULT_FOV, canvas))
+	# 0.55×焦距：整层基本占满画面，又留出转视角的余量。
+	_view3d_distance = focal * 0.55
+	_sync_view3d_hud()
+	_publish_view_camera()
+	_request_view3d(true)
 
 
 ## 把机位同步给选框：否则 3D 视角下选框还按文档相机画，框和画面对不上。
@@ -639,7 +719,7 @@ func _sync_view3d_hud() -> void:
 	var focal := maxf(1.0, FxCamera.auto_distance(FxCamera.DEFAULT_FOV, _doc_canvas()))
 	# 这一行是**固定成本**：它一长，右边的「复位」就被挤出面板（290px 的栏）。
 	# 所以只留两个角度，距离按「焦距的倍数」且只在非自动时才写出来。
-	var text := "3D %d°/%d°" % [int(round(_view3d_yaw)), int(round(_view3d_pitch))]
+	var text := "%d° %d°" % [int(round(_view3d_yaw)), int(round(_view3d_pitch))]
 	if dist > 0.001:
 		text += " · %.2f×" % (dist / focal)
 	if _view3d_ms > 1.0:
@@ -658,7 +738,7 @@ func _sync_view3d_hud() -> void:
 		_view3d_hud.tooltip_text = "当前没有任何图层打开「3D 图层」——绕合成转是看不出变化的。" \
 			+ "\n给某一层打开 3D 开关并设一个非零的位置 Z，它就会跟着机位动。"
 	else:
-		_view3d_hud.tooltip_text = "3D %d°/%d°\n右键拖动：环绕　·　Shift+右键：推拉距离\n拖动绿色 Z 手柄：改这一层的深度\n（播放期间显示平坦帧：逐帧重投影会把播放卡死）" \
+		_view3d_hud.tooltip_text = "3D 视角 %d° / %d°（水平 / 俯仰）\n滚轮：推拉　·　中键拖动：平移机位\n右键拖动：环绕（画面跟手）　·　Shift+右键：推拉\nF 或「聚焦」：绕选中图层看\n拖动绿色 Z 手柄：改这一层的深度\n（播放期间重投影是低频的：逐帧重投影会把播放卡死）" \
 			% [int(round(_view3d_yaw)), int(round(_view3d_pitch))]
 	_view3d_label.text = text
 
@@ -686,6 +766,7 @@ func reset_view3d() -> void:
 	_view3d_yaw = 22.0
 	_view3d_pitch = 16.0
 	_view3d_distance = 0.0
+	_view3d_target = Vector3.ZERO
 	_sync_view3d_hud()
 	_publish_view_camera()
 	_request_view3d(true)
@@ -769,11 +850,20 @@ func handle_preview_input(event: InputEvent) -> bool:
 		match mb.button_index:
 			MOUSE_BUTTON_WHEEL_UP:
 				if mb.pressed:
-					zoom_at(mb.position, ZOOM_STEP)
+					# 3D 视角下滚轮 = **推拉相机**，不是放大像素。
+					# 放大像素在 3D 里是错的：透视一点没变，只是图变大了 ——
+					# 用户会读成「缩放不生效 / 一缩放框就和画面对不上」。
+					if _view3d_on:
+						dolly_view3d(1.0 / DOLLY_STEP)
+					else:
+						zoom_at(mb.position, ZOOM_STEP)
 				return true
 			MOUSE_BUTTON_WHEEL_DOWN:
 				if mb.pressed:
-					zoom_at(mb.position, 1.0 / ZOOM_STEP)
+					if _view3d_on:
+						dolly_view3d(DOLLY_STEP)
+					else:
+						zoom_at(mb.position, 1.0 / ZOOM_STEP)
 				return true
 			MOUSE_BUTTON_RIGHT:
 				# 右键拖动 = 环绕（只在 3D 视角下）。选右键是因为左键已经被
@@ -785,6 +875,12 @@ func handle_preview_input(event: InputEvent) -> bool:
 				mouse_default_cursor_shape = Control.CURSOR_MOVE if _orbiting else Control.CURSOR_ARROW
 				return true
 			MOUSE_BUTTON_MIDDLE:
+				if _view3d_on:
+					# 3D 视角下中键 = 平移**机位**（见 pan_view3d 的说明）。
+					_panning_view3d = mb.pressed
+					mouse_default_cursor_shape = Control.CURSOR_DRAG \
+						if _panning_view3d else Control.CURSOR_ARROW
+					return true
 				_panning = mb.pressed
 				if mb.pressed and _view_fit:
 					# 从「适应」切到自由视图：先把当前倍率钉住，画面才不会跳一下。
@@ -805,6 +901,17 @@ func handle_preview_input(event: InputEvent) -> bool:
 ## 中键拖动用 `_input` 而不是 stage 的 gui_input：拖出预览区（甚至拖到别的面板上）
 ## 仍然要跟手，否则手腕一动画面就停住，非常难用。右键环绕同理。
 func _input(event: InputEvent) -> void:
+	# 3D 视角下 F = 聚焦选中层。只在鼠标停在预览区时生效：
+	# 这是**局域**快捷键，抢走全局 F（别处可能是「适应窗口」之类）会很难解释。
+	if _view3d_on and event is InputEventKey:
+		var key := event as InputEventKey
+		if key.pressed and not key.echo and key.keycode == KEY_F \
+				and not key.ctrl_pressed and not key.alt_pressed and not key.shift_pressed:
+			if _stage != null and is_visible_in_tree() \
+					and _stage.get_global_rect().has_point(get_global_mouse_position()):
+				focus_view3d()
+				get_viewport().set_input_as_handled()
+				return
 	if _orbiting:
 		if event is InputEventMouseMotion:
 			var mm := event as InputEventMouseMotion
@@ -816,6 +923,17 @@ func _input(event: InputEvent) -> void:
 			var rm := event as InputEventMouseButton
 			if rm.button_index == MOUSE_BUTTON_RIGHT and not rm.pressed:
 				_orbiting = false
+				mouse_default_cursor_shape = Control.CURSOR_ARROW
+				_request_view3d(true)
+		return
+	if _panning_view3d:
+		if event is InputEventMouseMotion:
+			pan_view3d((event as InputEventMouseMotion).relative)
+			return
+		if event is InputEventMouseButton:
+			var pm := event as InputEventMouseButton
+			if pm.button_index == MOUSE_BUTTON_MIDDLE and not pm.pressed:
+				_panning_view3d = false
 				mouse_default_cursor_shape = Control.CURSOR_ARROW
 				_request_view3d(true)
 		return
@@ -856,8 +974,14 @@ func _build_view3d_hud() -> void:
 	_view3d_label = FxUiKit.label("", 10, FxUiKit.TEXT)
 	_view3d_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	row.add_child(_view3d_label)
-	var reset := FxUiKit.flat_button("复位", "回到默认的斜上方 22° / 16°", 10)
-	reset.custom_minimum_size = Vector2(34, 20)
+	# 两个动作按钮：**聚焦**（把兴趣点挪到选中层）与**复位**（回到默认斜上方）。
+	# 聚焦是 3D 视角最常用的一步：层推到角落之后，不聚焦就只能瞎转。
+	var focus := FxUiKit.flat_button("聚焦", "把兴趣点移到选中图层，并拉近到看得清（F）", 10)
+	focus.custom_minimum_size = Vector2(30, 20)
+	focus.pressed.connect(focus_view3d)
+	row.add_child(focus)
+	var reset := FxUiKit.flat_button("复位", "回到默认的斜上方 22° / 16°、兴趣点回原点", 10)
+	reset.custom_minimum_size = Vector2(30, 20)
 	reset.pressed.connect(reset_view3d)
 	row.add_child(reset)
 	_sync_view3d_hud()
@@ -949,6 +1073,8 @@ func _process(delta: float) -> void:
 	# 否则拖动状态会永久卡住，之后鼠标一动画面就跟着漂。
 	if _orbiting and not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
 		_orbiting = false
+	if _panning_view3d and not Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE):
+		_panning_view3d = false
 		mouse_default_cursor_shape = Control.CURSOR_ARROW
 		_request_view3d(true)
 	if _panning and not Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE):
