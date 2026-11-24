@@ -477,6 +477,44 @@ func pan_view3d(delta: Vector2) -> void:
 	_orbit_pending = true
 
 
+## 从某一根世界轴看过去（点轴指示器的端点）。再点同一根 = 回到默认斜视。
+##
+## 为什么值得做：3D 视角里「我现在到底是偏航了还是俯仰了」几乎没法用眼睛判断，
+## 而「正对 X 轴看」是一个**可验证**的状态 —— 对齐、检查厚度、确认没歪，都靠它。
+## y 轴取「从上往下看」：这个工程的 y 朝下，美工心里的「顶视」就是从上往下。
+func look_along(axis: String) -> void:
+	if not _view3d_on:
+		return
+	var dir := Vector3.ZERO
+	match axis:
+		"x": dir = Vector3(1.0, 0.0, 0.0)
+		"y": dir = Vector3(0.0, -1.0, 0.0)
+		"z": dir = Vector3(0.0, 0.0, 1.0)
+		_: return
+	var want_pitch := rad_to_deg(asin(clampf(-dir.y, -1.0, 1.0)))
+	var want_yaw := rad_to_deg(atan2(dir.x, dir.z))
+	# 已经在这个视角 → 再点一次回默认（来回切换比记两个按钮省事）。
+	if absf(_angle_delta(_view3d_yaw, want_yaw)) < 2.0 \
+			and absf(_view3d_pitch - want_pitch) < 2.0:
+		reset_view3d()
+		return
+	_view3d_yaw = want_yaw
+	_view3d_pitch = clampf(want_pitch, -85.0, 85.0)
+	_sync_view3d_hud()
+	_publish_view_camera()
+	_request_view3d(true)
+
+
+## 两个角度之间的最小差（度），处理 0/360 跨界。
+func _angle_delta(a: float, b: float) -> float:
+	var d := fmod(a - b, 360.0)
+	if d > 180.0:
+		d -= 360.0
+	if d < -180.0:
+		d += 360.0
+	return d
+
+
 ## 把兴趣点挪到「当前选中图层的锚点」并拉近到看得清的距离。
 ##
 ## 为什么用选框的锚点世界坐标：那是这一层在空间里的**旋转中心**，
@@ -738,7 +776,7 @@ func _sync_view3d_hud() -> void:
 		_view3d_hud.tooltip_text = "当前没有任何图层打开「3D 图层」——绕合成转是看不出变化的。" \
 			+ "\n给某一层打开 3D 开关并设一个非零的位置 Z，它就会跟着机位动。"
 	else:
-		_view3d_hud.tooltip_text = "3D 视角 %d° / %d°（水平 / 俯仰）\n滚轮：推拉　·　中键拖动：平移机位\n右键拖动：环绕（画面跟手）　·　Shift+右键：推拉\nF 或「聚焦」：绕选中图层看\n拖动绿色 Z 手柄：改这一层的深度\n（播放期间重投影是低频的：逐帧重投影会把播放卡死）" \
+		_view3d_hud.tooltip_text = "3D 视角 %d° / %d°（水平 / 俯仰）\n滚轮：推拉　·　中键拖动：平移机位\n右键拖动：环绕（画面跟手）　·　Shift+右键：推拉\nF 或「聚焦」：绕选中图层看\n拖动环：绕视线转　·　Alt+拖动：托盘翻转\n右下角三轴可点：切正视 / 顶视 / 侧视\n拖动绿色 Z 手柄：改这一层的深度\n（播放期间重投影是低频的：逐帧重投影会把播放卡死）" \
 			% [int(round(_view3d_yaw)), int(round(_view3d_pitch))]
 	_view3d_label.text = text
 

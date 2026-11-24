@@ -371,10 +371,56 @@ static func rotation_basis(rotation: Vector3) -> Basis:
 
 
 ## `rotation_basis()` 的逆：任意 `Basis` → 本管线的欧拉角（度）。
-## 用来把「绕视线转」这种矩阵级操作写回参数面板的三个数字。
+##
+## **自己解解析式，不用 `Basis.get_euler()`**：那要看引擎的欧拉约定（4.7 里
+## `EULER_ORDER_ZYX` 恰好对得上，但这是「碰巧对上」，换个引擎版本或换个枚举就错），
+## 而这条换算的错误表现是「转出来的角度看着像，但哪一根轴都不对」——
+## 本文件下面把 `R = Rz·Ry·Rx` 的九个元素逐项写出来解，与 `rotation_matrix()`
+## 是同一份公式的两向，随机往返由 `test_fx_gizmo_geometry` 钉住。
+##
+## 万向锁（俯仰 ±90°）时 `rz` 与 `rx` 只差一个常数：取 `rz = 0`，把差额吸收进 `rx`，
+## 面板上表现为「俯仰到 90° 时自转变为 0」——这是欧拉表示的固有缺陷，不能靠代码消除。
 static func rotation_euler(basis_in: Basis) -> Vector3:
-	var e := basis_in.get_euler(EULER_ORDER_ZYX)
-	return Vector3(rad_to_deg(e.x), rad_to_deg(e.y), rad_to_deg(e.z))
+	# Basis 的 x/y/z 轴 = 我们矩阵的三列（rotation_basis 就是这么装的）。
+	var m00 := basis_in.x.x
+	var m01 := basis_in.y.x
+	var m02 := basis_in.z.x
+	var m10 := basis_in.x.y
+	var m11 := basis_in.y.y
+	var m12 := basis_in.z.y
+	var m20 := basis_in.x.z
+	var m21 := basis_in.y.z
+	var m22 := basis_in.z.z
+	var sy := clampf(-m20, -1.0, 1.0)
+	var ry := asin(sy)
+	var cy := sqrt(maxf(0.0, 1.0 - sy * sy))
+	var rx := 0.0
+	var rz := 0.0
+	if cy > 1e-5:
+		rx = atan2(m21, m22)
+		rz = atan2(m10, m00)
+	else:
+		# 万向锁：m01 = sy·sx、m02 = sy·cx（rz 取 0 后），乘 sy 把符号折回来。
+		var s := signf(sy) if absf(sy) > 0.5 else 1.0
+		rx = atan2(m01 * s, m02 * s)
+		rz = 0.0
+	return Vector3(rad_to_deg(rx), rad_to_deg(ry), rad_to_deg(rz))
+
+
+## 绕**世界轴**把一份位姿转 `deg` 度，返回新的欧拉角（度）。
+##
+## 用法只有一处：预览窗的托盘式旋转（绕视线滚转 / 绕屏幕水平垂直轴翻转）。
+## 为什么必须走矩阵：绕任意世界轴转一次，落到欧拉三轴上会同时改动三个分量，
+## 直接改某一个轴等于「转错了」；先合成 `Q · B` 再解回欧拉才是同一个旋转。
+##
+## 旋转中心是**图层的锚点**（`project_layer` 里 `mp` 已经把锚点减成原点），
+## 所以这里不需要补偿位置：锚点在空间里不动，屏幕上也就不会漂。
+static func rotation_about(rotation: Vector3, axis: Vector3, deg: float) -> Vector3:
+	if axis.length_squared() < 1e-9 or absf(deg) < 1e-6:
+		return rotation
+	var turned := Basis(Quaternion(axis.normalized(), deg_to_rad(deg))) \
+		* rotation_basis(rotation)
+	return rotation_euler(turned)
 
 
 ## 8 元单应 → 6 元仿射（仅当第三行是 (0,0,1) 的量级时可表示）。

@@ -51,6 +51,9 @@ python tools/audit_project.py
 # 缓存归因（谁让帧缓存重建 / 失效、要了多大一档；--fx-arg=reset 先清空再统计）
 "$GODOT" --headless --path . -- --fx-diagnose --fx-run=diag.cache --fx-arg=reset
 
+# 带显示：把「托盘旋转的环 + 右下角轴指示器」画出来并截图（改了 _draw 就要跑）
+"$GODOT" --path . --script res://tests/_probe_tray_shot.gd
+
 # 带显示：在真实工程上验收（会占窗口，看起来像卡住是正常的）
 "$GODOT" --path . --script res://tests/runtime_accept_lookdev.gd
 ```
@@ -89,7 +92,8 @@ python tools/audit_project.py
 | 横切参数组（一个能力同时落到一批节点） | `scripts/graph/kernel/fx_param_groups.gd` |
 | 图层变换（位置/锚点/缩放/旋转/不透明度） | `plugins/core.layer/fx_layer.gd` |
 | 预览选框 / 点选命中 / 3D 视角 | `plugins/editor.preview/fx_preview_gizmo.gd`、`fx_preview_panel.gd` |
-| 3D 视角的相机（环绕/推拉/平移机位/聚焦） | `fx_preview_panel.gd` 的 `_view_camera` / `orbit_by` / `dolly_view3d` / `pan_view3d` / `focus_view3d` |
+| 托盘式旋转（屏幕环 / Alt 翻转）/ 轴指示器 | `fx_preview_gizmo.gd` 的 `_update_tray_geometry` / `_rotate_roll` / `_rotate_tumble` / `_draw_axis_gizmo` |
+| 3D 视角的相机（环绕/推拉/平移机位/聚焦/正交视角） | `fx_preview_panel.gd` 的 `_view_camera` / `orbit_by` / `dolly_view3d` / `pan_view3d` / `focus_view3d` |
 | 相机的右/上/前与欧拉换算（唯一一份） | `plugins/core.camera/fx_camera.gd` 的 `view_basis` / `rotation_basis` / `rotation_euler` |
 | 选框的几何（唯一约定：uv → 画布像素） | `fx_preview_gizmo.gd` 的 `_forward_matrix` / `_screen_per_world`；对拍见 `tests/test_fx_gizmo_geometry.gd` |
 | 测试工程（16 块板块） | `tools/make_bench.gd` → `examples/demo/测试工程.fxproj`；说明见 `docs/测试工程.md` |
@@ -417,7 +421,7 @@ python tools/audit_project.py
 - 行为改动 → 必须有断言，且断言总数不能减少。
 - 性能结论 → **只认** `examples/demo/测试工程.fxproj`（270 节点 / 192×108 / 60 帧 / 50 预览），
   给改前 / 改后数字，禁止用小案例。
-- 带显示的探针（`tests/_probe_*.gd`、`capture_ui.gd`）会占满主线程连续渲染，
+- 带显示的探针（`tests/_probe_*.gd`、`_probe_tray_shot.gd`、`capture_ui.gd`）会占满主线程连续渲染，
   看起来像卡死；跑之前先告诉用户，别连着跑多个。
 - 无头安全：`--headless` 的 `test_*`、`_probe_fp2.gd`、`_profile_demo.gd`。
 

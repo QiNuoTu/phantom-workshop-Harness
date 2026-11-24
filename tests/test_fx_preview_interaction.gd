@@ -619,6 +619,20 @@ func _test_view3d_camera() -> void:
 			"聚焦把兴趣点移到选中层（%s）" % str(preview._view3d_target))
 	_check(preview._view3d_distance > 0.0 and preview._view3d_distance < focal,
 		"聚焦把机位拉近（%.1f < 焦距 %.1f）" % [preview._view3d_distance, focal])
+	# ---- 6. 轴指示器端点 → 正交视角（再点一次回默认）
+	preview.look_along("x")
+	await _wait(2)
+	_check(absf(preview._view3d_yaw - 90.0) < 0.01 and absf(preview._view3d_pitch) < 0.01,
+		"沿 X 看：yaw %.1f° / pitch %.1f°" % [preview._view3d_yaw, preview._view3d_pitch])
+	preview.look_along("x")
+	await _wait(2)
+	_check(absf(preview._view3d_yaw - 22.0) < 0.01 and absf(preview._view3d_pitch - 16.0) < 0.01,
+		"再点一次 X → 回默认斜视（%.1f° / %.1f°）"
+			% [preview._view3d_yaw, preview._view3d_pitch])
+	preview.look_along("y")
+	await _wait(2)
+	_check(preview._view3d_pitch >= 84.0, "沿 Y 看 = 顶视（pitch %.1f°，夹在 85°）"
+		% preview._view3d_pitch)
 	preview.reset_view3d()
 	preview.set_view3d(false)
 	await _wait(4)

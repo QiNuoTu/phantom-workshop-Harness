@@ -58,8 +58,13 @@ class ViewHost extends Control:
 	func handle_preview_input(_event: InputEvent) -> bool:
 		return false
 
+	var looked: Array[String] = []
+
 	func select_at(_local: Vector2) -> void:
 		pass
+
+	func look_along(axis: String) -> void:
+		looked.append(axis)
 
 
 # ================= 断言 =================
@@ -106,6 +111,9 @@ func _run() -> void:
 	stage.add_child(gizmo)
 	# 不接外壳：几何层与界面无关，起整套外壳只会把失败原因搅浑。
 	gizmo.setup(null, store, stage, view)
+	# 与真实面板一致：控制柄的矩形 = 图像区。环的半径上限按这个尺寸算，
+	# 设成 0 会退化成「最小环」，测不出真实比例。
+	gizmo.size = STAGE
 	store.set_selection("n_back")
 
 	await process_frame
@@ -125,6 +133,11 @@ func _run() -> void:
 	_test_drag_depth()
 	_test_drag_extreme_camera()
 	_test_rotate_in_3d_view()
+	await _test_tray_ring()
+	# tumble 里有 `await process_frame`（等注入的 Alt 生效），所以必须 await 调用 ——
+	# 不然它挂起、后面的测试插队跑，断言数会悄悄少一截而「全部通过」。
+	await _test_tray_tumble()
+	await _test_axis_gizmo()
 	_test_cancel_with_escape()
 
 	print("----")
@@ -388,6 +401,15 @@ func _test_hit_test() -> void:
 
 # ================= 拖动：位移 =================
 
+## 注入 Alt 的按下/松开（headless 下也能生效 —— `Input.parse_input_event` 会更新键状态）。
+func _alt(down: bool) -> void:
+	var ev := InputEventKey.new()
+	ev.keycode = KEY_ALT
+	ev.physical_keycode = KEY_ALT
+	ev.pressed = down
+	Input.parse_input_event(ev)
+
+
 func _press(pos: Vector2, pressed: bool) -> void:
 	var mb := InputEventMouseButton.new()
 	mb.button_index = MOUSE_BUTTON_LEFT
@@ -403,6 +425,8 @@ func _motion(pos: Vector2) -> void:
 
 
 func _box_center_screen() -> Vector2:
+	if gizmo._corners.size() != 4:
+		return Vector2.ZERO
 	return (gizmo._corners[0] + gizmo._corners[1]
 		+ gizmo._corners[2] + gizmo._corners[3]) * 0.25
 
@@ -604,9 +628,13 @@ func _test_drag_depth() -> void:
 
 func _test_cancel_with_escape() -> void:
 	print("-- Esc 取消拖动")
+	gizmo.view_camera = {}
 	_reset("n_front")
 	store.set_selection("n_front")
 	gizmo.refresh()
+	_check(gizmo._has_box, "Esc 测试：选框在场")
+	if not gizmo._has_box:
+		return
 	var center := _box_center_screen()
 	_press(center, true)
 	_motion(center + Vector2(40.0, 20.0))
@@ -702,6 +730,210 @@ func _test_rotate_in_3d_view() -> void:
 	gizmo.view_camera = {}
 	_reset("n_front")
 
+
+# ================= 托盘式旋转：屏幕环 =================
+
+## 3D 图层 + 3D 视角：出现屏幕环；抓环 = 绕视线滚转，且**锚点不漂**。
+##
+## 「锚点不漂」是这一套能不能叫「托盘」的分水岭：绕视线转如果不同时保证
+## 旋转中心是锚点，画面会整体平移，手感像「画布在滑」而不是「纸在转」。
+func _test_tray_ring() -> void:
+	print("-- 托盘：屏幕环滚转")
+	_reset("n_front")
+	store.apply_param("n_front", "layer_3d", true)
+	store.apply_param("n_front", "layer_position", [0.0, 0.0, 24.0])
+	store.apply_param("n_front", "layer_rotation", [22.0, -12.0, 8.0])
+	store.apply_param("n_front", "layer_scale", [0.45, 0.45, 1.0])
+	store.set_selection("n_front")
+	gizmo.view_camera = {
+		"position": [70.0, -46.0, 165.0], "target": [0.0, 0.0, 0.0],
+		"fov": FxCamera.DEFAULT_FOV, "ortho": false, "zoom": 1.0,
+	}
+	gizmo.refresh()
+	_check(gizmo._has_ring, "3D 图层 + 3D 视角 → 出现屏幕环")
+	var far := 0.0
+	for corner in gizmo._corners:
+		far = maxf(far, corner.distance_to(gizmo._ring_center))
+	_check(absf(gizmo._ring_radius - (far + FxPreviewGizmo.RING_PAD)) < 0.01,
+		"小框时环贴着框外（r=%.1f，最远角 %.1f）" % [gizmo._ring_radius, far])
+	_check(gizmo._ring_center.distance_to(_anchor_screen()) < 0.01,
+		"环心 = 锚点的投影（旋转中心）")
+
+	# 抓环：在环上取一点按下，必须进「滚转」而不是缩放/移动。
+	var on_ring: Vector2 = gizmo._ring_center + Vector2(gizmo._ring_radius, 0.0)
+	var anchor_before := _anchor_screen()
+	var angle_before := _corner_screen_angle()
+	_press(on_ring, true)
+	_check(gizmo._drag_mode == "roll", "按在环上进入滚转（%s）" % gizmo._drag_mode)
+	# 绕环心（= 锚点投影）顺时针转到 90°。
+	var v := on_ring - gizmo._ring_center
+	var target := gizmo._ring_center + Vector2(-v.y, v.x)
+	_motion(target)
+	_press(target, false)
+	var angle_after := _corner_screen_angle()
+	var delta := rad_to_deg(angle_after - angle_before)
+	while delta > 180.0:
+		delta -= 360.0
+	while delta < -180.0:
+		delta += 360.0
+	_check(absf(delta - 90.0) <= 4.0, "滚转 90°：选框屏幕角变化 %.1f°" % delta)
+	_check(_anchor_screen().distance_to(anchor_before) <= 1.0,
+		"滚转时锚点不漂（偏 %.2f px）" % _anchor_screen().distance_to(anchor_before))
+
+	# 大框：半径必须被夹在视口内（否则只露出一段弧，看起来像脏线）。
+	_reset("n_front")
+	store.apply_param("n_front", "layer_3d", true)
+	store.apply_param("n_front", "layer_position", [0.0, 0.0, 90.0])
+	store.apply_param("n_front", "layer_scale", [3.0, 3.0, 1.0])
+	store.set_selection("n_front")
+	gizmo.refresh()
+	# 不变量：环**完整**落在视口内（圆心 ± 半径都在 [0, 视口]）。
+	# 不复刻产品的夹紧公式 —— 那等于自己证明自己；判「画出来看不看得全」。
+	var c := gizmo._ring_center
+	var r := gizmo._ring_radius
+	_check(c.x - r >= -0.5 and c.x + r <= gizmo.size.x + 0.5
+		and c.y - r >= -0.5 and c.y + r <= gizmo.size.y + 0.5,
+		"大框时环完整落在视口内（圆心 %s r=%.1f 视口 %s）" % [str(c), r, str(gizmo.size)])
+
+	# 平视时不出环（四个小圆点仍是自转手柄）；2D 图层也不出环。
+	gizmo.view_camera = {}
+	gizmo.refresh()
+	_check(not gizmo._has_ring, "平视下不出环（保留四个小圆点）")
+	_reset("n_front")
+	store.apply_param("n_back", "layer_3d", false)
+	store.set_selection("n_back")
+	gizmo.view_camera = {
+		"position": [70.0, -46.0, 165.0], "target": [0.0, 0.0, 0.0],
+		"fov": FxCamera.DEFAULT_FOV, "ortho": false, "zoom": 1.0,
+	}
+	gizmo.refresh()
+	_check(not gizmo._has_ring, "2D 图层在 3D 视角下不出环")
+	gizmo.view_camera = {}
+
+
+## 托盘翻转：横向拖 → 绕屏幕 up 轴，纵向拖 → 绕屏幕 right 轴；
+## 判据是「被拖的那条边朝观众这边来」+ 锚点不漂。
+func _test_tray_tumble() -> void:
+	print("-- 托盘：Alt 翻转（tumble）")
+	_reset("n_front")
+	store.apply_param("n_front", "layer_3d", true)
+	store.set_selection("n_front")
+	gizmo.view_camera = {
+		"position": [0.0, 0.0, 170.0], "target": [0.0, 0.0, 0.0],
+		"fov": FxCamera.DEFAULT_FOV, "ortho": false, "zoom": 1.0,
+	}
+	gizmo.refresh()
+	# 命中路径：Alt + 框内按下 → tumble（不按 Alt 时框内是移动，已有单独断言）。
+	# 注入的键要等一帧才进 `Input.is_key_pressed`（实测：同一帧里还是 false）。
+	_alt(true)
+	await process_frame
+	_press(_box_center_screen(), true)
+	_check(gizmo._drag_mode == "tumble",
+		"Alt + 框内按下进入托盘翻转（%s）" % gizmo._drag_mode)
+	_press(_box_center_screen(), false)
+	_alt(false)
+	await process_frame
+	var pose := gizmo._pose
+	# 右拖：层右侧边缘应当往观众（+z）这边来。
+	var turned := gizmo._rotate_tumble(pose, 80.0, 0.0)
+	var right_edge := _edge_z(turned, Vector2(0.5, 0.5), Vector2(1.0, 0.5))
+	var left_edge := _edge_z(turned, Vector2(0.5, 0.5), Vector2(0.0, 0.5))
+	_check(right_edge > left_edge + 1.0,
+		"右拖：右边缘朝观众（z %.1f vs 左 %.1f）" % [right_edge, left_edge])
+	# 下拖：下边缘应当往观众这边来。
+	var down := gizmo._rotate_tumble(pose, 0.0, 80.0)
+	var bottom := _edge_z(down, Vector2(0.5, 0.5), Vector2(0.5, 1.0))
+	var top := _edge_z(down, Vector2(0.5, 0.5), Vector2(0.5, 0.0))
+	_check(bottom > top + 1.0, "下拖：下边缘朝观众（z %.1f vs 上 %.1f）" % [bottom, top])
+	# 翻转之后锚点仍在原处（绕锚点转）。
+	var anchor_pose := _apply_rotation_to_pose(pose, turned)
+	_check(gizmo._anchor_world(anchor_pose).distance_to(gizmo._anchor_world(pose)) < 0.01,
+		"翻转不移动锚点世界坐标")
+	# 2D 图层不参与翻转（它只有自转语义）。
+	var flat := _reset_pose(store.doc, "n_back")
+	_check(gizmo._rotate_tumble(flat, 30.0, 30.0).is_equal_approx(
+		flat.get("rotation", Vector3.ZERO)), "2D 图层不参与托盘翻转")
+	gizmo.view_camera = {}
+	_reset("n_front")
+
+
+## 某个 uv 点旋转后的世界 z（画布像素，+z 朝观众）。
+func _edge_z(rotation: Vector3, anchor_uv: Vector2, probe_uv: Vector2) -> float:
+	var canvas := Vector2(float(W), float(H))
+	var a_px := Vector2(anchor_uv.x * canvas.x, anchor_uv.y * canvas.y)
+	var p_px := Vector2(probe_uv.x * canvas.x, probe_uv.y * canvas.y)
+	var local := Vector3(p_px.x - a_px.x, p_px.y - a_px.y, 0.0)
+	var r := FxCamera.rotation_matrix(rotation.z, rotation.x, rotation.y)
+	return r[6] * local.x + r[7] * local.y + r[8] * local.z
+
+
+func _apply_rotation_to_pose(pose: Dictionary, rotation: Vector3) -> Dictionary:
+	var out := pose.duplicate(true)
+	out["rotation"] = rotation
+	return out
+
+
+func _reset_pose(doc: Dictionary, id: String) -> Dictionary:
+	var node := FxGraphDoc.node(doc, id)
+	var raw: Variant = node.get("params", {})
+	return FxLayerXform.pose_of(raw if raw is Dictionary else {}, Vector2i(W, H))
+
+
+# ================= 轴指示器 =================
+
+## 三轴指示器：方向由相机基决定，端点可点（切正视 / 侧视 / 顶视）。
+func _test_axis_gizmo() -> void:
+	print("-- 轴指示器")
+	_reset("n_front")
+	store.apply_param("n_front", "layer_3d", true)
+	store.set_selection("n_front")
+	gizmo.view_camera = {
+		"position": [0.0, 0.0, 170.0], "target": [0.0, 0.0, 0.0],
+		"fov": FxCamera.DEFAULT_FOV, "ortho": false, "zoom": 1.0,
+	}
+	gizmo.refresh()
+	_check(gizmo._axis_screen.size() == 3, "三条轴都在（%d）" % gizmo._axis_screen.size())
+	var x_dir: Vector2 = (gizmo._axis_screen["x"] as Dictionary)["dir"]
+	var y_dir: Vector2 = (gizmo._axis_screen["y"] as Dictionary)["dir"]
+	var z_dir: Vector2 = (gizmo._axis_screen["z"] as Dictionary)["dir"]
+	_check(absf(x_dir.length() - FxPreviewGizmo.AXIS_GIZMO_R) < 0.5,
+		"正对 Z 看时 X 轴满长（%.1f px）" % x_dir.length())
+	_check(absf(x_dir.y) < 0.5 and x_dir.x > 0.0, "X 轴朝屏幕右（%s）" % str(x_dir))
+	_check(absf(y_dir.x) < 0.5 and y_dir.y > 0.0, "Y 轴朝屏幕下（%s）" % str(y_dir))
+	_check(z_dir.length() < 2.0, "Z 轴正对镜头 → 屏幕长度≈0（%.2f）" % z_dir.length())
+	_check(float((gizmo._axis_screen["z"] as Dictionary)["depth"]) < -0.9,
+		"Z 轴判定为「朝观众」")
+
+	# 端点命中 + 点击切视角（走 _gui_input，与真实点击同一条路径）。
+	var tip: Vector2 = gizmo._axis_origin + x_dir
+	_check(gizmo._axis_hit(tip) == "x", "点在 X 端点命中（%s）" % gizmo._axis_hit(tip))
+	view.looked.clear()
+	_press(tip, true)
+	_press(tip, false)
+	_check(view.looked == ["x"], "点击 X 端点 → 请求沿 X 看（%s）" % str(view.looked))
+
+	# 切到顶视（相机在 -y 一侧往下看）：Y 轴与视线平行 → 投影缩成一个点；
+	# X / Z 仍然满长。用顶视而不是「正侧看」：侧看会让整层退化成一条线，
+	# 投影器会判 hidden，选框整个收起 —— 那时测的是「没有框」，不是轴。
+	gizmo.view_camera = {
+		"position": [0.0, -170.0, 0.0], "target": [0.0, 0.0, 0.0],
+		"fov": FxCamera.DEFAULT_FOV, "ortho": false, "zoom": 1.0,
+	}
+	gizmo.refresh()
+	# 顶视时这张层正侧对镜头，选框会收起（层确实看不见了）——
+	# 这不是 bug，而轴指示器**必须还在**：它才是「我在侧看」的提示。
+	if not gizmo._axis_screen.has("y"):
+		_check(false, "顶视下轴指示器仍在")
+		gizmo.view_camera = {}
+		_reset("n_front")
+		return
+	var x2: Vector2 = (gizmo._axis_screen["x"] as Dictionary)["dir"]
+	var y2: Vector2 = (gizmo._axis_screen["y"] as Dictionary)["dir"]
+	_check(y2.length() < 2.0, "顶视下 Y 轴缩成一个点（%.2f）" % y2.length())
+	_check(absf(x2.length() - FxPreviewGizmo.AXIS_GIZMO_R) < 0.5,
+		"顶视下 X 轴仍满长（%.1f）" % x2.length())
+	gizmo.view_camera = {}
+	_reset("n_front")
 
 ## 选框第 0 个角相对锚点的**屏幕角**（弧度，y 向下，顺时针为正）。
 func _corner_screen_angle() -> float:

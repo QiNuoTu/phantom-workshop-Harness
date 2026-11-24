@@ -61,6 +61,22 @@ const MAX_SCALE := 64.0
 const MIN_DRAG_PX := 3.0
 ## Shift 吸附角度。15° 覆盖了美工常用的 0/15/30/45/60/90。
 const ROTATE_SNAP := 15.0
+## 屏幕环（托盘式旋转）：绕锚点画一个圆，抓住它 = 绕视线滚转。
+## 半径 = 「锚点到最远角」+ 这段余量，所以框再大也不会压到环上。
+const RING_PAD := 20.0
+const RING_MIN := 46.0
+## 环的抓取带宽（向内外各扩一点）：细线太窄，美工抓不住。
+const RING_GRAB := 8.0
+## 轴指示器：右下角的小三轴。半径与离边距都按「不挡画面」取。
+const AXIS_GIZMO_R := 26.0
+const AXIS_GIZMO_PAD := 44.0
+const AXIS_GIZMO_GRAB := 11.0
+## 轴指示器的颜色与字母：红/绿/蓝是全世界 3D 工具的通用约定，别自创。
+const AXIS_X_COLOR := Color(0.98, 0.36, 0.38)
+const AXIS_Y_COLOR := Color(0.42, 0.92, 0.44)
+const AXIS_Z_COLOR := Color(0.42, 0.62, 1.0)
+## 托盘翻转的灵敏度：每像素多少度。0.6 → 拖 150 px 约 90°。
+const TUMBLE_DEG_PER_PX := 0.6
 
 var shell: FxShell
 var store: FxDocumentStore
@@ -95,6 +111,14 @@ var _has_depth_handle: bool = false
 ## 参考网格（视口坐标，每两点一条线段；`_grid_axes` 是过原点的两条主轴）。
 var _grid_lines := PackedVector2Array()
 var _grid_axes := PackedVector2Array()
+
+## 屏幕环（托盘式旋转）的圆心与半径（视口坐标）；`_has_ring` 为假时不画。
+var _ring_center := Vector2.ZERO
+var _ring_radius: float = 0.0
+var _has_ring: bool = false
+## 轴指示器：三条轴在屏幕上的方向（含长度）+ 原点。空字典 = 不画。
+var _axis_origin := Vector2.ZERO
+var _axis_screen: Dictionary = {}
 
 var _drag_mode: String = ""
 var _drag_corner: int = -1
@@ -181,6 +205,7 @@ func refresh() -> void:
 	# （上下文已在函数开头重建；这里复用同一份，省掉一次相机解析。）
 	_build_grid()
 	_compute_depth_handle()
+	_update_tray_geometry()
 	queue_redraw()
 
 
@@ -193,6 +218,10 @@ func _clear() -> void:
 	_depth_dir = Vector2.ZERO
 	_grid_lines = PackedVector2Array()
 	_grid_axes = PackedVector2Array()
+	_has_ring = false
+	_ring_radius = 0.0
+	# 轴指示器与选中无关：清框时重算一次，3D 视角下它要继续显示。
+	_update_tray_geometry()
 	# 选中被换掉 / 面板正在重绘时也可能走到这里：交互必须收回，
 	# 否则渲染服务会一直以为「用户还在拖」，整段预渲染永远不补。
 	_set_interacting(false)
@@ -436,6 +465,8 @@ func _draw() -> void:
 	if not _grid_axes.is_empty():
 		draw_multiline(_grid_axes, Color(0.55, 0.62, 0.72, 0.26), 1.0)
 	if not _has_box or _corners.size() != 4:
+		# 框没了不等于什么都不画：轴指示器是「我现在从哪看」的唯一参考。
+		_draw_axis_gizmo()
 		return
 	var c := _corners
 	# 选框：四点闭合。2D 是矩形，3D 是投影后的四边形 —— 同一段代码。
@@ -449,17 +480,22 @@ func _draw() -> void:
 		for i in range(4):
 			_draw_handle(c[i], HANDLE, false)
 			_draw_handle((c[i] + c[(i + 1) % 4]) * 0.5, EDGE_HANDLE, true)
-		# 旋转手柄：四角沿对角外推一点。
-		var center := (c[0] + c[1] + c[2] + c[3]) * 0.25
-		for i in range(4):
-			var outward := (c[i] - center)
-			if outward.length() < 1.0:
-				continue
-			var at := c[i] + outward.normalized() * ROTATE_RADIUS
-			draw_circle(at, HANDLE - 0.5, HANDLE_FILL)
-			draw_arc(at, HANDLE - 0.5, 0.0, TAU, 18, ACCENT, 1.2, true)
+		# 3D 视角下有屏幕环 → 不再画四个小圆点：两套「转」的语义同时出现在画面上，
+		# 美工分不清哪个是滚转、哪个是翻转。平视时仍用四个小圆点（只改自转）。
+		if not _has_ring:
+			var center := (c[0] + c[1] + c[2] + c[3]) * 0.25
+			for i in range(4):
+				var outward := (c[i] - center)
+				if outward.length() < 1.0:
+					continue
+				var at := c[i] + outward.normalized() * ROTATE_RADIUS
+				draw_circle(at, HANDLE - 0.5, HANDLE_FILL)
+				draw_arc(at, HANDLE - 0.5, 0.0, TAU, 18, ACCENT, 1.2, true)
 		_draw_depth_handle()
 	_draw_anchor(editing_anchor)
+	if _has_ring:
+		_draw_ring()
+	_draw_axis_gizmo()
 
 
 func _draw_handle(at: Vector2, radius: float, edge: bool) -> void:
@@ -497,6 +533,9 @@ func _draw_anchor(active: bool) -> void:
 func _build_grid() -> void:
 	_grid_lines = PackedVector2Array()
 	_grid_axes = PackedVector2Array()
+	_has_ring = false
+	_ring_radius = 0.0
+	_axis_screen = {}
 	if view_camera.is_empty() or _canvas.x <= 0 or _canvas.y <= 0:
 		return
 	var step := maxf(6.0, float(_canvas.y) / 6.0)
@@ -620,6 +659,150 @@ func _draw_depth_handle() -> void:
 	draw_circle(at, 1.6, Color(0.03, 0.05, 0.07, 0.85))
 
 
+# ================= 托盘式旋转：屏幕环与轴指示器 =================
+
+## 一次 refresh 算一次：环的圆心/半径、三条轴在屏幕上的方向。
+##
+## 环只在「3D 图层 + 3D 视角」下出现。平视时绕视线转就等于改自转，
+## 四个小圆点已经够用；2D 图层没有倾角，环是多余的装饰。
+func _update_tray_geometry() -> void:
+	_has_ring = false
+	_ring_radius = 0.0
+	_axis_screen = {}
+	# **轴指示器只看机位**，与「有没有选中层」无关：转视角时它是唯一的方向参考，
+	# 选中被清掉（或选中层被转到侧面看不见了）时更需要它。
+	if _tour_3d_active():
+		# 小视口（面板被拖窄）时贴左上角，而不是跑到负坐标去。
+		_axis_origin = Vector2(maxf(AXIS_GIZMO_PAD, size.x - AXIS_GIZMO_PAD),
+			maxf(AXIS_GIZMO_PAD, size.y - AXIS_GIZMO_PAD))
+		var basis := _camera_basis()
+		var right: Vector3 = basis["right"]
+		var up: Vector3 = basis["up"]
+		var forward: Vector3 = basis["forward"]
+		for key in ["x", "y", "z"]:
+			var axis := Vector3(1, 0, 0) if key == "x" else (
+				Vector3(0, 1, 0) if key == "y" else Vector3(0, 0, 1))
+			# 屏幕方向 = 轴在相机 right / up 上的投影（up 向屏幕下方，与 project_world 一致）。
+			var dir := Vector2(right.dot(axis), up.dot(axis)) * AXIS_GIZMO_R
+			_axis_screen[key] = {"dir": dir, "depth": forward.dot(axis)}
+	if not _has_box or _corners.size() != 4:
+		return
+	if _tour_3d_active() and bool(_pose.get("is_3d", false)) and _tool != "anchor":
+		var far := 0.0
+		for corner in _corners:
+			far = maxf(far, corner.distance_to(_anchor_screen))
+		_ring_center = _anchor_screen
+		# **半径必须夹在视口内**：层被推近 / 放大之后「包住整个选框」的圆心半径
+		# 可能是两百多像素，那样的环在 290px 宽的预览里只露出一段弧 ——
+		# 用户看到的是一条莫名其妙的曲线，而不是「可以抓住转的环」。
+		# 夹住之后：框小 → 环绕在框外；框比视口还大 → 环落在框里，仍然抓得到。
+		# 上限按**圆心到最近的边**算，而不是按视口尺寸 —— 圆心是锚点投影，
+		# 它经常不居中：只用 size/2 夹的话，锚点偏右时环照样会被面板右边缘裁掉
+		# （第一版就是这样：锚点偏右 80px，圆右边整段消失，看着像"装饰弧"）。
+		var limit := minf(minf(_ring_center.x, size.x - _ring_center.x),
+			minf(_ring_center.y, size.y - _ring_center.y)) - 6.0
+		if limit < RING_MIN:
+			limit = maxf(12.0, limit)
+		_ring_radius = clampf(far + RING_PAD, minf(RING_MIN, limit), limit)
+		_has_ring = true
+
+## 当前用于「屏幕平面」的相机基。
+##
+## 3D 视角用查看器机位；平视退到**文档相机**（`stage.camera` 能力）；
+## 都没有时用默认机位方向。三处必须同源，否则「拖动方向」和画面对不上。
+func _camera_basis() -> Dictionary:
+	var cam: Dictionary = view_camera
+	if cam.is_empty():
+		for entry in FxCapabilities.providers("stage.camera"):
+			var handler: Callable = (entry as Dictionary).get("apply", Callable())
+			if not handler.is_valid():
+				continue
+			var got: Variant = handler.call(_ensure_ctx())
+			if got is Dictionary and not (got as Dictionary).is_empty():
+				cam = got
+			break
+	if cam.is_empty():
+		return {"right": Vector3(1, 0, 0), "up": Vector3(0, 1, 0),
+			"forward": Vector3(0, 0, -1)}
+	return FxCamera.view_basis(cam)
+
+
+func _axis_color_of(key: String) -> Color:
+	match key:
+		"x": return AXIS_X_COLOR
+		"y": return AXIS_Y_COLOR
+	return AXIS_Z_COLOR
+
+
+func _draw_ring() -> void:
+	var c := _ring_center
+	var r := _ring_radius
+	# 深色底 + 细亮线：亮画面上也看得见（与 Z 手柄同一套做法）。
+	draw_arc(c, r, 0.0, TAU, 72, Color(0, 0, 0, 0.32), 4.5, true)
+	draw_arc(c, r, 0.0, TAU, 72, ACCENT_SOFT, 1.6, true)
+	# 四个刻度：既读得出「转到哪了」，也提示「这条线能抓」。
+	for i in range(4):
+		var a := TAU * float(i) / 4.0
+		var dir := Vector2(cos(a), sin(a))
+		draw_line(c + dir * (r - 5.0), c + dir * (r + 5.0), ACCENT, 1.8, true)
+
+
+## 右下角的三轴指示器：读得出「现在从哪个方向看」，端点可点（切正视/侧视/顶视）。
+func _draw_axis_gizmo() -> void:
+	if _axis_screen.is_empty():
+		return
+	var origin := _axis_origin
+	draw_circle(origin, AXIS_GIZMO_R + 11.0, Color(0.04, 0.06, 0.09, 0.5))
+	draw_arc(origin, AXIS_GIZMO_R + 11.0, 0.0, TAU, 44, Color(0.52, 0.6, 0.7, 0.22), 1.0, true)
+	# 从远到近画：朝画面里的先画，朝观众的压在最后 —— 这样三根轴有前后关系。
+	var keys := ["x", "y", "z"]
+	keys.sort_custom(func(a: String, b: String) -> bool:
+		var da := float((_axis_screen[a] as Dictionary)["depth"])
+		var db := float((_axis_screen[b] as Dictionary)["depth"])
+		return da > db)
+	for key in keys:
+		var info: Dictionary = _axis_screen[key]
+		var dir: Vector2 = info["dir"]
+		var toward := float(info["depth"]) < 0.0
+		var color := _axis_color_of(key)
+		var tip := origin + dir
+		draw_line(origin, tip, Color(0, 0, 0, 0.5), 3.6, true)
+		draw_line(origin, tip, color if toward else color * Color(1, 1, 1, 0.5), 2.0, true)
+		# 端点：朝观众 = 实心，朝里 = 空心（Blender 的读法，一眼分前后）。
+		if toward:
+			draw_circle(tip, 4.0, color)
+		else:
+			draw_circle(tip, 4.0, Color(0.04, 0.06, 0.09, 0.92))
+			draw_arc(tip, 4.0, 0.0, TAU, 16, color, 1.2, true)
+		if dir.length() > 6.0:
+			var at := tip + dir.normalized() * 9.0
+			# 字体走主题（与皮肤一致），不用 `ThemeDB.fallback_font`：
+			# 后者在换皮肤后仍是最朴素的那一款，小字号下像「没加载字体」。
+			var font := get_theme_default_font()
+			if font != null:
+				draw_string(font, at + Vector2(-3.0, 4.0), key.to_upper(),
+					HORIZONTAL_ALIGNMENT_LEFT, -1, 9, color)
+	draw_circle(origin, 2.2, Color(0.75, 0.82, 0.9, 0.9))
+
+
+## 点在环上（带宽 RING_GRAB）？
+func _ring_hit(at: Vector2) -> bool:
+	if not _has_ring:
+		return false
+	return absf(at.distance_to(_ring_center) - _ring_radius) <= RING_GRAB
+
+
+## 点在轴指示器的某个端点？返回 "x" / "y" / "z" / ""。
+func _axis_hit(at: Vector2) -> String:
+	if _axis_screen.is_empty():
+		return ""
+	for key in _axis_screen:
+		var dir: Vector2 = (_axis_screen[key] as Dictionary)["dir"]
+		if at.distance_to(_axis_origin + dir) <= AXIS_GIZMO_GRAB:
+			return String(key)
+	return ""
+
+
 # ================= 交互 =================
 
 func _gui_input(event: InputEvent) -> void:
@@ -640,6 +823,14 @@ func _gui_input(event: InputEvent) -> void:
 			# 视图刚缩放过 / 面板刚改过布局时它会落后一帧 —— 那一帧里手柄在
 			# **旧位置**，鼠标明明点在空白处却抓到了一个幽灵手柄。
 			refresh()
+			# 轴指示器的端点 = 「从这根轴看过去」。它排在所有手柄判定之前：
+			# 指示器画在最上层，点到它就该切视角，而不是去抓下面的选框。
+			var axis := _axis_hit(mb.position)
+			if not axis.is_empty():
+				if _has_view_host() and view_host.has_method("look_along"):
+					view_host.call("look_along", axis)
+				accept_event()
+				return
 			_begin_drag(mb.position)
 			if _drag_mode.is_empty():
 				# 空点（选框外）：交给面板去选别的层 / 取消选中。
@@ -683,6 +874,17 @@ func _update_cursor(at: Vector2) -> void:
 	if _tool == "anchor":
 		mouse_default_cursor_shape = Control.CURSOR_DRAG \
 			if at.distance_to(_anchor_screen) <= ANCHOR_RADIUS + 6.0 else Control.CURSOR_ARROW
+		return
+	if not _axis_hit(at).is_empty():
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		return
+	if _ring_hit(at):
+		mouse_default_cursor_shape = Control.CURSOR_CROSS
+		return
+	if Input.is_key_pressed(KEY_ALT) and bool(_pose.get("is_3d", false)) \
+			and (Geometry2D.is_point_in_polygon(at, _corners)
+				or at.distance_to(_ring_center) <= _ring_radius + RING_GRAB * 4.0):
+		mouse_default_cursor_shape = Control.CURSOR_MOVE
 		return
 	if _has_depth_handle and at.distance_to(_depth_handle) <= DEPTH_GRAB:
 		mouse_default_cursor_shape = Control.CURSOR_VSIZE
@@ -753,8 +955,15 @@ func _click_select(local: Vector2) -> void:
 	view_host.call("select_at", local)
 
 
+## 视图宿主是否正在中键平移（选框要让路）。
+##
+## 这里**不能用 `view_host.has("_panning")`**：`has()` 是 `Dictionary` 的方法，
+## `Object`/`Control` 上没有 —— 调用会抛
+##   `Invalid call. Nonexistent function 'has' in base 'Control (FxPreviewPanel)'`
+## （每一帧鼠标移动都会走到这里，于是控制台被刷满）。
+## `Object.get()` 对不存在的属性返回 null，用类型判断兜住即可。
 func _panning() -> bool:
-	if not _has_view_host() or not view_host.has("_panning"):
+	if not _has_view_host():
 		return false
 	var raw: Variant = view_host.get("_panning")
 	return raw is bool and bool(raw)
@@ -920,6 +1129,22 @@ func _begin_drag(at: Vector2) -> void:
 			_drag_mode = "anchor"
 			_live_pose = _start_pose.duplicate(true)
 		return
+	# 屏幕环 = 绕视线滚转。它在外圈，先于其它手柄判定。
+	if _ring_hit(at):
+		_drag_mode = "roll"
+		_live_pose = _start_pose.duplicate(true)
+		return
+	# Alt + 拖动 = 托盘翻转（tumble）：横向绕屏幕 up 轴、纵向绕 right 轴。
+	#
+	# 为什么要修饰键：不按 Alt 时，框内左键是「移动」、框外左键是「点选 / 取消选中」，
+	# 把「拖哪里都能翻」塞进来就没法点别的层了。Alt 是 3D 软件里「临时切到旋转工具」
+	# 的通用做法（Maya / Blender 都这样），学一次就记住。
+	if Input.is_key_pressed(KEY_ALT) and bool(_pose.get("is_3d", false)):
+		var far := at.distance_to(_ring_center)
+		if Geometry2D.is_point_in_polygon(at, _corners) or far <= _ring_radius + RING_GRAB * 4.0:
+			_drag_mode = "tumble"
+			_live_pose = _start_pose.duplicate(true)
+			return
 	# 旋转手柄（角外圈）
 	var center := (_corners[0] + _corners[1] + _corners[2] + _corners[3]) * 0.25
 	for i in range(4):
@@ -985,6 +1210,18 @@ func _drag_to(at: Vector2) -> void:
 				# 沿「拖动轴」移动整层。3D 视角下轴是相机的 right/up，
 				# 于是屏幕平面里拖动可能同时改到 z —— 那正是「在空间里挪这张纸」。
 				moved["position"] = position + _screen_delta_to_world(pose, delta_screen)
+		"roll":
+			# 屏幕环：绕**视线**滚转。枢轴是锚点的投影 —— 与
+			# `rotation_about` 的旋转中心（图层锚点）同源，所以锚点在屏幕上不会漂。
+			var pivot_screen := _to_screen(_anchor_point(pose))
+			var r0 := _start_mouse - pivot_screen
+			var r1 := at - pivot_screen
+			if r0.length() > 4.0 and r1.length() > 4.0:
+				var roll_deg := rad_to_deg(atan2(r1.y, r1.x) - atan2(r0.y, r0.x))
+				moved["rotation"] = _rotate_roll(pose, roll_deg)
+		"tumble":
+			# 托盘翻转：位移直接映射成角度（不按框的大小归一），手势更可预期。
+			moved["rotation"] = _rotate_tumble(pose, delta_screen.x, delta_screen.y)
 		"rotate":
 			# 屏幕上绕锚点转过的角度就是 rotation.z 的增量（y 向下，两者同向）。
 			# 按住 Shift 吸附到 15°：美工对齐「正 90°」靠肉眼几乎不可能。
@@ -1129,6 +1366,43 @@ func _world_along(pose: Dictionary, axis: Vector3, delta_screen: Vector2) -> flo
 	if per.length_squared() < 1e-6:
 		return 0.0
 	return delta_screen.dot(per) / per.length_squared()
+
+
+## 屏幕滚转（环）：绕视线转 `deg` 度，屏幕上顺时针为正。
+##
+## 符号：绕「朝画面里」的 forward 按右手定则转，投到屏幕上正好是**逆**时针，
+## 所以传 `-deg`。这条不是推出来的，是实测 + 断言钉住的（见 test 里的
+## 「顺时针拖 90°，选框屏幕角 +90°」）。
+##
+## 2D 图层没有倾斜，视线就是合成平面的法线：直接改自转即可（也更省）。
+func _rotate_roll(pose: Dictionary, deg: float) -> Vector3:
+	var rot: Vector3 = pose.get("rotation", Vector3.ZERO)
+	if not bool(pose.get("is_3d", false)):
+		return Vector3(rot.x, rot.y, rot.z + deg)
+	var basis := _camera_basis()
+	var forward: Vector3 = basis["forward"]
+	return FxCamera.rotation_about(rot, forward, -deg)
+
+
+## 托盘翻转：横向拖动绕屏幕 up 轴、纵向绕屏幕 right 轴。
+##
+## 方向按「抓住这张纸转」定：向右拖，层的右边缘往观众这边来；
+## 向下拖，层的下边缘往观众这边来。全部走 `rotation_about`（矩阵合成 + 解析欧拉），
+## 所以俯仰/偏航/自转会被正确组合，而不是只改其中一个数字。
+func _rotate_tumble(pose: Dictionary, dx: float, dy: float) -> Vector3:
+	var rot: Vector3 = pose.get("rotation", Vector3.ZERO)
+	if not bool(pose.get("is_3d", false)):
+		return rot
+	var basis := _camera_basis()
+	var turned := rot
+	if absf(dx) > 0.001:
+		turned = FxCamera.rotation_about(turned, basis["up"], -dx * TUMBLE_DEG_PER_PX)
+	if absf(dy) > 0.001:
+		# 纵向**取正号**、横向取负号：这不是笔误。相机基里 `up` 指向屏幕下方
+		# （这个工程的 y 朝下），所以「绕 right 轴转」在屏幕上看起来是反向的。
+		# 两个符号都由「被拖的那条边朝观众来」这一条断言分别钉住。
+		turned = FxCamera.rotation_about(turned, basis["right"], dy * TUMBLE_DEG_PER_PX)
+	return turned
 
 
 ## 旋转手势 → 新的欧拉角（度）。
