@@ -38,6 +38,14 @@ static func fragment(stats: Dictionary) -> Dictionary:
 				var workers := int(progress.get("workers", 0))
 				if workers > 1:
 					text += " ×%d线程" % workers
+			elif prefetch is Dictionary and bool((prefetch as Dictionary).get("gave_up_pass", false)):
+				# 退避中：不会有进展了，必须说出来。
+				# 「缓存 57/60 一动不动」和「缓存 57/60 还在算」看起来一样，
+				# 不给一句话，用户只能干等 —— 那正是「卡在预渲染」的观感来源。
+				text += " · 预渲染退避（%d 帧未收敛）" % maxi(total - ready, 0)
+				# 用 danger 语气：基座只有 ok / accent / danger 三种通用语气色，
+				# 不为这件事新增皮肤契约（换皮肤会破）。它确实是「需要动手看」的状态。
+				tone = "danger"
 	# 动态质量：屏幕上这一张是草稿（精确帧还在路上），必须先说清楚。
 	# 「画质突然变差」如果没有任何解释，用户只会认为渲染坏了 ——
 	# 而它其实是「先给你看，再给你好」的第一步。

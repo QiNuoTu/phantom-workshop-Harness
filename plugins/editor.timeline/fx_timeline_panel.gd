@@ -26,14 +26,14 @@ const SM_X := LABEL_W - 46.0
 const KEY_HIT := 6.0
 
 ## 自绘调色板：值一律来自 FxUiKit（皮肤 token），换肤时由信号刷新。
-var COLOR_BG: Color = Color("#0d1117")
-var COLOR_PANEL: Color = Color("#151a22")
-var COLOR_GROUP: Color = Color("#1b2230")
-var COLOR_LINE: Color = Color("#2a3140")
-var COLOR_TEXT: Color = Color("#c9d4e2")
-var COLOR_MUTED: Color = Color("#8b949e")
-var COLOR_ACCENT: Color = Color("#ffb454")
-var COLOR_PLAYHEAD: Color = Color("#4cc2ff")
+var COLOR_BG: Color = Color("#151515")
+var COLOR_PANEL: Color = Color("#1f1f1f")
+var COLOR_GROUP: Color = Color("#272727")
+var COLOR_LINE: Color = Color("#323232")
+var COLOR_TEXT: Color = Color("#d6d6d6")
+var COLOR_MUTED: Color = Color("#8f8f8f")
+var COLOR_ACCENT: Color = Color("#d8a23a")
+var COLOR_PLAYHEAD: Color = Color("#3b8eea")
 ## 缓存状态色（四档，从左到右就是「一帧的一生」）：
 ##   红 = 没算过 · 橘 = 有线程正在为这一格干活 · 黄 = 只有垫图（草稿/播放档）
 ##   绿 = 精确帧已缓存。
@@ -92,6 +92,9 @@ func _ready() -> void:
 	# 自绘面板要能收到 Delete / Ctrl+C 这类按键，必须可被点击聚焦。
 	focus_mode = Control.FOCUS_CLICK
 	clip_contents = true
+	# 调色板跟皮肤 token 对齐：时间线以前是自带的蓝黑配色，
+	# 和面板的灰阶不在一个色系里，摆在一起像两个软件拼起来的。
+	_sync_palette()
 	_build_timeline_header()
 	_sync_timeline_controls()
 
@@ -285,11 +288,28 @@ func _draw_cache_strip(font: Font, lane_x: float, lane_w: float, _duration: floa
 					color = COLOR_CACHE_PENDING
 			draw_rect(Rect2(x, y, maxf(block - 0.5, 1.0), h), color)
 		index += step
-	# 小图例：不占轨道，贴在标尺右侧空隙里。
-	var legend := "%d 帧 · 缩放 %.1f×" % [count, _zoom]
+	# 小图例：时间码 + 帧数 + 缩放，贴在标尺右侧空隙里。
+	# 时间码放在这里而不是另起一行，是因为它每秒刷新十几次；
+	# 一个常驻 Label 会每帧触发一次布局，绘制反而更便宜。
+	var legend := "%s · %d 帧 · %.1f×" % [_timecode(), count, _zoom]
 	var legend_w := font.get_string_size(legend, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x
 	draw_string(font, Vector2(lane_x + lane_w - legend_w - 2.0, TOP_PAD + 11.0), legend,
 		HORIZONTAL_ALIGNMENT_LEFT, -1, 9, COLOR_MUTED)
+
+
+## 当前时间码，格式与专业剪辑软件一致：hh:mm:ss:ff（帧号按时间轴 fps 取整）。
+func _timecode() -> String:
+	var fps := 30.0
+	if store != null:
+		fps = maxf(1.0, float(FxGraphDoc.timeline(store.doc).get("fps", 30)))
+	var t := store.current_time if store != null else 0.0
+	var total_frames := int(round(t * fps))
+	var ff := total_frames % int(fps)
+	var total_seconds := total_frames / int(fps)
+	var ss := total_seconds % 60
+	var mm := (total_seconds / 60) % 60
+	var hh := total_seconds / 3600
+	return "%02d:%02d:%02d:%02d" % [hh, mm, ss, ff]
 
 
 func set_node(id: String) -> void:
@@ -327,6 +347,18 @@ static func cmd_step(ctx: Dictionary, direction: int) -> void:
 		return
 	var fps := maxf(1.0, float(FxGraphDoc.timeline(store.doc).get("fps", 30)))
 	store.set_time(store.current_time + direction / fps)
+
+
+## 跳到最后一帧。时间取 `duration - 1/fps`：导出序列的最后一格就是这个时刻，
+## 用 duration 本身会落到下一轮的第一帧上（预览条的帧号也会显示 N+1 / N）。
+static func cmd_goto_end(ctx: Dictionary) -> void:
+	var store: FxDocumentStore = ctx.get("store")
+	if store == null:
+		return
+	var timeline := FxGraphDoc.timeline(store.doc)
+	var fps := maxf(1.0, float(timeline.get("fps", 30)))
+	var duration := maxf(0.001, float(timeline.get("duration", 1.0)))
+	store.set_time(maxf(0.0, duration - 1.0 / fps))
 
 
 static func cmd_step_back(ctx: Dictionary) -> void:

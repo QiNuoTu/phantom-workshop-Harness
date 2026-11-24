@@ -1,0 +1,799 @@
+{
+	"category": "特效/能量",
+	"nodes": [
+		{
+			"id": "energy.plasma",
+			"label": "等离子球",
+			"desc": "会呼吸的能量球：中心炽白，内部有流动的丝状电浆，边缘柔化。",
+			"op": "energy.plasma",
+			"inputs": [],
+			"outputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				}
+			],
+			"params": [
+				{
+					"id": "center",
+					"label": "中心",
+					"kind": "vec2",
+					"default": [
+						0.5,
+						0.5
+					]
+				},
+				{
+					"id": "radius",
+					"label": "半径",
+					"kind": "float",
+					"default": 0.34,
+					"min": 0.05,
+					"max": 1.0,
+					"step": 0.01,
+					"hint": "1.0 = 撑满画布短边"
+				},
+				{
+					"id": "softness",
+					"label": "边缘柔化",
+					"kind": "float",
+					"default": 0.45,
+					"min": 0.0,
+					"max": 0.95,
+					"step": 0.01,
+					"hint": "0 = 硬球；0.8 像一团雾"
+				},
+				{
+					"id": "turbulence",
+					"label": "电浆密度",
+					"kind": "float",
+					"default": 3.0,
+					"min": 0.2,
+					"max": 10.0,
+					"step": 0.1,
+					"hint": "越大丝纹越细、越闹"
+				},
+				{
+					"id": "speed",
+					"label": "流动速度",
+					"kind": "float",
+					"default": 1.0,
+					"min": 0.0,
+					"max": 8.0,
+					"step": 0.05
+				},
+				{
+					"id": "color_a",
+					"label": "内层色",
+					"kind": "color",
+					"default": "#6fe6ff"
+				},
+				{
+					"id": "color_b",
+					"label": "外层色",
+					"kind": "color",
+					"default": "#ff5fd2"
+				},
+				{
+					"id": "intensity",
+					"label": "强度",
+					"kind": "float",
+					"default": 1.0,
+					"min": 0.0,
+					"max": 3.0,
+					"step": 0.05
+				},
+				{
+					"id": "seed",
+					"label": "种子",
+					"kind": "int",
+					"default": 7,
+					"min": 0,
+					"max": 9999,
+					"step": 1
+				},
+				{
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入；只填一边则另一边按比例",
+					"bindable": false
+				},
+				{
+					"id": "sampling",
+					"label": "采样",
+					"kind": "enum",
+					"default": "bilinear",
+					"bindable": false,
+					"options": [
+						{
+							"value": "nearest",
+							"label": "最近邻（像素画）"
+						},
+						{
+							"value": "bilinear",
+							"label": "双线性"
+						},
+						{
+							"value": "bicubic",
+							"label": "双三次"
+						},
+						{
+							"value": "lanczos",
+							"label": "Lanczos"
+						}
+					],
+					"hint": "需要重采样时才生效（改了尺寸、或上游尺寸与目标不同）"
+				}
+			]
+		},
+		{
+			"id": "energy.vortex",
+			"label": "能量漩涡",
+			"desc": "多条旋臂向中心收束的漩涡，旋臂亮度随时间旋转。",
+			"op": "energy.vortex",
+			"inputs": [],
+			"outputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				}
+			],
+			"params": [
+				{
+					"id": "center",
+					"label": "中心",
+					"kind": "vec2",
+					"default": [
+						0.5,
+						0.5
+					]
+				},
+				{
+					"id": "radius",
+					"label": "半径",
+					"kind": "float",
+					"default": 0.42,
+					"min": 0.05,
+					"max": 1.0,
+					"step": 0.01
+				},
+				{
+					"id": "arms",
+					"label": "旋臂数",
+					"kind": "int",
+					"default": 3,
+					"min": 1,
+					"max": 8,
+					"step": 1
+				},
+				{
+					"id": "twist",
+					"label": "扭转",
+					"kind": "float",
+					"default": 1.2,
+					"min": 0.0,
+					"max": 8.0,
+					"step": 0.1,
+					"hint": "整条旋臂从内到外转几圈；1~2 最好认"
+				},
+				{
+					"id": "thickness",
+					"label": "臂宽",
+					"kind": "float",
+					"default": 0.45,
+					"min": 0.05,
+					"max": 1.0,
+					"step": 0.01
+				},
+				{
+					"id": "speed",
+					"label": "旋转速度",
+					"kind": "float",
+					"default": 1.2,
+					"min": -6.0,
+					"max": 6.0,
+					"step": 0.05,
+					"hint": "负数 = 反向转"
+				},
+				{
+					"id": "color_core",
+					"label": "核心色",
+					"kind": "color",
+					"default": "#fff2c4"
+				},
+				{
+					"id": "color_edge",
+					"label": "外缘色",
+					"kind": "color",
+					"default": "#4d8dff"
+				},
+				{
+					"id": "intensity",
+					"label": "强度",
+					"kind": "float",
+					"default": 1.0,
+					"min": 0.0,
+					"max": 3.0,
+					"step": 0.05
+				},
+				{
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入；只填一边则另一边按比例",
+					"bindable": false
+				},
+				{
+					"id": "sampling",
+					"label": "采样",
+					"kind": "enum",
+					"default": "bilinear",
+					"bindable": false,
+					"options": [
+						{
+							"value": "nearest",
+							"label": "最近邻（像素画）"
+						},
+						{
+							"value": "bilinear",
+							"label": "双线性"
+						},
+						{
+							"value": "bicubic",
+							"label": "双三次"
+						},
+						{
+							"value": "lanczos",
+							"label": "Lanczos"
+						}
+					],
+					"hint": "需要重采样时才生效（改了尺寸、或上游尺寸与目标不同）"
+				}
+			]
+		},
+		{
+			"id": "energy.beam",
+			"label": "激光束",
+			"desc": "一束可调角度的激光：白热核心 + 外层辉光，沿长度有行进脉冲。",
+			"op": "energy.beam",
+			"inputs": [],
+			"outputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				}
+			],
+			"params": [
+				{
+					"id": "center",
+					"label": "中心",
+					"kind": "vec2",
+					"default": [
+						0.5,
+						0.5
+					]
+				},
+				{
+					"id": "angle",
+					"label": "角度",
+					"kind": "float",
+					"default": 0.0,
+					"min": -180.0,
+					"max": 180.0,
+					"step": 1.0,
+					"hint": "0 = 水平；90 = 竖直"
+				},
+				{
+					"id": "length",
+					"label": "长度",
+					"kind": "float",
+					"default": 1.0,
+					"min": 0.1,
+					"max": 2.0,
+					"step": 0.01
+				},
+				{
+					"id": "width",
+					"label": "束宽",
+					"kind": "float",
+					"default": 0.045,
+					"min": 0.005,
+					"max": 0.2,
+					"step": 0.001
+				},
+				{
+					"id": "glow",
+					"label": "辉光倍数",
+					"kind": "float",
+					"default": 3.0,
+					"min": 1.0,
+					"max": 6.0,
+					"step": 0.1
+				},
+				{
+					"id": "speed",
+					"label": "脉冲速度",
+					"kind": "float",
+					"default": 6.0,
+					"min": 0.0,
+					"max": 30.0,
+					"step": 0.1
+				},
+				{
+					"id": "flicker",
+					"label": "脉冲强度",
+					"kind": "float",
+					"default": 0.25,
+					"min": 0.0,
+					"max": 1.0,
+					"step": 0.01
+				},
+				{
+					"id": "color",
+					"label": "束色",
+					"kind": "color",
+					"default": "#9ee9ff"
+				},
+				{
+					"id": "core_color",
+					"label": "核心色",
+					"kind": "color",
+					"default": "#ffffff"
+				},
+				{
+					"id": "intensity",
+					"label": "强度",
+					"kind": "float",
+					"default": 1.0,
+					"min": 0.0,
+					"max": 4.0,
+					"step": 0.05
+				},
+				{
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入；只填一边则另一边按比例",
+					"bindable": false
+				},
+				{
+					"id": "sampling",
+					"label": "采样",
+					"kind": "enum",
+					"default": "bilinear",
+					"bindable": false,
+					"options": [
+						{
+							"value": "nearest",
+							"label": "最近邻（像素画）"
+						},
+						{
+							"value": "bilinear",
+							"label": "双线性"
+						},
+						{
+							"value": "bicubic",
+							"label": "双三次"
+						},
+						{
+							"value": "lanczos",
+							"label": "Lanczos"
+						}
+					],
+					"hint": "需要重采样时才生效（改了尺寸、或上游尺寸与目标不同）"
+				}
+			]
+		},
+		{
+			"id": "energy.smoke",
+			"label": "烟雾",
+			"desc": "域扭曲的程序化烟：向上翻滚，底部浓、顶部散，可直接当遮罩或叠加层。",
+			"op": "energy.smoke",
+			"inputs": [],
+			"outputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				}
+			],
+			"params": [
+				{
+					"id": "density",
+					"label": "浓度",
+					"kind": "float",
+					"default": 1.0,
+					"min": 0.0,
+					"max": 2.0,
+					"step": 0.01
+				},
+				{
+					"id": "scale",
+					"label": "颗粒尺度",
+					"kind": "float",
+					"default": 2.2,
+					"min": 0.3,
+					"max": 10.0,
+					"step": 0.1
+				},
+				{
+					"id": "speed",
+					"label": "翻滚速度",
+					"kind": "float",
+					"default": 0.55,
+					"min": 0.0,
+					"max": 5.0,
+					"step": 0.05
+				},
+				{
+					"id": "rise",
+					"label": "上升速度",
+					"kind": "float",
+					"default": 1.0,
+					"min": 0.0,
+					"max": 4.0,
+					"step": 0.05
+				},
+				{
+					"id": "opacity",
+					"label": "不透明度",
+					"kind": "float",
+					"default": 0.8,
+					"min": 0.0,
+					"max": 1.0,
+					"step": 0.01
+				},
+				{
+					"id": "color",
+					"label": "暗部色",
+					"kind": "color",
+					"default": "#4a5566"
+				},
+				{
+					"id": "highlight",
+					"label": "亮部色",
+					"kind": "color",
+					"default": "#e0e8ff"
+				},
+				{
+					"id": "intensity",
+					"label": "强度",
+					"kind": "float",
+					"default": 1.0,
+					"min": 0.0,
+					"max": 3.0,
+					"step": 0.05
+				},
+				{
+					"id": "seed",
+					"label": "种子",
+					"kind": "int",
+					"default": 7,
+					"min": 0,
+					"max": 9999,
+					"step": 1
+				},
+				{
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入；只填一边则另一边按比例",
+					"bindable": false
+				},
+				{
+					"id": "sampling",
+					"label": "采样",
+					"kind": "enum",
+					"default": "bilinear",
+					"bindable": false,
+					"options": [
+						{
+							"value": "nearest",
+							"label": "最近邻（像素画）"
+						},
+						{
+							"value": "bilinear",
+							"label": "双线性"
+						},
+						{
+							"value": "bicubic",
+							"label": "双三次"
+						},
+						{
+							"value": "lanczos",
+							"label": "Lanczos"
+						}
+					],
+					"hint": "需要重采样时才生效（改了尺寸、或上游尺寸与目标不同）"
+				}
+			]
+		},
+		{
+			"id": "energy.sparkle",
+			"label": "星光闪烁",
+			"desc": "散布的十字星芒，各自按相位明灭。适合做魔法粉尘、镜头闪烁。",
+			"op": "energy.sparkle",
+			"inputs": [],
+			"outputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				}
+			],
+			"params": [
+				{
+					"id": "center",
+					"label": "中心",
+					"kind": "vec2",
+					"default": [
+						0.5,
+						0.5
+					]
+				},
+				{
+					"id": "count",
+					"label": "星点数量",
+					"kind": "int",
+					"default": 36,
+					"min": 1,
+					"max": 96,
+					"step": 1
+				},
+				{
+					"id": "size",
+					"label": "星点大小",
+					"kind": "float",
+					"default": 0.03,
+					"min": 0.004,
+					"max": 0.15,
+					"step": 0.002
+				},
+				{
+					"id": "twinkle",
+					"label": "明灭幅度",
+					"kind": "float",
+					"default": 1.0,
+					"min": 0.0,
+					"max": 1.0,
+					"step": 0.01,
+					"hint": "0 = 常亮不闪"
+				},
+				{
+					"id": "speed",
+					"label": "闪烁速度",
+					"kind": "float",
+					"default": 2.2,
+					"min": 0.0,
+					"max": 12.0,
+					"step": 0.05
+				},
+				{
+					"id": "color",
+					"label": "星芒色",
+					"kind": "color",
+					"default": "#ffd36e"
+				},
+				{
+					"id": "core_color",
+					"label": "星芯色",
+					"kind": "color",
+					"default": "#ffffff"
+				},
+				{
+					"id": "intensity",
+					"label": "强度",
+					"kind": "float",
+					"default": 1.0,
+					"min": 0.0,
+					"max": 3.0,
+					"step": 0.05
+				},
+				{
+					"id": "seed",
+					"label": "种子",
+					"kind": "int",
+					"default": 3,
+					"min": 0,
+					"max": 9999,
+					"step": 1
+				},
+				{
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入；只填一边则另一边按比例",
+					"bindable": false
+				},
+				{
+					"id": "sampling",
+					"label": "采样",
+					"kind": "enum",
+					"default": "bilinear",
+					"bindable": false,
+					"options": [
+						{
+							"value": "nearest",
+							"label": "最近邻（像素画）"
+						},
+						{
+							"value": "bilinear",
+							"label": "双线性"
+						},
+						{
+							"value": "bicubic",
+							"label": "双三次"
+						},
+						{
+							"value": "lanczos",
+							"label": "Lanczos"
+						}
+					],
+					"hint": "需要重采样时才生效（改了尺寸、或上游尺寸与目标不同）"
+				}
+			]
+		},
+		{
+			"id": "energy.orbitals",
+			"label": "环绕光点",
+			"desc": "多颗光点沿椭圆轨道绕中心旋转，每颗拖着渐隐的尾迹。",
+			"op": "energy.orbitals",
+			"inputs": [],
+			"outputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				}
+			],
+			"params": [
+				{
+					"id": "center",
+					"label": "中心",
+					"kind": "vec2",
+					"default": [
+						0.5,
+						0.5
+					]
+				},
+				{
+					"id": "count",
+					"label": "光点数",
+					"kind": "int",
+					"default": 3,
+					"min": 1,
+					"max": 8,
+					"step": 1
+				},
+				{
+					"id": "radius",
+					"label": "轨道半径",
+					"kind": "float",
+					"default": 0.3,
+					"min": 0.02,
+					"max": 0.9,
+					"step": 0.01
+				},
+				{
+					"id": "squash",
+					"label": "椭圆压扁",
+					"kind": "float",
+					"default": 0.55,
+					"min": 0.05,
+					"max": 1.0,
+					"step": 0.01,
+					"hint": "1 = 正圆；越小越像斜看的轨道"
+				},
+				{
+					"id": "speed",
+					"label": "公转速度",
+					"kind": "float",
+					"default": 1.0,
+					"min": -8.0,
+					"max": 8.0,
+					"step": 0.05
+				},
+				{
+					"id": "size",
+					"label": "光点大小",
+					"kind": "float",
+					"default": 0.035,
+					"min": 0.004,
+					"max": 0.2,
+					"step": 0.002
+				},
+				{
+					"id": "trail",
+					"label": "尾迹",
+					"kind": "float",
+					"default": 0.6,
+					"min": 0.0,
+					"max": 1.0,
+					"step": 0.01
+				},
+				{
+					"id": "color",
+					"label": "光点色",
+					"kind": "color",
+					"default": "#8fe8ff"
+				},
+				{
+					"id": "core_color",
+					"label": "光芯色",
+					"kind": "color",
+					"default": "#ffffff"
+				},
+				{
+					"id": "intensity",
+					"label": "强度",
+					"kind": "float",
+					"default": 1.0,
+					"min": 0.0,
+					"max": 3.0,
+					"step": 0.05
+				},
+				{
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入；只填一边则另一边按比例",
+					"bindable": false
+				},
+				{
+					"id": "sampling",
+					"label": "采样",
+					"kind": "enum",
+					"default": "bilinear",
+					"bindable": false,
+					"options": [
+						{
+							"value": "nearest",
+							"label": "最近邻（像素画）"
+						},
+						{
+							"value": "bilinear",
+							"label": "双线性"
+						},
+						{
+							"value": "bicubic",
+							"label": "双三次"
+						},
+						{
+							"value": "lanczos",
+							"label": "Lanczos"
+						}
+					],
+					"hint": "需要重采样时才生效（改了尺寸、或上游尺寸与目标不同）"
+				}
+			]
+		}
+	]
+}

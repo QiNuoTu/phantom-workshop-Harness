@@ -17,7 +17,7 @@
 git clone https://github.com/QiNuoTu/phantom-workshop-Harness.git phantom-workshop
 cd phantom-workshop
 godot --path .                       # 启动工作台
-bash tools/run_tests.sh              # 25 套无头回归
+bash tools/run_tests.sh              # 46 套无头回归
 ```
 
 `tools/run_tests.sh` 默认找 `godot`，找不到会退回 Windows 上的 Steam 版路径。
@@ -88,7 +88,7 @@ test_graph_core          ok=51   fail=0
 
 ### 性能改动
 
-- 只认 `examples/demo/示范工程.fxproj`（103 节点 / 192×108 / 60 帧）。
+- 只认 `examples/demo/测试工程.fxproj`（103 节点 / 192×108 / 60 帧）。
   **不许**用小案例、空图或 `image.solid` 报「快了 10 倍」。
 - PR 里给**改前 / 改后**两个数字，注明机器与是否带显示。
 - 带显示的探针（`tests/_probe_*.gd`）会真的加载 103 节点工程并播放，

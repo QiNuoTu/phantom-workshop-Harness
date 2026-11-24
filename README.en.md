@@ -8,16 +8,16 @@
 
 ![License](https://img.shields.io/badge/license-MIT-8C6BFF.svg)
 ![Godot](https://img.shields.io/badge/Godot-4.7.2-478CBF.svg)
-![Plugins](https://img.shields.io/badge/plugins-48-2FE6C8.svg)
-![Nodes](https://img.shields.io/badge/nodes-106-FFBE5C.svg)
-![Tests](https://img.shields.io/badge/assertions-1693-44D17A.svg)
+![Plugins](https://img.shields.io/badge/plugins-76-2FE6C8.svg)
+![Nodes](https://img.shields.io/badge/nodes-202-FFBE5C.svg)
+![Tests](https://img.shields.io/badge/assertions-3849-44D17A.svg)
 ![Status](https://img.shields.io/badge/status-alpha_·_not_production_ready-DF6B4F.svg)
 
 <sub>[简体中文](README.md) · **English**</sub>
 
 </div>
 
-> **Current state: `0.0.20-alpha` (first test build).** Not production ready: APIs, file
+> **Current state: `0.0.23-alpha` (first test build).** Not production ready: APIs, file
 > formats and performance will change. There is no official binary — run it from source;
 > the app is its own editor. Every GitHub Release is published as a **pre-release**;
 > there is no "latest stable".
@@ -35,7 +35,7 @@ What sets it apart is not "it has nodes" but that **the application is detachabl
 
 | Layer | Where | Size | Responsibility |
 | --- | --- | --- | --- |
-| **Kernel** | `scripts/graph/` | 9.3k lines | context and effect scopes, component/fiber lifecycle, registry and ledger, settings, service brokers, shell and docks |
+| **Kernel** | `scripts/graph/` | 10.1k lines | context and effect scopes, component/fiber lifecycle, registry and ledger, settings, service brokers, shell and docks |
 | **Plugins** | `plugins/` | 31k lines / 42 | graph semantics, evaluator, IR compiler, render orchestration, GPU backend, native pixel kernel, operator library, blueprint editor, timeline, skins, exporters, locales, diagnostics |
 
 The kernel contains **no plugin class names** — `--fx-run=diag.blame` reports this fact
@@ -98,7 +98,7 @@ bash plugins/fx.native-kit/build.sh template_debug
 ```
 
 ```bash
-bash tools/run_tests.sh            # 25 suites / 1693 assertions (0 failed, 0 abnormal exits, incl. operator budget gate)
+bash tools/run_tests.sh            # 37 suites / 3515 assertions (0 failed, 0 abnormal exits, incl. operator budget gate)
 python tools/check_docs.py         # docs vs code (CI; non-zero means drift)
 ```
 
@@ -129,8 +129,8 @@ python tools/check_docs.py         # docs vs code (CI; non-zero means drift)
     <td><img src="docs/screenshots/08-add-node.png" alt="Add node" /></td>
   </tr>
   <tr>
-    <td align="center"><sub><b>Plugin hub</b>: dependencies, capabilities, settings, toggle for all 48 plugins</sub></td>
-    <td align="center"><sub><b>Add node</b>: 105 nodes in 22 categories, each card is a live thumbnail</sub></td>
+    <td align="center"><sub><b>Plugin hub</b>: dependencies, capabilities, settings, toggle for all 76 plugins</sub></td>
+    <td align="center"><sub><b>Add node</b>: 196 nodes in 38 categories, each card is a live thumbnail</sub></td>
   </tr>
 </table>
 
@@ -141,7 +141,7 @@ python tools/check_docs.py         # docs vs code (CI; non-zero means drift)
 | **Kernel capabilities** | `core.graph` `core.compile` `core.render` `core.quality` `core.timeline` `core.control` `core.i18n` | graph semantics + evaluator, IR compile + pruning, render orchestration + frame cache, quality policy, clock, palette, locales |
 | **Pixels** | `core.pixels` `core.image` `core.source` `core.text` `core.asset` `core.recipe` `core.shader` | blend/resample utilities, image ops, generators, text raster, pixelfx assets, recipe engine, shader nodes |
 | **Acceleration** | **`pixels.native`** `render.gpu` `render.lite` | five C++ operator families (GDExtension), GPU compute backend, pure CPU backend |
-| **Operators** | `core.math` `fx.color` `fx.composite` `fx.distort` `fx.generators` `fx.vfx` `glow` `anim.curves` `anim.motion` `fx.keying` `fx.channels` `fx.masks` `fx.tone` `fx.stylize` | maths and logic, colour, compositing, distortion, generators, VFX, glow, curves, motion, keying, channels, masks, tone, stylize — the 106 nodes live in this range |
+| **Operators** | `core.math` `fx.color` `fx.composite` `fx.distort` `fx.generators` `fx.vfx` `fx.energy` `fx.pixelfx` `glow` `anim.curves` `anim.motion` `fx.keying` `fx.channels` `fx.masks` `fx.tone` `fx.stylize` | maths and logic, colour, compositing, distortion, generators, VFX, glow, curves, motion, keying, channels, masks, tone, stylize — the 134 nodes live in this range |
 | **Editor** | `editor.document` `editor.graph` `editor.preview` `editor.timeline` `editor.node-picker` `editor.palette` `editor.plugin-hub` `editor.plugins` `editor.settings` `editor.skin` `editor.skin-manager` `editor.help` `editor.dropimport` `editor.diagnostics` | document + undo, blueprint view, output preview, timeline, node picker, palette, plugin hub, settings, skins, help, drag-import, blame diagnostics |
 | **Look / output** | `skin.maid-atelier` `godot.export` | skins, exporters (video / frame sequences / PNG) |
 
@@ -152,13 +152,13 @@ see [Plugin development](docs/插件开发.md) (Chinese).
 
 ```mermaid
 flowchart TB
-  subgraph Base["Kernel scripts/graph (9.3k lines, zero plugin class names)"]
+  subgraph Base["Kernel scripts/graph (10.1k lines, zero plugin class names)"]
     direction LR
     B1[FxContext / Fiber / Scope]
     B2[FxRegistry / Ledger]
     B3[FxShell / Docks]
   end
-  subgraph Plugins["plugins/ (48)"]
+  subgraph Plugins["plugins/ (53)"]
     P1[core.graph semantics+evaluator]
     P2[core.compile IR+pruning]
     P3[core.render orchestration+cache]
@@ -208,18 +208,23 @@ fixed-size RGBA8) and playback only reads it.
 
 ## Performance
 
-Fixed measurement setup: **`examples/demo/示范工程.fxproj`, 103 nodes, 192×108, 60 frames, headless.**
+Fixed measurement setup: **`examples/demo/测试工程.fxproj`, 270 nodes / 202 types / 50 previews, 192×108, headless cold frame.**
+(Per-family budgets are measured by each family's own suite at 192×108; the two never share a table.)
 Numbers from other setups are not comparable.
+
+> Why not the retired demo project: since `0.0.23` it was a **showcase** (320×180, imported assets,
+> keyframes) and half of its nodes never evaluated — its numbers are not comparable.
+> It answers "how does it look", not "how fast is it".
 
 | Metric | Value | Notes |
 | --- | --- | --- |
-| Frame | **69.0 ms** | measured 2026-11-17, `tests/_profile_frame.gd` |
-| Operators | 44.1 ms (64%) | 97 calls, 0.45 ms average |
-| Framework/other | 24.9 ms (36%) | port table, param resolution, subgraph runners, preview capture |
-| Most expensive | `graph.subgraph` 13.3 ms | 2 calls, 3.55 ms of which is inside the subgraph |
+| Frame | **60–66 ms** | measured 2026-11-19 via `diag.project`; ±10% under load |
+| Plugin time | 44 ms (≈67%) | largest `fx.tone` 13.6 ms |
+| Kernel/scheduling | **21.9 ms (33%)** | eval loop, caching, pixel copies — next target (#2) |
+| Most expensive node | `levels` 4.2 ms | 5 preview roots dominate the rest |
 
 History: pure GDScript 555 ms → row-parallel 344 ms (1.61×) → native kernel 226 ms (2.46×)
-→ now 69 ms (**8.0×** vs the start).
+→ now ≈62 ms (**9×** vs the start).
 
 Two optional accelerators, both may be absent:
 
@@ -268,6 +273,7 @@ See [docs/诊断与归因.md](docs/诊断与归因.md) (Chinese).
 | --- | --- |
 | What actually holds in the code, where the boundaries are | [docs/架构.md](docs/架构.md) |
 | Writing a plugin (manifest, contributions, discipline) | [docs/插件开发.md](docs/插件开发.md) |
+| Houdini-style procedural geometry (25 nodes, `geo` port) | [docs/程序化图形.md](docs/程序化图形.md) |
 | The four version numbers and when each moves | [docs/版本策略.md](docs/版本策略.md) |
 | How performance is measured | [docs/性能口径.md](docs/性能口径.md) |
 | "Whose fault is it" tooling | [docs/诊断与归因.md](docs/诊断与归因.md) |
@@ -278,17 +284,17 @@ See [docs/诊断与归因.md](docs/诊断与归因.md) (Chinese).
 
 ```
 phantom-workshop/
-├── scripts/graph/           # kernel (9.3k lines, zero plugin class names, checked by diag.blame)
+├── scripts/graph/           # kernel (10.1k lines, zero plugin class names, checked by diag.blame)
 │   ├── kernel/              # context, fibers, scopes, registry, settings, boot
 │   ├── plugins/             # plugin host and contracts
 │   ├── services/            # document store, clock broker, render broker
 │   └── ui/                  # shell, docks, skins, widgets
-├── plugins/                 # 48 plugins (each with plugin.json; pixels.native also has C++)
+├── plugins/                 # 76 plugins (each with plugin.json; thirteen native packs ship C++)
 ├── scenes/main.tscn         # main scene
-├── tests/                   # 25 headless suites + display probes
+├── tests/                   # 46 headless suites + display probes
 ├── tools/                   # test runner, docs checker, icon and art scripts
 ├── docs/                    # architecture, plugin dev, diagnostics, versions, performance, roadmap, look-dev pack
-└── examples/demo/           # the demo project (only source of perf numbers)
+└── examples/demo/           # the test bench (16 sections; only source of perf numbers)
 ```
 
 ## Contributing

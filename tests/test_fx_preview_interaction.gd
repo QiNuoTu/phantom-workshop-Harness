@@ -1,0 +1,551 @@
+extends SceneTree
+## 预览窗交互自测：选框拖动 / 点选 / 3D 视角 / 交互模式（只算当前帧）。
+##
+## 这一套盯的是「手上那一下」——它靠的不是渲染管线，而是**事件与选择权**
+## 的归属，所以必须真起外壳、真开工程：
+##   · 拖动选框改的是**当前选中层**，不许被「这一点最上层是谁」抢走；
+##   · 点一下（不拖）才换选中；同一个位置连点能轮换到被压住的层；
+##   · 拖的时候只算当前帧（渲染服务进入交互模式），松手才补整段；
+##   · 3D 视角只改**查看器**：画面变、文档一个字节都不变。
+##
+## 运行：godot --headless --path . --script res://tests/test_fx_preview_interaction.gd
+
+const PROJECT := "res://examples/demo/测试工程.fxproj"
+
+var failures: Array[String] = []
+var checks := 0
+var shell: FxShell
+var store: FxDocumentStore
+var render: FxRenderService
+var preview: FxPreviewPanel
+var gizmo: FxPreviewGizmo
+
+
+func _check(ok: bool, label: String, detail: String = "") -> void:
+	checks += 1
+	if not ok:
+		failures.append(label if detail.is_empty() else "%s（%s）" % [label, detail])
+		print("FAIL: ", label, " ", detail)
+	else:
+		print("  ok  ", label)
+
+
+func _initialize() -> void:
+	var packed: PackedScene = load("res://scenes/main.tscn")
+	if packed == null:
+		push_error("主场景加载失败")
+		quit(1)
+		return
+	shell = packed.instantiate() as FxShell
+	root.add_child(shell)
+	_run.call_deferred()
+
+
+func _quit(code: int) -> void:
+	FxPluginHost.shutdown()
+	quit(code)
+
+
+func _wait(frames: int) -> void:
+	for i in range(frames):
+		await process_frame
+
+
+## 选中并**确认真的选中了**：工程刚打开时还有一次结构重建在排队，
+## 重建会把 GraphEdit 的键盘焦点当成新选中，把刚设的选中挪走。
+## 这里等到 gizmo 真的认这个节点为止（最多 40 帧），之后的断言才有意义。
+func _select(id: String) -> void:
+	for i in range(40):
+		store.set_selection(id)
+		await process_frame
+		gizmo.refresh()
+		if gizmo._node_id == id and gizmo._has_box:
+			return
+	push_warning("选中没有生效：%s（当前 %s）" % [id, gizmo._node_id])
+
+
+func _press(pos: Vector2, pressed: bool) -> void:
+	var mb := InputEventMouseButton.new()
+	mb.button_index = MOUSE_BUTTON_LEFT
+	mb.pressed = pressed
+	mb.position = pos
+	gizmo.call("_gui_input", mb)
+
+
+func _motion(pos: Vector2, relative: Vector2) -> void:
+	var mm := InputEventMouseMotion.new()
+	mm.position = pos
+	mm.relative = relative
+	gizmo.call("_gui_input", mm)
+
+
+func _run() -> void:
+	print("== 预览窗交互自测 ==")
+	await _wait(10)
+	store = shell.store
+	render = shell.service("render")
+	preview = shell.panel("editor.preview") as FxPreviewPanel
+	_check(preview != null, "预览面板在场")
+	if preview == null or render == null or store == null:
+		_quit(1)
+		return
+	gizmo = preview.gizmo
+	_check(gizmo != null, "控制柄在场")
+	var actions: Object = shell.service("document")
+	actions.call("open_path", PROJECT)
+	for i in range(600):
+		await process_frame
+		if (store.doc.get("nodes", []) as Array).size() > 15:
+			break
+	var nodes := (store.doc.get("nodes", []) as Array).size()
+	_check(nodes > 15, "示范工程打开（%d 节点）" % nodes)
+	# 装载之后编辑器还会重建一次视图（初始折叠 / 尺寸回写），这一次重建会把
+	# GraphEdit 的焦点节点当成新选中。等它跑完再开始，否则测的是「重建期间的选中」。
+	await _wait(90)
+
+
+	# 注意：这些函数里都有 await，必须 await 调用 —— 不 await 会并发跑起来，
+	# 两个测试互相改选中，看到的全是对方的中间态（这条坑值得写在这儿）。
+	await _test_drag()
+	await _test_click_cycle()
+	await _test_interaction_flag()
+	await _test_view3d()
+	await _test_z_handle()
+	await _test_playback_resume()
+	await _test_playback_3d()
+	await _test_orbit_reuse()
+	await _test_bag_lru()
+	await _test_exit_unsubscribes()
+
+	print("----")
+	print("断言 %d 条" % checks)
+	if failures.is_empty():
+		print("预览窗交互自测全部通过")
+		_quit(0)
+	else:
+		print("失败 %d 项：" % failures.size())
+		for item in failures:
+			print("  - ", item)
+		_quit(1)
+
+
+## 选中一个「下面还压着别的层」的节点，拖它 —— 必须动它，而不是换选中。
+func _test_drag() -> void:
+	var target := "pose_2d"
+	await _select(target)
+	_check(gizmo._has_box, "选中后出现选框（%s）" % target)
+	if not gizmo._has_box:
+		return
+	var center: Vector2 = (gizmo._corners[0] + gizmo._corners[1]
+		+ gizmo._corners[2] + gizmo._corners[3]) * 0.25
+	# 这一点的最上层不是它自己：旧实现在这里会「换成选那一层」，用户看到的就是
+	# 「拖了半天没反应」。用它当反例，正好钉住优先级。
+	var hits := gizmo.hits_at(center)
+	_check(hits.size() >= 2, "选中的层被别的层压着（%d 层重叠）" % hits.size(),
+		str(hits.slice(0, 4)))
+	_check(hits.size() == 0 or String(hits[0]) != target or hits.size() > 1,
+		"命中列表不是「只有它自己」（验证优先级的前提成立）")
+	var before := _layer_pos(target)
+	_press(center, true)
+	_check(gizmo._drag_mode == "move", "按下即进入拖动模式（%s）" % gizmo._drag_mode)
+	for step in range(5):
+		_motion(center + Vector2(12.0 * float(step + 1), 0.0), Vector2(12, 0))
+	_press(center + Vector2(60, 0), false)
+	await _wait(4)
+	var after := _layer_pos(target)
+	_check(after.distance_to(before) > 1.0, "拖动改变了位置（%s → %s）" % [str(before), str(after)])
+	_check(store.selected_id == target, "拖动不改选中（仍是 %s）" % store.selected_id)
+	# 恢复原位，免得后面的断言踩在移动过的图上。
+	store.apply_param(target, "layer_position", [0.0, 0.0, 0.0], false)
+	await _wait(4)
+
+
+func _layer_pos(id: String) -> Vector3:
+	var params: Variant = FxGraphDoc.node(store.doc, id).get("params", {})
+	if not params is Dictionary:
+		return Vector3.ZERO
+	return FxPortType.as_vec3((params as Dictionary).get("layer_position", [0, 0, 0]), Vector3.ZERO)
+
+
+## 点一下（不拖）换选中；同一位置连点会轮换。
+func _test_click_cycle() -> void:
+	await _select("pose_3d_tilt")
+	if not gizmo._has_box:
+		_check(false, "点选测试：没有选框")
+		return
+	var center: Vector2 = (gizmo._corners[0] + gizmo._corners[1]
+		+ gizmo._corners[2] + gizmo._corners[3]) * 0.25
+	var seen: Array[String] = []
+	for i in range(3):
+		_press(center, true)
+		_press(center, false)
+		await _wait(3)
+		seen.append(String(store.selected_id))
+	_check(not seen[0].is_empty(), "点一下能选中一层（%s）" % seen[0])
+	_check(seen[0] != "pose_3d_tilt" or seen.size() < 2, "点选按命中顺序换层")
+	var unique: Dictionary = {}
+	for id in seen:
+		unique[id] = true
+	_check(unique.size() >= 2, "同一位置连点能轮换到别的层（%s）" % str(seen))
+	# 点空处（画布外的视口角落）取消选中。
+	# 点「空处」：选框铺满整个视口时，真正的空处只在画布外那几像素；
+	# 手柄有 10px 抓取半径，所以取一个远离所有手柄的点（视口右下方外沿）。
+	var empty := Vector2(preview._stage.size.x + 40.0, preview._stage.size.y + 40.0)
+	_check(gizmo.hits_at(empty).is_empty(), "该点没有任何图层（空处）")
+	_press(empty, true)
+	_press(empty, false)
+	await _wait(3)
+	_check(String(store.selected_id).is_empty(), "点空白处取消选中（%s）" % store.selected_id)
+
+
+## 拖动期间渲染服务必须处在交互模式（= 只算当前帧），松手必须收回。
+func _test_interaction_flag() -> void:
+	await _select("pose_2d")
+	if not gizmo._has_box:
+		_check(false, "交互模式测试：没有选框")
+		return
+	_check(not render.interacting(), "静止时不在交互模式")
+	var center: Vector2 = (gizmo._corners[0] + gizmo._corners[1]
+		+ gizmo._corners[2] + gizmo._corners[3]) * 0.25
+	# 草稿通道的提交次数：拖动期间它必须**不再提交**。
+	#
+	# 为什么这条要钉：草稿是「精确帧没到时先给一张糊的顶上」，服务的是「等待」；
+	# 拖控制柄时用户要的是「跟手」，而拖动期算出来的每张都是**过渡帧**
+	# （下一个鼠标事件就作废）。这条通道走的是三档降分辨率求值，
+	# 与精确帧抢 CPU —— 表现是「拖动不丝滑」，而画面上完全看不出差别。
+	#
+	# 光看 `interacting()` 不够：那条只证明「预渲染让路了」，
+	# 证明不了「草稿也让路了」—— 这是两条独立的通道。
+	var submits_before := int(render.preview_pipeline_config().get("draft_submits", 0))
+	_press(center, true)
+	_motion(center + Vector2(8, 0), Vector2(8, 0))
+	_check(render.interacting(), "拖动中进入交互模式（预渲染让路）")
+	# 多走几帧：让 _process 有机会排草稿（它每帧才跑一次）。
+	for i in range(6):
+		await _wait(1)
+	var submits_during := int(render.preview_pipeline_config().get("draft_submits", 0))
+	_check(submits_during == submits_before,
+		"拖动期间草稿通道不再提交（%d → %d）" % [submits_before, submits_during])
+	_press(center + Vector2(20, 0), false)
+	await _wait(3)
+	_check(not render.interacting(), "松手后退出交互模式")
+	store.apply_param("pose_2d", "layer_position", [0.0, 0.0, 0.0], false)
+	await _wait(4)
+
+
+## 3D 视角：画面会变、文档不变、关掉能回升。
+func _test_view3d() -> void:
+	# 先让两层真的进 3D —— 2D 图层与 AE 一致，不受相机影响。
+	store.apply_param("pose_2d", "layer_3d", true, false)
+	store.apply_param("pose_2d", "layer_position", [0.0, 0.0, 36.0], false)
+	store.apply_param("pose_2d", "layer_3d", true, false)
+	store.apply_param("pose_2d", "layer_position", [0.0, 0.0, -36.0], false)
+	for i in range(90):
+		await process_frame
+		if render.last_image() != null:
+			break
+	await _wait(20)
+	var doc_hash := JSON.stringify(store.doc).hash()
+	preview.set_view3d(true)
+	await _wait(4)
+	_check(preview.view3d_active(), "3D 视角已开启")
+	_check(not gizmo.view_camera.is_empty(), "选框同步到 3D 机位（否则框和画面会错位）")
+	var flat: Image = preview._shown
+	preview.orbit_by(Vector2(140.0, -50.0))
+	for i in range(30):
+		await process_frame
+		if preview._shown != flat and preview._shown != null:
+			break
+	var orbit: Image = preview._shown
+	_check(flat != null and orbit != null, "两种视角都出图")
+	_check(_diff(flat, orbit) > 0, "环绕后画面确实变了（差异 %d 字节）" % _diff(flat, orbit))
+	_check(JSON.stringify(store.doc).hash() == doc_hash, "3D 视角没有改文档一个字节")
+	preview.set_view3d(false)
+	await _wait(6)
+	_check(not preview.view3d_active(), "3D 视角可关闭")
+	_check(gizmo.view_camera.is_empty(), "关掉后选框回到文档相机")
+
+
+## 3D 视角里的两件「看深度」的东西：参考网格与 Z 手柄。
+##
+## 它们存在的理由相同：z 是一个**看不见**的参数。没有网格与手柄，把一层推到
+## z=200 只表现为「变大了一点」，用户说不出它在空间里往前走了多远；
+## 有了沿轴拖的手柄与地平面网格，深度才有刻度感。
+##
+## 顺带钉住镜头口径：查看器必须用与工程相机同一个 fov、同一个「距离 = 焦距」，
+## 否则这里看到的 3D 强度与导出不一致（旧实现给查看器单配了 35°/3× 的镜头）。
+func _test_z_handle() -> void:
+	var cam := preview._view_camera()
+	var canvas: Vector2i = preview._doc_canvas()
+	var fov := float(cam.get("fov", 0.0))
+	var zoom := float(cam.get("zoom", 1.0))
+	var pos: Array = cam.get("position", [0, 0, 0])
+	var radius := Vector3(float(pos[0]), float(pos[1]), float(pos[2])).length()
+	var auto := FxCamera.auto_distance(FxCamera.DEFAULT_FOV, canvas)
+	_check(absf(fov - FxCamera.DEFAULT_FOV) < 0.001, "查看器视角 = 工程相机视角（%.1f°）" % fov)
+	_check(absf(zoom - 1.0) < 0.001, "查看器不加额外镜头缩放（%.2f×）" % zoom)
+	_check(absf(radius - auto) < 1.0,
+		"查看器默认距离 = 焦距（%.1f vs %.1f）" % [radius, auto])
+
+	preview.set_view3d(true)
+	# 回到默认角度：上一个测试把机位转到了 85°，那是「贴着侧面看」，
+	# 画布平面有一大半在镜头背后 —— 网格会被裁得很短，测不出该有的样子。
+	preview.reset_view3d()
+	await _select("pose_2d")
+	await _wait(4)
+	_check(gizmo._has_depth_handle, "3D 视角下 3D 图层出现 Z 手柄")
+	_check(gizmo._depth_dir.length() > 0.5,
+		"Z 轴有屏幕方向（%s）" % str(gizmo._depth_dir))
+	_check(gizmo._grid_lines.size() >= 8,
+		"参考网格有线段（%d 个端点）" % gizmo._grid_lines.size())
+	_check(gizmo._grid_axes.size() >= 4,
+		"过原点的两条主轴单独一层（%d 个端点）" % gizmo._grid_axes.size())
+
+	# 手柄的原点必须与相机侧的公式算出同一个世界点 —— 两处各写一份就会慢慢飘开。
+	var pose: Dictionary = gizmo._pose
+	_check(gizmo._anchor_world(pose).is_equal_approx(FxCamera.anchor_world(pose, canvas)),
+		"锚点世界坐标与相机侧公式一致（%s）" % str(gizmo._anchor_world(pose)))
+
+	# 沿轴拖：只改 z，X/Y 一动不动。
+	var before := _layer_pos("pose_2d")
+	var handle: Vector2 = gizmo._depth_handle
+	var axis: Vector2 = gizmo._depth_dir
+	_press(handle, true)
+	_check(gizmo._drag_mode == "depth", "按在 Z 手柄上进入深度拖动（%s）" % gizmo._drag_mode)
+	if gizmo._drag_mode == "depth":
+		for step in range(4):
+			_motion(handle + axis * 14.0 * float(step + 1), axis * 14.0)
+		_press(handle + axis * 56.0, false)
+		await _wait(6)
+		var after := _layer_pos("pose_2d")
+		_check(absf(after.z - before.z) > 2.0,
+			"沿轴拖动改变深度（%.1f → %.1f）" % [before.z, after.z])
+		_check(absf(after.x - before.x) < 0.01 and absf(after.y - before.y) < 0.01,
+			"X/Y 没有被顺带改掉（%s）" % str(after))
+
+	preview.set_view3d(false)
+	await _wait(4)
+	gizmo.refresh()
+	_check(gizmo._grid_lines.is_empty(), "关掉 3D 视角后网格收起")
+	_check(not gizmo._has_depth_handle, "关掉 3D 视角后 Z 手柄收起")
+
+
+## 播放期间不重投影（会卡死），但**停下之后必须补一张 3D 帧**。
+##
+## 播放器停下不一定再出帧，少了这一步，画面会永远停在「没有 3D 机位」的那张上，
+## 用户看到的是「按一下播放再停下，3D 视角就失效了」。
+##
+## 判据用**引用**而不是像素：播放期间显示的就是 `_flat_image` 这个对象本身，
+## 3D 帧是 `render_once` 新算出来的一张图 —— 引用不同就说明补上了。
+func _test_playback_resume() -> void:
+	preview.set_view3d(true)
+	await _wait(12)
+	_check(preview._shown != null and preview._shown != preview._flat_image,
+		"静止时显示的是 3D 帧（不是平坦帧）")
+	render.set_playing(true)
+	await _wait(14)
+	# 播放期间**不用**平坦帧顶替：3D 视角下的平坦帧在语义上是错的画面。
+	# 具体频率由 `_test_playback_3d` 钉住，这里只确认「没有闪回平坦帧」。
+	_check(preview._shown != preview._flat_image, "播放期间不拿平坦帧顶替 3D 画面")
+	render.set_playing(false)
+	await _wait(24)
+	_check(preview._shown != preview._flat_image, "停下之后立刻补回 3D 帧")
+	preview.set_view3d(false)
+	await _wait(6)
+
+
+## 播放期间也必须给**正确**的画面（3D 机位），只是低频。
+##
+## 为什么不能退回平坦帧：3D 视角下的平坦帧在语义上是错的（没有相机效果），
+## 用户会以为「一播放 3D 就失效了」。所以这里恒显示 3D 帧，代价是低频 ——
+## 间隔按实测成本定（`成本 × 2`，夹在 120ms ~ 1.2s），最多占掉一半时间。
+func _test_playback_3d() -> void:
+	preview.set_view3d(true)
+	await _wait(10)
+	render.set_playing(true)
+	var runs_before := int(preview._play_3d_runs)
+	# 等**墙钟**，不是等帧：headless 下 process_frame 跑得飞快，
+	# 等 200 帧可能只过去几十毫秒，那样根本走不到下一次重投影。
+	var deadline := Time.get_ticks_msec() + 1000
+	while Time.get_ticks_msec() < deadline:
+		await process_frame
+	var runs := int(preview._play_3d_runs) - runs_before
+	_check(runs >= 1, "播放期间重投影确实在跑（%d 次 / 1 秒）" % runs)
+	_check(preview._play_3d_hz > 0.0,
+		"报出重投影帧率（%.1f Hz）" % preview._play_3d_hz)
+	_check(preview._play_3d_interval >= 0.12,
+		"间隔有下限，不会把播放拖死（%.2fs）" % preview._play_3d_interval)
+	_check(preview._shown != null and preview._shown != preview._flat_image,
+		"播放期间显示的是 3D 帧，不是平坦帧")
+	_check(runs <= 12, "频率被夹住（1 秒内 %d 次）" % runs)
+	render.set_playing(false)
+	await _wait(20)
+	_check(preview._play_3d_hz == 0.0, "停下后不再报播放帧率")
+	_check(preview._shown != preview._flat_image, "停下后仍是 3D 帧")
+	preview.set_view3d(false)
+	await _wait(6)
+
+
+## 转视角应当复用「图层图集」：同一时刻只有相机变，每层重采样一次就够。
+##
+## 判据用**同一进程内的相对耗时**：首次必须全量（顺便采集），之后应当明显更快。
+## 同时验证正确性前提 —— 图集的身份戳与当前内容/时刻一致，不一致就必须作废
+## （否则画面会停在旧时刻，而时间在走）。
+func _test_orbit_reuse() -> void:
+	preview.set_view3d(true)
+	preview.reset_view3d()
+	await _wait(12)
+
+	# 量「全量」基准：把图集清掉，下一次重算只能全量。不能拿「刚开视角那一帧」
+	# 当基准 —— 那时可能已经命中图集了（开视角、复位、改参数都会顺手采集）。
+	preview._bag.clear()
+	preview._bag_stamp = ""
+	preview._clear_bags()
+	var before := preview._shown
+	preview.orbit_by(Vector2(70.0, -24.0))
+	await _wait_for_frame(before)
+	var full_ms := float(preview._view3d_ms)
+	_check(not preview._bag.is_empty(), "全量求值顺手采集了图层图集（%d 层）" % preview._bag.size())
+	_check(preview._bag_usable(), "图集身份戳与当前内容/时刻一致")
+
+	# 再转一次：这一次应当走图集重投影。
+	var between := preview._shown
+	preview.orbit_by(Vector2(70.0, -24.0))
+	await _wait_for_frame(between)
+	var reuse_ms := float(preview._view3d_ms)
+	_check(preview._shown != between, "转视角后画面变了")
+	_check(reuse_ms < full_ms * 0.85,
+		"转视角走图集重投影，比全量快（%.0f ms vs %.0f ms）" % [reuse_ms, full_ms])
+
+	# 改内容 → 图集必须立刻不可用。
+	# 判据用「可用性」而不是「身份戳字段变没变」：后者取决于渲染什么时候回来，
+	# 机器忙的时候 8 帧都可能还没出图，断言就会假红。
+	store.apply_param("pose_2d", "layer_position", [0.0, 0.0, 34.0], false)
+	await _wait(1)
+	_check(not preview._bag_usable(), "改过内容之后旧图集不再可用")
+	# 再等它重新采集：能采集回来才算「作废之后还能恢复」，否则视角永久退化成全量。
+	var deadline := Time.get_ticks_msec() + 2500
+	while Time.get_ticks_msec() < deadline:
+		await process_frame
+		if preview._bag_usable():
+			break
+	_check(preview._bag_usable(), "内容稳定后又采集回可用的图集")
+	preview.set_view3d(false)
+	await _wait(6)
+
+
+## ================= 多帧图集（LRU） =================
+##
+## 图集按**帧号**存几份，于是「来回拖时间轴」时刚算过的那几帧还在，
+## 拖回去就能命中 —— 不用把整条上游链重算一遍。
+##
+## 三条必须各自成立的命题：
+##   1. **多个帧号各自留一份**（不是只有当前帧）；
+##   2. **份数有上限** —— 内存乘 N，得设闸；
+##   3. **内容一变，全部作废** —— 图集描述的是旧画面，留着就是画面静止而时间在走。
+func _test_bag_lru() -> void:
+	preview.set_view3d(true)
+	preview.reset_view3d()
+	await _wait(12)
+	preview._clear_bags()
+
+	# 走三个不同的帧号，每一帧都该留下一份图集。
+	#
+	# 直接调 `_run_view3d`：它是「按当前机位算一张 3D 帧并顺手采集图集」的唯一入口。
+	# 走 `set_time` 的话播放通道会接管（只读缓存，不重算），
+	# 于是既不会重算也不会采集 —— 测的就不是这条链了。
+	var frames: Array[int] = []
+	for i in range(3):
+		store.set_time(float(i) * 0.1)
+		await _wait(2)
+		preview._run_view3d(false)
+		# 等「这一帧的图集真的采到了」而不是等固定帧数：
+		# 固定帧数在 headless 下是**空等的墙钟**（每帧都要走一遍渲染），
+		# 而「等条件成立」立刻就返回 —— 又快又不脆（机器慢时不会假红）。
+		var deadline := Time.get_ticks_msec() + 2500
+		while Time.get_ticks_msec() < deadline:
+			await process_frame
+			if preview._bags.has(preview._frame_index()):
+				break
+		frames.append(int(preview._frame_index()))
+		var stats: Dictionary = preview.bag_stats()
+		_check(int(stats.get("frames", 0)) >= 1,
+			"第 %d 帧之后有图集（%d 份，帧号 %d）" % [i, int(stats.get("frames", 0)),
+				frames[i]])
+
+	var stats2: Dictionary = preview.bag_stats()
+	_check(int(stats2.get("frames", 0)) >= 2,
+		"多个帧号各自留了图集（%d 份）" % int(stats2.get("frames", 0)))
+
+	# **份数上限**：再走很多帧，份数不能涨过上限。
+	for i in range(12):
+		store.set_time(float(i) * 0.05)
+		await _wait(2)
+	var stats3: Dictionary = preview.bag_stats()
+	_check(int(stats3.get("frames", 0)) <= int(stats3.get("max_frames", 4)),
+		"份数不超过上限（%d ≤ %d）" % [int(stats3.get("frames", 0)),
+			int(stats3.get("max_frames", 4))])
+	_check(int(stats3.get("bytes", 0)) <= int(stats3.get("max_bytes", 1)) * 2,
+		"字节估算没失控（%d 字节）" % int(stats3.get("bytes", 0)))
+
+	# **内容一变，全部作废**：改一个参数，多帧图集里**旧帧**必须整体清掉。
+	#
+	# 判据用「旧帧号还在不在」而不是「份数是不是 0」：
+	# 改完参数后渲染会重算当前帧并顺手采集一份新的（那是**应该**发生的），
+	# 所以份数可能是 1；但那份是**新内容**的，旧帧的那些必须没了。
+	var stale := false
+	for f in frames:
+		if preview._bags.has(f):
+			stale = true
+	store.apply_param("pose_2d", "layer_position", [0.0, 0.0, 22.0], false)
+	await _wait(2)
+	var stale_after := false
+	for f in frames:
+		if preview._bags.has(f):
+			stale_after = true
+	_check(not stale_after,
+		"内容变了之后旧帧的图集被清掉（改前有残留=%s，改后=%s）" % [
+			str(stale), str(stale_after)])
+	preview.set_view3d(false)
+	await _wait(4)
+
+
+## 面板退出时必须撤掉对外的订阅。
+##
+## `store` 是内核的 RefCounted（不是节点）——它的寿命**比面板长**。
+## 面板被释放之后 store 若再发一次信号，回调就打到已释放的对象上：
+## 表现是**退出阶段偶发崩溃**，而且是低频的（实测约 1/15 次回归撞一次），
+## 极难归因。所以这条是「订阅必须配对断开」的钉子。
+func _test_exit_unsubscribes() -> void:
+	_check(store.changed.is_connected(preview._on_store_changed),
+		"面板确实订阅了 store.changed（不然这条断言在空转）")
+	preview.queue_free()
+	await _wait(3)
+	var still_connected := false
+	if is_instance_valid(preview):
+		still_connected = store.changed.is_connected(preview._on_store_changed)
+	_check(not still_connected,
+		"面板释放后不再订阅 store.changed（否则退出阶段可能打到已释放对象）")
+
+
+## 等下一张 3D 帧（视角求值是异步合并的，不能按帧数等）。
+func _wait_for_frame(previous: Image, timeout_ms: int = 2500) -> void:
+	var deadline := Time.get_ticks_msec() + timeout_ms
+	while Time.get_ticks_msec() < deadline:
+		await process_frame
+		if preview._shown != null and preview._shown != previous:
+			return
+
+
+func _diff(a: Image, b: Image) -> int:
+	if a == null or b == null:
+		return -1
+	if a.get_size() != b.get_size():
+		return -2
+	var da := a.get_data()
+	var db := b.get_data()
+	var hits := 0
+	for i in range(da.size()):
+		if da[i] != db[i]:
+			hits += 1
+	return hits

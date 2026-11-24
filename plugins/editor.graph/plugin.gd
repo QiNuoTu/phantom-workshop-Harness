@@ -55,4 +55,7 @@ func settings() -> Array[Dictionary]:
 		{"id": "graph.preview_collapsed", "label": "节点预览默认收起", "group": "蓝图",
 			"kind": "bool", "default": true, "applies": "none", "order": 10,
 			"description": "加载工程后节点只占内容高度；单个节点的展开状态会被记住"},
+		{"id": "graph.aspect_lock", "label": "锁定画布宽高比", "group": "蓝图",
+			"kind": "bool", "default": false, "applies": "none", "order": 20,
+			"description": "打开后，改输出节点的画布宽/高时另一边按当前比例跟着变（与节点上的小锁是同一个开关）"},
 	]

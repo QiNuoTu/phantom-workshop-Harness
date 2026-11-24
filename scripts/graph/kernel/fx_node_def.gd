@@ -23,6 +23,13 @@ var cacheable: bool = true
 ## 即使没有下游连线也要每帧求值（输出预览之类的「汇点」节点用）。
 ## 执行器在跑完输出节点后统一补跑这些节点，因此它们可以是图的旁支。
 var evaluate_always: bool = false
+## 这个汇点只是「给人看的小图」，不是交付物。
+##
+## 由节点定义自己声明（`"preview_sink": true`），因为只有它知道自己是预览还是导出：
+## 导出汇点必须全分辨率，预览汇点按预览上限降档就够 —— 两者在 `evaluate_always`
+## 上长得一模一样，基座没有别的办法区分，所以这是一条**契约字段**而不是隐式约定。
+## 未声明时行为与旧版逐字相同（一律当交付汇点，拒绝降档）。
+var preview_sink: bool = false
 ## 这个节点的算子必须在**主线程**求值（GPU 资源、有状态的系统调用等）。
 ## 图里只要有一个这样的节点，渲染服务就不把这一帧交给工作线程。
 var gpu: bool = false
@@ -51,6 +58,7 @@ static func from_dict(raw: Dictionary, fallback_category: String = "") -> FxNode
 	d.port_provider = StringName(String(raw.get("port_provider", "")))
 	d.is_output = bool(raw.get("is_output", false))
 	d.evaluate_always = bool(raw.get("evaluate_always", false))
+	d.preview_sink = bool(raw.get("preview_sink", false))
 	d.gpu = bool(raw.get("gpu", false))
 	d.icon = String(raw.get("icon", ""))
 	var anim: Variant = raw.get("icon_anim", raw.get("icon_sheet", {}))

@@ -2,7 +2,7 @@
 	"id": "editor.plugins",
 	"name": "插件维护",
 	"version": "0.1.0",
-	"contract": ">=0.1.0 <0.2.0",
+	"contract": ">=0.1.12 <0.2.0",
 	"description": "重新扫描插件与打开用户插件目录",
 	"script": "plugin.gd",
 	"inject": [

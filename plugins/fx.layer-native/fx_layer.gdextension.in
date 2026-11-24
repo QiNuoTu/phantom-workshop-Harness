@@ -1,0 +1,21 @@
+; 图层合成族的原生实现（插件 fx.layer-native）。
+;
+; 这两个入口（仿射 / 透视）只认哑参数：目标尺寸、归一化逆矩阵、采样档、不透明度。
+; 「锚点 / 旋转 / 摄像机 / 景深」全部在 GDScript 侧算成矩阵 —— 语义在插件，
+; 像素在 C++，这是本项目对原生扩展边界的既有约定。
+;
+; 库缺席时 core.layer 会退化到「只支持轴对齐的位移与缩放」（引擎内置 API），
+; 并在诊断里明说「旋转/透视不可用」，而不是悄悄画错。
+;
+; 库路径必须与 build.sh 产出的 `native/<name><suffix>.dll` 逐字一致。
+
+[configuration]
+
+entry_symbol = "fx_layer_library_init"
+compatibility_minimum = "4.7"
+reloadable = false
+
+[libraries]
+
+windows.debug.x86_64 = "res://plugins/fx.layer-native/native/fx_layer.windows.template_debug.x86_64.dll"
+windows.release.x86_64 = "res://plugins/fx.layer-native/native/fx_layer.windows.template_release.x86_64.dll"

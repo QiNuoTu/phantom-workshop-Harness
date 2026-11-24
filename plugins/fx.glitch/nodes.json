@@ -1,0 +1,417 @@
+{
+	"category": "故障/破损",
+	"nodes": [
+		{
+			"id": "glitch.block",
+			"label": "块位移",
+			"op": "glitch.block",
+			"desc": "画面被切成方块，随机若干块左右错位 —— 数字信号损坏最直接的样子。",
+			"inputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image",
+					"required": true
+				}
+			],
+			"outputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				}
+			],
+			"params": [
+				{
+					"id": "amount",
+					"label": "出现比例",
+					"kind": "float",
+					"default": 0.35,
+					"min": 0.0,
+					"max": 1.0,
+					"step": 0.01,
+					"hint": "有多少比例的块被搬动"
+				},
+				{
+					"id": "size",
+					"label": "块大小",
+					"kind": "int",
+					"default": 24,
+					"min": 2,
+					"max": 256,
+					"hint": "越大越像「整块丢失」，越小越像抖动",
+					"unit": "px"
+				},
+				{
+					"id": "shift",
+					"label": "位移量",
+					"kind": "int",
+					"default": 12,
+					"min": 0,
+					"max": 128,
+					"hint": "块左右挪多少像素",
+					"unit": "px"
+				},
+				{
+					"id": "animate",
+					"label": "逐帧变化",
+					"kind": "bool",
+					"default": true,
+					"hint": "关掉是静止的破损（可以做定格）"
+				},
+				{
+					"id": "wrap",
+					"label": "循环取像素",
+					"kind": "bool",
+					"default": false,
+					"hint": "开启后从另一边取，不会在边缘留空"
+				},
+				{
+					"id": "seed",
+					"label": "随机种子",
+					"kind": "int",
+					"default": 11,
+					"min": 0,
+					"max": 999
+				},
+				{
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入",
+					"bindable": false
+				}
+			]
+		},
+		{
+			"id": "glitch.rgb_split",
+			"label": "RGB 分离",
+			"op": "glitch.rgb_split",
+			"desc": "红蓝通道逐行错开，行与行错位量还不一样 —— 比镜头色差更「脏」，像信号串扰。",
+			"inputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image",
+					"required": true
+				}
+			],
+			"outputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				}
+			],
+			"params": [
+				{
+					"id": "amount",
+					"label": "错位量",
+					"kind": "float",
+					"default": 4.0,
+					"min": 0.0,
+					"max": 64.0,
+					"step": 0.1,
+					"unit": "px"
+				},
+				{
+					"id": "jitter",
+					"label": "行间扰动",
+					"kind": "float",
+					"default": 0.5,
+					"min": 0.0,
+					"max": 1.0,
+					"step": 0.01,
+					"hint": "0 = 整齐错位；1 = 每行乱窜"
+				},
+				{
+					"id": "angle",
+					"label": "方向",
+					"kind": "float",
+					"default": 0.0,
+					"min": -180.0,
+					"max": 180.0,
+					"step": 1.0,
+					"hint": "沿哪个轴错开（度）"
+				},
+				{
+					"id": "animate",
+					"label": "逐帧变化",
+					"kind": "bool",
+					"default": true
+				},
+				{
+					"id": "seed",
+					"label": "随机种子",
+					"kind": "int",
+					"default": 5,
+					"min": 0,
+					"max": 999
+				},
+				{
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入",
+					"bindable": false
+				}
+			]
+		},
+		{
+			"id": "glitch.tear",
+			"label": "行撕裂",
+			"op": "glitch.tear",
+			"desc": "随机若干行被整体横向扯开，像画面同步失败。可调「每几行一组」做出条带感。",
+			"inputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image",
+					"required": true
+				}
+			],
+			"outputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				}
+			],
+			"params": [
+				{
+					"id": "rows",
+					"label": "撕裂比例",
+					"kind": "float",
+					"default": 0.25,
+					"min": 0.0,
+					"max": 1.0,
+					"step": 0.01,
+					"hint": "有多少行被撕到"
+				},
+				{
+					"id": "strength",
+					"label": "撕裂距离",
+					"kind": "float",
+					"default": 16.0,
+					"min": 0.0,
+					"max": 64.0,
+					"step": 0.5,
+					"unit": "px"
+				},
+				{
+					"id": "band",
+					"label": "每组行数",
+					"kind": "int",
+					"default": 2,
+					"min": 1,
+					"max": 16,
+					"hint": "1 = 逐行；4~8 = 明显的条带",
+					"unit": "px"
+				},
+				{
+					"id": "animate",
+					"label": "逐帧变化",
+					"kind": "bool",
+					"default": true
+				},
+				{
+					"id": "seed",
+					"label": "随机种子",
+					"kind": "int",
+					"default": 17,
+					"min": 0,
+					"max": 999
+				},
+				{
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入",
+					"bindable": false
+				}
+			]
+		},
+		{
+			"id": "glitch.datamosh",
+			"label": "数据损坏",
+			"op": "glitch.datamosh",
+			"desc": "块级错贴（拷贝）或块内拖影（糊成一条）—— 视频压缩坏掉的那种「画面在抽搐」。",
+			"inputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image",
+					"required": true
+				}
+			],
+			"outputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				}
+			],
+			"params": [
+				{
+					"id": "amount",
+					"label": "损坏比例",
+					"kind": "float",
+					"default": 0.3,
+					"min": 0.0,
+					"max": 1.0,
+					"step": 0.01
+				},
+				{
+					"id": "size",
+					"label": "块大小",
+					"kind": "int",
+					"default": 32,
+					"min": 4,
+					"max": 256,
+					"unit": "px"
+				},
+				{
+					"id": "mode",
+					"label": "损坏方式",
+					"kind": "enum",
+					"default": "copy",
+					"options": [
+						{
+							"value": "copy",
+							"label": "整块错贴（跳到别处）"
+						},
+						{
+							"value": "smear",
+							"label": "块内拖影（糊成一条）"
+						}
+					]
+				},
+				{
+					"id": "animate",
+					"label": "逐帧变化",
+					"kind": "bool",
+					"default": true
+				},
+				{
+					"id": "seed",
+					"label": "随机种子",
+					"kind": "int",
+					"default": 23,
+					"min": 0,
+					"max": 999
+				},
+				{
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入",
+					"bindable": false
+				}
+			]
+		},
+		{
+			"id": "glitch.vhs",
+			"label": "录像带",
+			"op": "glitch.vhs",
+			"desc": "VHS 磁带：整行摆动、色度拖尾、磁带噪点、扫描线，偶尔跳行。老录像一次到位。",
+			"inputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image",
+					"required": true
+				}
+			],
+			"outputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				}
+			],
+			"params": [
+				{
+					"id": "wobble",
+					"label": "摆动",
+					"kind": "float",
+					"default": 2.0,
+					"min": 0.0,
+					"max": 32.0,
+					"step": 0.1,
+					"hint": "整行左右摆动的幅度",
+					"unit": "px"
+				},
+				{
+					"id": "chroma",
+					"label": "色度拖尾",
+					"kind": "float",
+					"default": 3.0,
+					"min": 0.0,
+					"max": 32.0,
+					"step": 0.1,
+					"hint": "红蓝左右拉开的距离（磁带色度带宽低）",
+					"unit": "px"
+				},
+				{
+					"id": "noise",
+					"label": "磁带噪点",
+					"kind": "float",
+					"default": 0.15,
+					"min": 0.0,
+					"max": 1.0,
+					"step": 0.01
+				},
+				{
+					"id": "scanline",
+					"label": "扫描线",
+					"kind": "float",
+					"default": 0.25,
+					"min": 0.0,
+					"max": 1.0,
+					"step": 0.01
+				},
+				{
+					"id": "animate",
+					"label": "逐帧变化",
+					"kind": "bool",
+					"default": true
+				},
+				{
+					"id": "seed",
+					"label": "随机种子",
+					"kind": "int",
+					"default": 31,
+					"min": 0,
+					"max": 999
+				},
+				{
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入",
+					"bindable": false
+				}
+			]
+		}
+	]
+}

@@ -1,5 +1,5 @@
 extends SceneTree
-## 重操作预算门禁：28 个原生算子逐个计时，超预算就是失败。
+## 重操作预算门禁：46 个原生算子逐个计时，超预算就是失败。
 ##
 ## 为什么要有这道门禁：项目的硬规则是**「192×108 下一格几毫秒，做不到就进 GDExtension」**。
 ## 规则写在文档里没有用 —— 得有一条命令能在改完代码后回答「现在还是几毫秒吗」。
@@ -8,7 +8,7 @@ extends SceneTree
 ## 口径（也是 docs/性能口径.md 记的那份）：
 ##   · 参考画布 192×108 —— 与示范工程一致，这是所有"能不能用"的判断基准；
 ##   · 512×512 —— 单张大图的上限场景，用来防止"小图很快、大图爆炸"；
-##   · 每个算子取 **5 次里的最小值**：调度抖动只会变慢，最小值才代表这格的真实成本；
+##   · 每个算子取 **7 次里的最小值**：调度抖动只会变慢，最小值才代表这格的真实成本；
 ##   · 输入是一张带噪点的渐变图（不是纯色）：纯色会让分支预测过于友好。
 ##
 ## 预算（两条，同时成立）：
@@ -25,7 +25,7 @@ const LARGE := Vector2i(512, 512)
 const BUDGET_SMALL := 3.0
 ## 尺度无关的上限：每像素纳秒。192×108 的 3 ms 就是 ~145 ns/px，留一点余量取 135。
 const BUDGET_NS_PER_PX := 135.0
-const RUNS := 5
+const RUNS := 7
 
 var failures: Array[String] = []
 var checks := 0
@@ -49,11 +49,19 @@ func _initialize() -> void:
 			continue
 		var ms_small := _time(op, def, small, SMALL)
 		var ms_large := _time(op, def, large, LARGE)
+		# 超了先复测一次：这是**墙钟**门禁，整套回归连跑时机器上有别的进程时
+		# 会看到 1.4 ms 的算子读出 3.1 ms（实测发生过一次）。复测仍然超才算失败 ——
+		# 预算不变，只是不让一次测量抖动冒充「算子变慢了」。
+		if ms_small > BUDGET_SMALL:
+			ms_small = minf(ms_small, _time(op, def, small, SMALL))
+		var ns_per_px := ms_large * 1000000.0 / float(LARGE.x * LARGE.y)
+		if ns_per_px > BUDGET_NS_PER_PX:
+			ms_large = minf(ms_large, _time(op, def, large, LARGE))
+			ns_per_px = ms_large * 1000000.0 / float(LARGE.x * LARGE.y)
 		rows.append({"type": type_id, "small": ms_small, "large": ms_large})
 		if ms_small > BUDGET_SMALL:
 			_push("%s 在 192×108 下 %.2f ms，超预算 %.1f ms（要么优化，要么这条链不该逐像素）"
 				% [type_id, ms_small, BUDGET_SMALL])
-		var ns_per_px := ms_large * 1000000.0 / float(LARGE.x * LARGE.y)
 		if ns_per_px > BUDGET_NS_PER_PX:
 			_push("%s 每像素 %.0f ns，超预算 %.0f ns/px（512×512 实测 %.2f ms）"
 				% [type_id, ns_per_px, BUDGET_NS_PER_PX, ms_large])
@@ -94,6 +102,11 @@ func _types() -> Array[String]:
 		"tone.posterize_pro", "tone.palette", "tone.levels_pro", "tone.split_tone",
 		"tone.temperature", "tone.curves",
 		"style.find_edges", "style.emboss", "style.cartoon", "style.halftone", "style.grain",
+		"energy.plasma", "energy.vortex", "energy.beam", "energy.smoke",
+		"energy.sparkle", "energy.orbitals",
+		"image.flame", "image.lightning", "image.voronoi", "image.stripes",
+		"image.swirl", "image.ripple", "image.mirror", "image.pixelate",
+		"image.chroma_key", "image.posterize", "image.duotone",
 	]
 
 

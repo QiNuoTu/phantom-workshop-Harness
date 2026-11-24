@@ -1,0 +1,7 @@
+{
+	"name": "English (US)",
+	"entries": {
+		"后期镜头": "Lens & Post",
+		"柔光辉光、色差、镜头畸变、锐化、柔焦、胶片颗粒、扫描线、暗角、漏光 —— 九个给美工直接用的镜头感后期（算子由 fx.post-native 原生实现）": "Bloom, chromatic aberration, lens distortion, sharpen, soft focus, film grain, scanlines, vignette and light leaks"
+	}
+}

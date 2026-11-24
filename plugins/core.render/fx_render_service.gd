@@ -90,6 +90,16 @@ const CONTENT_SETTLE := 0.35
 var _content_generation: int = -1
 var _prefetch_reported: bool = false
 var _prefetch_revision: int = -1
+## 自动预渲染的退避账本：同一个指纹（同一份内容）连续跑了几趟还没收敛。
+##
+## 为什么要有它：某一帧如果永远算不出来（GPU 桥超时、写入被拒、算子当场报错），
+## `missing` 就永远 >0，而 `_tick_cache` 的条件只是「missing>0 且没在跑」——
+## 于是它整段重排、再整段重排，六条线程永久满负荷。用户看到的是
+## 「卡在预渲染」：标尺上那几格一直红，风扇一直转，冒烟永远等不到收敛。
+## 连续三趟没进展就退避，并把「退避中」放进状态片段 —— 不假装快好了。
+var _auto_fp: String = ""
+var _auto_passes: int = 0
+var _auto_gave_up: bool = false
 ## 缓存开关（设置项 render.cache / render.prefetch），每 0.25s 读一次。
 var _cache_on: bool = true
 var _prefetch_on: bool = true
@@ -159,6 +169,22 @@ var _rendering_stamp: String = ""
 ## 哪个桶已经跑过草稿趟了。草稿趟每个桶只跑一次（之后由精确趟逐帧替换）。
 var _draft_pass_fp: String = ""
 
+# ================= 交互模式：拖着控制柄时只算当前帧 =================
+#
+# 为什么需要它：拖一次选框是几十个鼠标事件 = 几十次参数写入。每次写入都会
+# 换一次帧桶（参数确实变了，桶必须换），而桶一换，整段 60 帧就全变成「缺帧」——
+# 调度器 0.18 秒后就把预渲染排上，六条线程去算一堆**用户还没定下来的**帧。
+# 结果正是用户说的「拖动不丝滑」：当前帧和另外 59 帧抢 CPU。
+#
+# 所以交互期间只做两件事：算当前帧、别去填整段。松手后把账清掉，
+# 整段预渲染立刻（而不是等 0.18 秒）重新排上 —— 那时的参数才是最终的。
+#
+# 计数器而不是布尔：选框、参数面板、时间轴可能同时都在拖，谁先松手都不该
+# 让另一个的抑制失效。
+var _interaction: int = 0
+## 上一次进入/退出交互的时间（诊断与测试读）。
+var _interaction_last_ms: int = 0
+
 # ================= 动态质量：草稿帧 =================
 
 ## 阶梯：先 1/8 画布（最快，形状/颜色大致对），没等到精确帧就升到 1/4、1/2。
@@ -185,10 +211,16 @@ var _draft_doc: Dictionary = {}
 var _draft_doc_rev: int = -1
 ## 最近一次草稿的实测数据（诊断 / 测试读）。
 var _draft_report: Dictionary = {}
+## 草稿**提交**的累计次数。诊断与测试靠它回答「拖动时这条通道还在不在跑」——
+## 光看画面看不出来（草稿不上屏时用户毫无察觉），但它占的是 CPU。
+var _draft_submits: int = 0
 
 
 func setup(p_store: FxDocumentStore) -> void:
 	store = p_store
+	# 服务重建（插件被停用后又启用）时把「收尾」标记复位：
+	# 否则新实例会以为引擎正在退出，GPU 桥永远走回落，画面一直不对。
+	FxRenderGate.set_shutting_down(false)
 	if not store.changed.is_connected(_on_store_changed):
 		store.changed.connect(_on_store_changed)
 	if not runner.node_previewed.is_connected(_on_runner_preview):
@@ -334,7 +366,14 @@ func cache_stats() -> Dictionary:
 
 
 func prefetch_progress() -> Dictionary:
-	return prefetcher.progress() if prefetcher != null else {}
+	if prefetcher == null:
+		return {}
+	var out := prefetcher.progress()
+	# 退避状态必须跟着进度一起交给界面：否则「不动了」和「算完了」在状态栏上
+	# 长得一样，用户只能靠等。
+	out["gave_up_pass"] = _auto_gave_up
+	out["passes"] = _auto_passes
+	return out
 
 
 func prefetching() -> bool:
@@ -450,6 +489,10 @@ func start_preview_pass() -> bool:
 func start_prefetch(manual: bool = true) -> bool:
 	if not manual and DisplayServer.get_name() == "headless":
 		return false
+	if manual:
+		# 人来点「预渲染整段动画」就是明确要求再算一次：清掉退避账本。
+		_auto_passes = 0
+		_auto_gave_up = false
 	_ensure_prefetcher()
 	if prefetcher == null or store == null or store.doc.is_empty():
 		return false
@@ -527,11 +570,61 @@ func _ensure_prefetcher() -> void:
 func _prefetch_allowed() -> bool:
 	if not _prefetch_on:
 		return false
+	# 用户正在拖控制柄：这时候算的是「还没定下来的参数」，算完就作废。
+	# 只留当前帧（走常规实时通道），整段等松手。
+	if _interaction > 0:
+		return false
 	# 预渲染线程只跑 CPU 求值（GPU 资源交给主线程的 postprocess 发布通道），
 	# 因此不再要求「当前后端 thread_safe」。旧实现在 GPU 后端下直接禁用预渲染，
 	# 于是切 GPU 就只剩主线程逐帧硬算 —— 既跳帧又卡 UI。
 	# 播放期间也要继续补帧：那正是最需要缓存的时候。
 	return FxNative.thread_safe()
+
+
+## 进入交互（拖动控制柄、拖参数滑杆）。
+##
+## 幂等：同一个来源重复调用是可以的（拖动中每次事件都喊一次也无所谓），
+## 但**必须配对**——不配对就会永久停在交互态，预渲染再也起不来。
+## 界面侧通过能力键 `render.interaction` 调用，不认识本插件的类名。
+func begin_interaction(source: String = "") -> void:
+	_interaction += 1
+	_interaction_last_ms = Time.get_ticks_msec()
+	# 已经在跑的那一趟立刻停手：它算的是这一秒之前的参数。
+	if prefetcher != null and prefetching():
+		cancel_prefetch()
+		FxCacheTrace.record("interaction", {"phase": "begin", "source": source,
+			"depth": _interaction})
+	# 空闲计时归零：松手前不许自动排预渲染。
+	_idle_clock = 0.0
+
+
+func end_interaction(source: String = "") -> void:
+	_interaction = maxi(0, _interaction - 1)
+	_interaction_last_ms = Time.get_ticks_msec()
+	FxCacheTrace.record("interaction", {"phase": "end", "source": source,
+		"depth": _interaction})
+	if _interaction > 0:
+		return
+	# 松手：当前这一帧可能还没算（拖动中最后一个事件），先要一次；
+	# 整段预渲染也立刻排上 —— 用户停手了，参数就是他想要的。
+	request_render(0.02)
+	_idle_clock = PREFETCH_IDLE_DELAY
+
+
+func interacting() -> bool:
+	return _interaction > 0
+
+
+## 能力入口：`FxCapabilities.dispatch("render.interaction", true|false)`。
+## 静态 Callable 不能捕获实例，所以从静态工厂取当前服务指针。
+static func interact(active: Variant) -> void:
+	var service := FxRenderApi.service()
+	if service == null:
+		return
+	if bool(active):
+		service.begin_interaction("ui")
+	else:
+		service.end_interaction("ui")
 
 
 ## 把「谁正在算」翻译成标尺上的橘色。
@@ -581,7 +674,9 @@ func _tick_cache(delta: float) -> void:
 		_read_cache_settings()
 		# 文档还在稳定期里就不定桶：装载工程之后参数面板还会回写一轮，
 		# 现在算出的指纹大概率不是最终的，桶会被换掉、预渲染成果白费。
-		if _settle >= CONTENT_SETTLE:
+		# 交互期间同样不定桶：拖着控制柄时每一格都是「过渡参数」，
+		# 定一次桶就把整段绿格清一次，纯属白算 + 白落盘。
+		if _settle >= CONTENT_SETTLE and _interaction == 0:
 			var tl := FxGraphDoc.timeline(store.doc)
 			_cache_ensure_fingerprint(maxi(int(tl.get("fps", 30)), 1),
 				maxf(float(tl.get("duration", 1.0)), 0.0), "tick")
@@ -605,6 +700,8 @@ func _tick_cache(delta: float) -> void:
 			var finished := _prefetch_reported and not still
 			if not still:
 				_prefetch_reported = false
+			if finished:
+				_note_pass_result(p)
 			_emit_cache(finished)
 		if still and FxRegistry.revision != _prefetch_revision:
 			# 插件刚被启停/重载：停掉这次预渲染，等新的执行器就绪再说。
@@ -628,6 +725,14 @@ func _tick_cache(delta: float) -> void:
 	# 暂停态没有别的推送时机：缩略图趟备好了就把当前帧的小图交给卡片。
 	if not playing:
 		_emit_frame_previews(want_index)
+	# **有插件启停在排队时，不许重排预渲染。**
+	#
+	# 排队的前提是「等在飞的帧做完、读者归零」（`FxRenderGate.try_close_evals`）。
+	# 若这里继续重排，新帧会立刻塞回队列，在飞的帧刚做完又有新的接上，
+	# 读者永远清不零 —— 启停就永远排不上队。
+	# 表现正是用户看到的那两件事：「停用插件没反应」与「预渲染不收敛」。
+	if FxPluginHost.pending_toggles() > 0:
+		return
 	if not _prefetch_on or not auto_render:
 		return
 	if _cache_dirty:
@@ -635,7 +740,8 @@ func _tick_cache(delta: float) -> void:
 	# 先草稿、后精确：一次内容变化（含改画布）之后，整段先用**缩小画布**填满，
 	# 再逐帧被精确帧替换。顺序反过来的话，用户要先盯着一片红等几分钟
 	# ——「改完画布就像坏了」正是这个顺序造成的。
-	if _draft_on and int(cache.stats().get("missing", 0)) > 0 			and _draft_pass_fp != cache.fingerprint() \
+	if _draft_on and _interaction == 0 and int(cache.stats().get("missing", 0)) > 0 \
+			and _draft_pass_fp != cache.fingerprint() \
 			and _idle_clock >= DRAFT_PASS_IDLE_DELAY:
 		if not prefetching() and start_draft_pass():
 			return
@@ -643,7 +749,44 @@ func _tick_cache(delta: float) -> void:
 		return
 	if prefetching() or int(cache.stats().get("missing", 0)) == 0:
 		return
+	# 同一份内容已经连续三趟没收敛：退避，不再自动重排。
+	# 用户手动按「预渲染整段动画」时会被 `start_prefetch(true)` 的显式调用绕开
+	# （那是人明确要求再算一次），内容一变 `_auto_fp` 失配也会自动重来。
+	if _auto_gave_up and _auto_fp == cache.fingerprint():
+		return
 	start_prefetch(false)
+
+
+## 一趟预渲染结束后的记账：同一份内容连着几趟都没把 missing 清零，就退避。
+## 只报数：它不判断「为什么算不出来」，只保证不无限重排。
+func _note_pass_result(progress: Dictionary) -> void:
+	var fp := cache.fingerprint()
+	var miss := int(cache.stats().get("missing", 0))
+	if miss <= 0:
+		_auto_fp = fp
+		_auto_passes = 0
+		_auto_gave_up = false
+		return
+	if fp != _auto_fp:
+		_auto_fp = fp
+		_auto_passes = 1
+		_auto_gave_up = false
+		return
+	_auto_passes += 1
+	if _auto_passes >= 3:
+		_auto_gave_up = true
+		push_warning("预渲染退避：同一份内容跑了 %d 趟仍有 %d 帧未收敛（跳过 %d / 重试 %d / 放弃 %d）"
+			% [_auto_passes, miss, int(progress.get("skipped", 0)),
+				int(progress.get("retried", 0)), int(progress.get("gave_up", 0))])
+
+
+## 预渲染退避状态（状态栏 / 诊断只读）。
+func prefetch_backoff() -> Dictionary:
+	return {
+		"gave_up": _auto_gave_up, "passes": _auto_passes,
+		"missing": int(cache.stats().get("missing", 0)),
+		"fp": _auto_fp,
+	}
 
 
 ## 草稿趟：整段按 1/8 画布算一遍，结果只进「垫图层」（黄格）。
@@ -654,6 +797,10 @@ func _tick_cache(delta: float) -> void:
 func start_draft_pass() -> bool:
 	# 与自动预渲染同一口径：无头不跑（那里没有「看一眼」这回事）。
 	if DisplayServer.get_name() == "headless":
+		return false
+	# 交互期间（拖控制柄）不排整段草稿趟：拖动期算出来的帧都是过渡帧，
+	# 整段跑一遍纯属白烧 CPU（与 _tick_draft 的同款理由）。
+	if _interaction > 0:
 		return false
 	_ensure_prefetcher()
 	if prefetcher == null or store == null or store.doc.is_empty():
@@ -804,6 +951,8 @@ func preview_pipeline_config() -> Dictionary:
 		"draft": _draft_on and draft != null,
 		"draft_steps": DRAFT_STEPS.duplicate(),
 		"draft_last": _draft_report.duplicate(),
+		# 草稿提交次数：诊断与测试据此判断「拖动时这条通道有没有让路」。
+		"draft_submits": _draft_submits,
 	}
 
 
@@ -1049,17 +1198,144 @@ func can_preview_node(node_type: String) -> bool:
 
 
 ## 立即按指定质量渲染一帧（导出/测试用），不改变播放状态。
-func render_once(t: float = -1.0, with_previews: bool = false, exact: bool = true) -> Image:
+##
+## `options_extra` 是给求值选项的临时覆盖（预览面板的「3D 视角」用它塞一台临时机位）。
+## 这条路径**不写帧缓存、不落盘、不发 rendered 信号** —— 它算的是「屏幕上的一个角度」，
+## 不是「这个工程的第 N 帧」，两者混在一起就会让导出与预览对不上。
+func render_once(t: float = -1.0, with_previews: bool = false, exact: bool = true,
+		options_extra: Dictionary = {}, plate_bag: Variant = null) -> Image:
+	return _eval_once(t, with_previews, exact, options_extra, Callable(), plate_bag)
+
+
+## 用「上一帧采到的图层图集」按**新机位**重算一帧。
+##
+## 这是「换机位只重投影、不重跑上游」的入口：`bag` 里每个图层节点的图是
+## 未做图层变换的原图（`render_once(..., plate_bag)` 采集），这里把它们按当前
+## 机位重新采样一次，然后**照常跑一遍执行器** —— 上游全部命中预置，只剩
+## 合成节点（和任何没被采集到的节点）真正求值。
+##
+## 为什么不另写一条「重合成」管线：合成顺序、槽位、混合模式、不透明度、
+## 轨道采样全在原路径里，另写一份必然在某个特性上走偏，而那种走偏
+## 只在「换机位」时暴露。现在只有「图从哪来」变了，其余一字未改。
+func recompose_once(bag: Variant, options_extra: Dictionary = {}, exact: bool = true) -> Image:
+	if not bag is Dictionary or (bag as Dictionary).is_empty():
+		return null
+	# 后端无关：`gpu.standard` 的 `frame` 也是「调 CPU 执行器 + 统计字段」，
+	# GPU 只出现在**发布通道**的锐化里，而 `render_once` 与 `recompose_once`
+	# 都不经过那条通道。所以两条路走的是同一个执行器，不存在「预览 CPU、导出 GPU」
+	# 的浮点分歧。
+	var plates: Dictionary = bag
+	var stamp := float(store.current_time) if store != null else 0.0
+	var kinds := _reuse_kind_map(stamp)
+	var prepare := func(ctx: FxEvalContext) -> void:
+		ctx.seeded = seeded_from_bag(ctx, plates, kinds)
+	# 质量档必须能传：重合成只重跑**合成节点**，而合成节点的算子质量
+	# （降采样、迭代次数）与档位绑在一起。固定成草稿档的话，画面会比全量糊一层，
+	# 而且这张「看起来只是有点不一样」的图会让人以为是投影算错了。
+	return _eval_once(-1.0, false, exact, options_extra, prepare)
+
+
+## 能力入口 `layer.reuse_kind`：`(doc, t) -> {node_id: 0|1|2}`。
+## 缺席（core.layer 停用）时返回空表，调用方按「全部重算」处理 —— 不会画错。
+func _reuse_kind_map(t: float) -> Dictionary:
+	if store == null:
+		return {}
+	for entry in FxCapabilities.providers("layer.reuse_kind"):
+		var handler: Callable = (entry as Dictionary).get("apply", Callable())
+		if handler.is_valid():
+			# 第三个参数是**内容身份**（O(1)）：接收方拿它当缓存键，
+			# 就不必自己遍历一遍文档来算指纹（实测 271 节点的项目里，
+			# 自己算指纹要 2.2 ms，而内容身份是一次读）。
+			#
+			# 这一段为什么放在这里而不是内核：调用方（渲染服务）**本来就有**
+			# store，而内容身份是 store 的 O(1) 读数。内核图能力
+			# （FxGraphAccess）只管文档结构，不管「这份文档的版本号」——
+			# 那个数属于文档存储，不属于图语义。所以这里不需要动内核。
+			var got: Variant = handler.call(store.doc, t, store.content_key())
+			if got is Dictionary:
+				return got
+	return {}
+
+
+## 把图层图集变成「预置结果表」：`{node_id: 与 _eval 同构的结果字典}`。
+##
+## 规则由 `kinds`（能力键 `layer.reuse_kind`）决定：
+##   · CLEAN —— 原样放进去（结果与机位无关，连投影都不用做）；
+##   · SELF  —— 把原图按当前机位的 `ctx` 重投影一次再放进去；
+##   · DIRTY —— **不放**（它的旧图里已经含着上游的投影，必须让执行器重算）。
+##
+## 这条规则是这整套复用里唯一容易写错的地方，所以抽成静态函数、让预览与测试
+## 调同一份 —— 测试自己复刻一遍逻辑，两边迟早漂开，而漂开的表现是「换机位后
+## 画面某一块不动」，不报错。
+static func seeded_from_bag(ctx: FxEvalContext, bag: Dictionary, kinds: Dictionary) -> Dictionary:
+	var out: Dictionary = {}
+	var handler := _reproject_handler()
+	for key in bag.keys():
+		var node_id := String(key)
+		var kind := int(kinds.get(node_id, REUSE_DIRTY_FALLBACK))
+		if kind >= REUSE_DIRTY_FALLBACK:
+			continue
+		var item: Variant = bag[key]
+		if not item is Dictionary:
+			continue
+		var entry: Dictionary = item
+		var raw_result: Variant = entry.get("result", null)
+		if not raw_result is Dictionary:
+			continue
+		# 浅拷贝：端口结构原样保留（有节点会同时输出 image 与 value），
+		# 只把 image 换成按新机位重投影的那一张。
+		var seeded: Dictionary = (raw_result as Dictionary).duplicate(false)
+		if kind == REUSE_SELF_KIND:
+			var raw_image: Variant = seeded.get("image")
+			if handler.is_valid() and raw_image is Image:
+				var projected: Variant = handler.call(ctx, entry.get("params", {}),
+					raw_image)
+				if projected is Image:
+					seeded["image"] = projected
+		out[node_id] = seeded
+	return out
+
+
+## 能力键缺席时的默认等级：一律按「必须重算」处理 —— 慢，但不会画错。
+const REUSE_DIRTY_FALLBACK := 2
+const REUSE_SELF_KIND := 1
+
+
+## 能力入口 `layer.reproject`：`(ctx, params, image) -> Image`。
+## 缺席时重合成退化成「原样复用旧图」—— 不会崩，只是机位不生效。
+static func _reproject_handler() -> Callable:
+	for entry in FxCapabilities.providers("layer.reproject"):
+		var candidate: Callable = (entry as Dictionary).get("apply", Callable())
+		if candidate.is_valid():
+			return candidate
+	return Callable()
+
+
+## `render_once` 与 `recompose_once` 的共同主体。
+##
+## `prepare` 在上下文建好之后、求值之前调用 —— 采集袋与预置结果都在那一刻挂上去。
+## 为什么不能塞进 `options_extra`：`_begin` 会 `ctx.options.duplicate(true)` 深拷贝，
+## Dictionary 会被复制成副本，采集回来的东西调用方根本拿不到。
+func _eval_once(t: float, with_previews: bool, exact: bool, options_extra: Dictionary,
+		prepare: Callable = Callable(), plate_bag: Variant = null) -> Image:
 	var old_quality := runner.quality
 	var old_previews := runner.capture_previews
 	var old_operator := runner.operator_quality
 	var old_options := runner.options
+	var old_static := runner.static_cache_enabled
 	runner.quality = 1 if exact else 0
 	runner.capture_previews = with_previews
+	# **覆盖了求值选项就必须关掉跨帧静态缓存**：那张表按「节点 + 参数签名」存，
+	# 不含 options。不关的话，同一个文档同一时刻换一台机位去看，执行器会直接把
+	# 上一次（另一台机位）算出来的图原样交回来 —— 画面一动不动，而日志干净得像没发生。
+	if not options_extra.is_empty():
+		runner.static_cache_enabled = false
 	# 导出必须精确：算子质量系数强制 1.0，其余自定义旋钮仍可用。
 	runner.operator_quality = 1.0
 	var export_options := resolve_policy()
 	export_options["operator_quality"] = 1.0
+	for key in options_extra.keys():
+		export_options[String(key)] = options_extra[key]
 	runner.options = export_options
 	# 求帧委托给当前渲染后端；exact 帧永远不允许后端跳帧复用。
 	var frame_time := store.current_time if t < 0.0 else t
@@ -1071,17 +1347,38 @@ func render_once(t: float = -1.0, with_previews: bool = false, exact: bool = tru
 	# 后台正在算，窗口就再也不响应）。所以一边等一边泵，和插件宿主撤贡献时同一套做法。
 	var gate := FxRenderGate.mutex()
 	var result: Dictionary = {}
+	# 有采集袋或预置回调时走 `run_prepared`：那条路才认 `ctx.seeded`。
+	# GPU 后端不参与（它自己跑执行器，看不到预置结果）—— 重投影本来就是为了
+	# 省 CPU 求值，这时走 CPU 路径是对的。
+	var old_bag := runner.plate_bag
+	var old_capture := runner.plate_capture
+	if plate_bag is Dictionary:
+		runner.begin_plate_capture(plate_bag)
+	var prepared := prepare
 	if _lock_gate(gate):
-		result = FxRenderBroker.frame(store.doc, frame_time, export_options, runner,
-			{"playing": false, "exact": exact})
+		if prepared.is_valid():
+			var direct: Variant = runner.call("run_prepared", store.doc, frame_time, prepared)
+			if direct is Dictionary:
+				result = direct
+				if not result.get("stats") is Dictionary:
+					result["stats"] = {}
+				var stats: Dictionary = result["stats"]
+				stats["backend"] = "recompose"
+				stats["backend_label"] = "复用图层图"
+		else:
+			result = FxRenderBroker.frame(store.doc, frame_time, export_options, runner,
+				{"playing": false, "exact": exact})
 		gate.unlock()
 	else:
 		# 等不到就明确报一次，别假装算了一张空图。
 		push_warning("FxRenderService：单帧渲染等待闸门超时，已跳过（后台帧可能卡住）")
+	runner.plate_capture = old_capture
+	runner.plate_bag = old_bag
 	runner.quality = old_quality
 	runner.capture_previews = old_previews
 	runner.operator_quality = old_operator
 	runner.options = old_options
+	runner.static_cache_enabled = old_static
 	var image: Variant = result.get("image")
 	return image as Image
 
@@ -1106,6 +1403,16 @@ func _process(delta: float) -> void:
 	# 主线程泵：把工作线程排队的设备请求处理掉（每帧限流）。
 	# 基座不认识具体设备，没有插件注册时是一次空调用。
 	FxRenderGate.pump_main_thread()
+	# 有启停请求在排队时，先让预渲染停手。
+	#
+	# 为什么必须这么做：启停要重建静态表，而重建前必须等并行求值者退出
+	# （`FxRenderGate.close_evals`）。6 条预渲染线程会把 CPU 吃满，
+	# 单帧求值的墙钟时间随之被拉到几秒，关门就一直等不到 ——
+	# 表现是「点停用插件，等十秒才有反应」。让预渲染先停，CPU 空出来，
+	# 关门与抢锁都是毫秒级的事。预渲染不是被取消就不回来了：
+	# 新的内容身份一到，`_tick_cache` 会重新排上。
+	if FxPluginHost.pending_toggles() > 0:
+		cancel_prefetch()
 	# 先泵、再重试排队的插件启停：泵让工作线程有机会把这帧算完并放开闸门，
 	# 否则「停用插件」这种操作会被一帧的 GPU 泵卡住（详见 FxPluginHost.set_enabled）。
 	FxPluginHost.tick()
@@ -1180,6 +1487,23 @@ func _tick_draft(delta: float) -> void:
 			_accept_draft(result)
 	if not _draft_on or draft == null or store == null:
 		return
+	# **交互期间（拖控制柄）不出草稿。**
+	#
+	# 草稿是「精确帧还没到时先给一张糊的顶上」，它服务的是**等待**：
+	# 用户没在改参数，只是想看画面，于是糊图能顶一会儿。
+	# 但拖控制柄时用户要的不是「有东西可看」，而是「**这一帧跟手**」——
+	# 而拖动期算出来的每一张都是**过渡帧**（参数还在变，下一个鼠标事件就作废）。
+	# 此时草稿通道走的是三档降分辨率（1/8 → 1/4 → 1/2），每档一次全图求值，
+	# 与精确帧抢 CPU：实测拖动时这条通道持续占用一条线程，
+	# 于是「拖动不丝滑」—— 而这正是拖动最不该有的代价。
+	#
+	# 停掉它之后，拖动期只剩**一条**工作线程算当前帧，跟手度回到「一帧的成本」。
+	# 松手（end_interaction）后草稿自动恢复：那时用户又开始「等」了。
+	#
+	# 注意这里停的是**提交**，不是通道本身：在飞的草稿结果照收（它可能正好看得见，
+	# 收下不亏），但不再排新的。
+	if _interaction > 0:
+		return
 	var index := _play_frame if playing else frame_index()
 	# 精确帧已经在手上：草稿没有任何价值。
 	# 注意这里**不看**「有没有卡住」：只要这一帧还没有精确帧，就先给一张垫图 ——
@@ -1249,6 +1573,7 @@ func _submit_draft(index: int, scale: float) -> void:
 	_draft_report["scale"] = scale
 	_draft_report["index"] = index
 	_draft_report["rev"] = rev
+	_draft_submits += 1
 
 
 ## 收一张草稿：只做「缩放 + 上屏」，绝不写缓存、绝不清脏标记。
@@ -1678,6 +2003,10 @@ func _publish(result: Dictionary, from_worker: bool, suppress_render: bool = fal
 func _archive_result(result: Dictionary) -> void:
 	if not _cache_on:
 		return
+	# 交互期间算出来的帧是「过渡帧」：参数还在变，桶也没换（见 begin_interaction）。
+	# 把它写进去只会得到一格「下一毫秒就过期的精确帧」，还顺手触发一次落盘。
+	if _interaction > 0:
+		return
 	# 桶还没定下来（刚换文档，稳定期没结束）时不要归档：
 	# 这一帧算的是新文档，写进去只会污染上一份文档的桶。
 	if _cache_dirty and _settle < CONTENT_SETTLE:
@@ -1760,8 +2089,21 @@ func _submit(frame_index: int = -1, purpose: String = "live") -> void:
 
 ## 退出前停线程：不等它结束就释放会崩在 C++ 里。
 func _exit_tree() -> void:
+	# **先宣告收尾**：GPU / 着色器桥从这一刻起立刻回落，不再等主线程。
+	# 预渲染的帧因此能很快算完、线程停得掉 ——
+	# 否则就是「每个 GPU 节点等满 1.5–2 秒」，整帧算不完，进程挂着不退。
+	FxRenderGate.set_shutting_down(true)
 	FxRenderApi.unbind(self)
 	previews.clear()
+	# **退出时先撤掉主线程泵。**
+	#
+	# 泵里做的是离屏渲染：`FxShaderRuntime.render()` 会调 `RenderingServer.force_draw()`，
+	# 它要等渲染线程把这一帧画完。退出阶段渲染线程可能已经停下 → force_draw
+	# 永不返回 → 主线程卡在泵里出不来；而工作线程正等着 GPU 结果回不来 →
+	# 线程停不掉 → 进程永远挂着（窗口关不掉）。
+	#
+	# 撤掉泵之后，工作线程的 GPU 作业会走桥的超时回落（有界，1.5 秒），
+	# 帧照样算完，线程照样退出。退出这一刻不需要画面正确。
 	if prefetcher != null:
 		prefetcher.stop()
 		prefetcher = null
@@ -1896,8 +2238,9 @@ func _on_store_changed(keys: Array) -> void:
 			"revision": identity})
 		FxRenderBroker.invalidate()
 		# 改参数必须**立刻**换桶：新参数算出的帧不能写进旧内容的桶里。
-		# 装载工程的稳定期里例外（那时桶还没定，等稳定了再建）。
-		if _settle >= CONTENT_SETTLE:
+		# 装载工程的稳定期里例外（那时桶还没定，等稳定了再建）；
+		# 拖动中同样例外（交互模式，见 begin_interaction）。
+		if _settle >= CONTENT_SETTLE and _interaction == 0:
 			_ensure_bucket_now()
 	if structural or timed or tracks_changed or param_changed:
 		request_render()

@@ -1,0 +1,25 @@
+; 像素操作族 / 像素动画的原生实现（插件 fx.pixelops-native）。
+;
+; 这十六个算子**只有 C++ 实现**，没有 GDScript 回落：
+;   · 绘制类要遍历成千上万个像素（线、填充、图章），脚本版在 192×108 上就是几十毫秒；
+;   · 编辑类（整数缩放 / 翻转 / 90° 旋转 / 裁切）看似简单，但每次都是整幅拷贝，
+;     脚本逐像素读写在调参时肉眼可见地卡；
+;   · 回落等于留一条没人测的第二路径，漂移了也不会红。
+; 因此库缺席时 fx.pixelops 的节点会报「算子没有实现」，归属判给本插件。
+;
+; 为什么另起一份库，而不是往 fx.pixel-native（像素复古）里加族类：
+;   · fx.pixel-native 服务的是「抖动 / CRT / 描边 / 排序」这套**观感滤镜**；
+;     停用它 = 复古味道没了，与「画一个点」无关；
+;   · 这一族是**编辑器类操作**（画、裁、翻、换色、逐帧抖），语义完全不同；
+;   · 两份库各自编译、各自分发，删掉任何一个目录都不影响另一个。
+
+[configuration]
+
+entry_symbol = "fx_pixelops_library_init"
+compatibility_minimum = "4.7"
+reloadable = false
+
+[libraries]
+
+windows.debug.x86_64 = "res://plugins/fx.pixelops-native/native/fx_pixelops.windows.template_debug.x86_64.dll"
+windows.release.x86_64 = "res://plugins/fx.pixelops-native/native/fx_pixelops.windows.template_release.x86_64.dll"

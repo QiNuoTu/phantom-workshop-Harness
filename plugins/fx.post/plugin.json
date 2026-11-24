@@ -1,0 +1,18 @@
+{
+	"id": "fx.post",
+	"name": "后期镜头",
+	"version": "0.1.0",
+	"contract": ">=0.1.12 <0.2.0",
+	"description": "柔光辉光、色差、镜头畸变、锐化、柔焦、胶片颗粒、扫描线、暗角、漏光 —— 九个给美工直接用的镜头感后期（算子由 fx.post-native 原生实现）",
+	"script": "plugin.gd",
+	"icon": "◎",
+	"color": "#8ecae6",
+	"category": "图像插件",
+	"inject": [
+		"kernel.graph",
+		"plugin.fx.post-native"
+	],
+	"provide": {
+		"plugin.fx.post": "1.0"
+	}
+}

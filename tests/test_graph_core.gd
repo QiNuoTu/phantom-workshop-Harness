@@ -41,6 +41,7 @@ func _check(condition: bool, label: String) -> void:
 
 
 func _test_catalog() -> void:
+	_test_param_value()
 	FxCatalog.reload()
 	var defs := FxCatalog.all()
 	_check(defs.size() >= 15, "目录加载至少 15 个节点（实际 %d）" % defs.size())
@@ -52,8 +53,9 @@ func _test_catalog() -> void:
 	for p in ports.get("inputs", []):
 		ids.append(String((p as Dictionary).get("id", "")))
 	_check(ids.has("background") and ids.has("layer_0") and ids.has("layer_2"), "输出图层端口按 layers 动态生成")
-	# 背景 + 3 个图层 + 3 个可连线参数（背景色 / 画布宽 / 画布高）
-	_check(ids.size() == 7, "三层输出共 7 个输入端口（实际 %d）" % ids.size())
+	# 背景 + 摄像机 + 3 个图层 + 3 个可连线参数（背景色 / 画布宽 / 画布高）
+	_check(ids.size() == 8, "三层输出共 8 个输入端口（实际 %d）" % ids.size())
+	_check(ids.has("camera"), "输出节点有合成级摄像机插槽")
 	_check(ids.has("canvas_width") and ids.has("background_color"),
 		"输出节点的参数同样可连线，不再有「只能填不能接」的参数")
 	var blur_ports := FxCatalog.ports(FxCatalog.def("image.blur"))
@@ -252,3 +254,39 @@ func _count_opaque(image: Image) -> int:
 func _quit(code: int = 0) -> void:
 	FxPluginHost.shutdown()
 	quit(code)
+
+
+## 取值节点：读另一个节点的参数（含关键帧采样与点路径）。
+## 这是「参数也能被下游取用」的实现方式 —— 不给每个参数都长输出端口，
+## 用哪次就摆一个取值节点，画布才不会被端口塞满。
+func _test_param_value() -> void:
+	_check(FxCatalog.def("graph.param") != null, "存在取值节点 graph.param")
+	var ctx := FxEvalContext.new()
+	ctx.canvas = Vector2i(64, 64)
+	ctx.doc = {
+		"output": "out",
+		"nodes": [
+			{"id": "src", "type": "image.solid", "params": {"color": "#ff0000",
+				"layer_rotation": {"track": [[0.0, [0.0, 0.0, 0.0]], [1.0, [0.0, 0.0, 90.0]]]}}},
+		],
+		"edges": [],
+	}
+	var def: FxNodeDef = FxCatalog.def("graph.param")
+	var op: Callable = FxOpRegistry.get_op(def.op)
+	var params := {"node_id": "src", "param": "layer_rotation"}
+	var merged := FxCatalog.merged_params(def, params)
+	ctx.t = 0.5
+	var mid: Variant = (op.call(ctx, {"id": "p", "type": "graph.param", "params": params},
+		def, {}, merged) as Dictionary).get("value")
+	_check(mid is Array and absf(float((mid as Array)[2]) - 45.0) < 0.001,
+		"取值节点按当前时间采样轨道（t=0.5 → %s）" % str(mid))
+	ctx.t = 1.0
+	var end: Variant = (op.call(ctx, {"id": "p", "type": "graph.param", "params": params},
+		def, {}, merged) as Dictionary).get("value")
+	_check(end is Array and absf(float((end as Array)[2]) - 90.0) < 0.001,
+		"取值节点跟到轨道末端（%s）" % str(end))
+
+	var missing := {"node_id": "nope", "param": "color", "fallback": -7.0}
+	var fb: Variant = (op.call(ctx, {"id": "p", "type": "graph.param", "params": missing},
+		def, {}, FxCatalog.merged_params(def, missing)) as Dictionary).get("value")
+	_check(absf(float(fb) + 7.0) < 0.001, "目标不存在时输出 fallback（%s）" % str(fb))

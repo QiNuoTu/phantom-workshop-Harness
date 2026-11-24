@@ -1,0 +1,21 @@
+{
+	"id": "fx.atmos-native",
+	"name": "氛围光效（原生）",
+	"version": "0.1.0",
+	"contract": ">=0.1.12 <0.2.0",
+	"description": "氛围光效族的原生实现：光晕 / 镜头光斑 / 体积光 / 彩色边缘 / 星芒 / 柔光辉晕，全部在 C++ 里算",
+	"script": "plugin.gd",
+	"icon": "✦",
+	"color": "#ffd479",
+	"category": "原生库",
+	"inject": [
+		"core.catalog",
+		"kernel.graph"
+	],
+	"provide": {
+		"plugin.fx.atmos-native": "1.0"
+	},
+	"native": {
+		"library": "fx_atmos.gdextension"
+	}
+}

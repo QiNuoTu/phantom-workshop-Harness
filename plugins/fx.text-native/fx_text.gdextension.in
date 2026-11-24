@@ -1,0 +1,19 @@
+; 文字合成原语（插件 fx.text-native）。
+;
+; 这个库只做一件事：把「字形覆盖 → 轮廓膨胀 → 上色」放在 C++ 里一次做完。
+; 它是**可选加速原语**而不是算子族：缺席时 core.text 走脚本回落，语义相同、慢 20~50 倍。
+; 因此 core.text 不 `inject` 它 —— 少了它文字节点仍然在，只是首帧会慢，
+; 而「慢」会在 diag.project 的「时间归属」里直接落到 core.text 头上，不会被误判给内核。
+;
+; 库路径必须与 build.sh 产出的 `native/<name><suffix>.dll` 逐字一致。
+
+[configuration]
+
+entry_symbol = "fx_text_library_init"
+compatibility_minimum = "4.7"
+reloadable = false
+
+[libraries]
+
+windows.debug.x86_64 = "res://plugins/fx.text-native/native/fx_text.windows.template_debug.x86_64.dll"
+windows.release.x86_64 = "res://plugins/fx.text-native/native/fx_text.windows.template_release.x86_64.dll"

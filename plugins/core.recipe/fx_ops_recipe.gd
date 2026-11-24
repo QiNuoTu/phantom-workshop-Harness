@@ -13,6 +13,13 @@ extends RefCounted
 const CACHE_LIMIT := 24
 
 static var _cache: Dictionary = {}
+## 这条缓存**必须在锁里**：配方节点在求值链上，而求值链有三条路径
+## （主线程 / 单帧工作线程 / 预渲染 6 条线程）。Godot 的 Dictionary
+## 不是线程安全的 —— 并发 `[]=` 会把内部哈希表踩坏，之后任何一次 `get`
+## 都可能返回垃圾或直接崩（Windows 上 signal 4，栈里看不到任何插件模块）。
+## 「反正配方节点只有个位数」是旧实现的理由，但它省下的是纳秒，
+## 赔上的是整段预渲染的可信度。
+static var _mutex := Mutex.new()
 
 
 static func apply(ctx: FxEvalContext, node: Dictionary, _def: FxNodeDef,
@@ -40,8 +47,13 @@ static func apply(ctx: FxEvalContext, node: Dictionary, _def: FxNodeDef,
 	# 去渲染这一版画布 —— 尺寸对不上，画面会静默错位（甚至越界）。
 	var sig := hash(text) ^ (seed_override * 7919) ^ int(render_scale * 1000.0) \
 		^ (base_size.x * 73856093) ^ (base_size.y * 19349663)
+	_mutex.lock()
 	var entry: Dictionary = _cache.get(node_id, {})
+	_mutex.unlock()
 	if entry.is_empty() or int(entry.get("sig", 0)) != sig:
+		# 建引擎（含素材解码）放在锁外：它可能要读几百 KB 的图，
+		# 关在锁里会让另外 5 条预渲染线程一起等。并发重建同一个节点时
+		# 各自建一份、后写的覆盖先写的 —— 两份等价，谁赢都对。
 		var engine := VfxEngine.new()
 		engine.configure(recipe, _collect_assets(ctx, recipe))
 		entry = {
@@ -50,8 +62,10 @@ static func apply(ctx: FxEvalContext, node: Dictionary, _def: FxNodeDef,
 			"scale": render_scale,
 			"base_size": base_size,
 		}
+		_mutex.lock()
 		_cache[node_id] = entry
-		_trim_cache()
+		_trim_cache_locked()
+		_mutex.unlock()
 	var engine: VfxEngine = entry["engine"]
 	# 引擎内部有互斥（多线程共用），这里不需要额外加锁。
 	var time_offset := FxPortType.as_number(params.get("time_offset", 0.0), 0.0)
@@ -89,7 +103,8 @@ static func _load_asset(ctx: FxEvalContext, key: String) -> Image:
 	return ctx.load_image(key)
 
 
-static func _trim_cache() -> void:
+## 调用方必须持有 `_mutex`。
+static func _trim_cache_locked() -> void:
 	if _cache.size() <= CACHE_LIMIT:
 		return
 	# 简单策略：清空即可，配方节点通常只有个位数。

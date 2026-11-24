@@ -50,6 +50,10 @@ func stop() -> void:
 	_mutex.unlock()
 	_sem.post()
 	if _thread != null:
+		# 等待期间泵主线程：草稿帧里的 GPU 算子靠它推进（见预取器 stop() 的同一条死锁链）。
+		while _thread.is_alive():
+			FxRenderGate.pump_main_thread()
+			OS.delay_usec(1000)
 		_thread.wait_to_finish()
 		_thread = null
 	_mutex.lock()
@@ -148,16 +152,27 @@ func _run(job: Dictionary) -> Dictionary:
 		runner.invalidate_cache()
 	var doc: Dictionary = job.get("doc", {})
 	var t := float(job.get("t", 0.0))
-	# **不拿 FxRenderGate**：那把锁是「一帧求值 ↔ 插件表结构变更」的互斥量，
+	# **不拿 FxRenderGate 的互斥量**：那把锁是「整帧求值 ↔ 插件表结构变更」的互斥量，
 	# 精确帧那条线程会把整帧（几百毫秒）都握在手里。草稿要是也去排队，
 	# 它永远只能等精确帧算完才开始 —— 那正是它想抢回来的那段时间。
-	# 预渲染的 6 条线程本来就不拿这把锁（见 fx_frame_prefetcher 的设计约束），
-	# 草稿是同一类风险等级：插件热重载时最多算错一帧草稿，而草稿随时可以被丢弃。
+	#
+	# 但「不排队」不等于「不用登记」。草稿同样整帧在读静态表，
+	# 而插件启停 / 热重载 / 退出拆表会重建那些表。旧注释在这里写的是
+	# 「插件热重载时最多算错一帧草稿」—— 那句话是错的：一边拆表一边读表
+	# 不是「算错一帧」，是把 Godot 的 HashMap 踩坏，之后任何一次表读取
+	# 都可能跳到垃圾地址（Windows 上 signal 4，栈里看不到任何插件模块）。
+	# 所以这里改成读者登记：不加互斥，不串行，但结构性变更会等这一帧退出。
+	if not FxRenderGate.enter_eval():
+		runner.base_scale = 1.0
+		return {"image": null, "frame_index": int(job.get("frame_index", -1)),
+			"epoch": int(job.get("epoch", -1)), "doc_key": int(job.get("doc_key", -1)),
+			"canvas_scale": scale, "stats": {}, "skipped": true}
 	var result: Variant = {}
 	if FxRenderBroker.has_backend():
 		result = FxRenderBroker.frame(doc, t, job.get("policy", {}) as Dictionary,
 			runner, {"playing": false, "exact": false,
 				"signature": int(job.get("signature", -1))})
+	FxRenderGate.leave_eval()
 	runner.base_scale = 1.0
 	var image: Image = null
 	var stats: Dictionary = {}

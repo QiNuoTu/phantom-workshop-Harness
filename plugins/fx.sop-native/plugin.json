@@ -1,0 +1,20 @@
+{
+	"id": "fx.sop-native",
+	"name": "程序化几何原生包",
+	"version": "0.1.0",
+	"contract": ">=0.1.12 <0.2.0",
+	"description": "程序化几何 25 个算子（生成 / 属性 / 修改 / 实例 / 光栅化）的 C++ 实现，无 GDScript 回落",
+	"script": "plugin.gd",
+	"native": {
+		"library": "fx_sop_native.gdextension"
+	},
+	"icon": "◆",
+	"color": "#f0b429",
+	"category": "图像插件",
+	"inject": [
+		"kernel.graph"
+	],
+	"provide": {
+		"plugin.fx.sop-native": "1.0"
+	}
+}

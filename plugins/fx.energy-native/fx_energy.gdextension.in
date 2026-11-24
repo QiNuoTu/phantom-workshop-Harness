@@ -1,0 +1,19 @@
+; 能量族的原生实现（插件 fx.energy-native）。
+;
+; 这六个算子**只有 C++ 实现**，没有 GDScript 回落：
+; 同一段像素逻辑只留一份，避免「慢十倍但能跑」的第二条路径悄悄漂移。
+; 因此这个库缺席时，fx.energy 的六个节点会报「算子没有实现」——
+; 归属会被 diag.blame 判给 fx.energy-native，而不是内核。
+;
+; 库路径必须与 build.sh 产出的 `native/<name><suffix>.dll` 逐字一致。
+
+[configuration]
+
+entry_symbol = "fx_energy_library_init"
+compatibility_minimum = "4.7"
+reloadable = false
+
+[libraries]
+
+windows.debug.x86_64 = "res://plugins/fx.energy-native/native/fx_energy.windows.template_debug.x86_64.dll"
+windows.release.x86_64 = "res://plugins/fx.energy-native/native/fx_energy.windows.template_release.x86_64.dll"

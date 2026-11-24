@@ -1,0 +1,215 @@
+{
+	"edges": [
+		{
+			"from": "sub_intensity",
+			"from_port": "value",
+			"to": "sub_shock",
+			"to_port": "intensity"
+		},
+		{
+			"from": "sub_time",
+			"from_port": "progress",
+			"to": "sub_progress",
+			"to_port": "value"
+		},
+		{
+			"from": "sub_progress",
+			"from_port": "value",
+			"to": "sub_progress_out",
+			"to_port": "value"
+		},
+		{
+			"from": "sub_rays",
+			"from_port": "image",
+			"to": "sub_mix",
+			"to_port": "a"
+		},
+		{
+			"from": "sub_shock",
+			"from_port": "image",
+			"to": "sub_mix",
+			"to_port": "b"
+		},
+		{
+			"from": "sub_mix",
+			"from_port": "image",
+			"to": "sub_blur",
+			"to_port": "image"
+		},
+		{
+			"from": "sub_blur",
+			"from_port": "image",
+			"to": "sub_out",
+			"to_port": "background"
+		}
+	],
+	"format": "phantom.graph",
+	"frames": [],
+	"meta": {
+		"canvas": {
+			"background": "#00000000",
+			"height": 72,
+			"width": 128
+		},
+		"name": "测试工程 · 子图（能量环）",
+		"seed": 1,
+		"timeline": {
+			"duration": 2.0,
+			"fps": 30,
+			"loop": true
+		}
+	},
+	"nodes": [
+		{
+			"collapsed": false,
+			"id": "sub_intensity",
+			"params": {
+				"name": "强度",
+				"type": "number"
+			},
+			"pos": [
+				-320.0,
+				0.0
+			],
+			"type": "graph.input"
+		},
+		{
+			"collapsed": false,
+			"id": "sub_time",
+			"params": {},
+			"pos": [
+				-320.0,
+				200.0
+			],
+			"type": "graph.timeline"
+		},
+		{
+			"collapsed": false,
+			"id": "sub_progress",
+			"params": {
+				"clamp": true,
+				"curve": "linear",
+				"in_max": 1.0,
+				"in_min": 0.0,
+				"out_max": 0.6,
+				"out_min": 0.25
+			},
+			"pos": [
+				-80.0,
+				200.0
+			],
+			"type": "anim.remap"
+		},
+		{
+			"collapsed": false,
+			"id": "sub_progress_out",
+			"params": {
+				"name": "能量进度",
+				"type": "number"
+			},
+			"pos": [
+				180.0,
+				200.0
+			],
+			"type": "graph.output"
+		},
+		{
+			"collapsed": false,
+			"id": "sub_rays",
+			"params": {
+				"center": [
+					0.5,
+					0.5
+				],
+				"color": "#ffd479",
+				"count": 16,
+				"intensity": 1.3,
+				"length": 1.15,
+				"speed": 0.8,
+				"width": 0.06
+			},
+			"pos": [
+				0.0,
+				0.0
+			],
+			"type": "image.rays"
+		},
+		{
+			"collapsed": false,
+			"id": "sub_shock",
+			"params": {
+				"center": [
+					0.5,
+					0.5
+				],
+				"color": "#ffd166",
+				"core": "#ff7a2a",
+				"intensity": 1.1,
+				"radius": {
+					"interp": "ease",
+					"track": [
+						[
+							0.0,
+							0.05
+						],
+						[
+							1.6,
+							0.95
+						],
+						[
+							2.0,
+							0.05
+						]
+					]
+				},
+				"speed": 1.0,
+				"width": 0.06
+			},
+			"pos": [
+				0.0,
+				380.0
+			],
+			"type": "image.shockwave"
+		},
+		{
+			"collapsed": false,
+			"id": "sub_mix",
+			"params": {
+				"amount": 1.0,
+				"mode": "add"
+			},
+			"pos": [
+				360.0,
+				110.0
+			],
+			"type": "image.mix"
+		},
+		{
+			"collapsed": false,
+			"id": "sub_blur",
+			"params": {
+				"radius": 2
+			},
+			"pos": [
+				620.0,
+				110.0
+			],
+			"type": "image.blur"
+		},
+		{
+			"collapsed": false,
+			"id": "sub_out",
+			"params": {
+				"background_color": "#00000000",
+				"layers": []
+			},
+			"pos": [
+				880.0,
+				110.0
+			],
+			"type": "output.final"
+		}
+	],
+	"output": "sub_out",
+	"version": 1
+}

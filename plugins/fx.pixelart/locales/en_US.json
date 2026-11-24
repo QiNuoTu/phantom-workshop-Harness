@@ -1,0 +1,7 @@
+{
+	"name": "English (US)",
+	"entries": {
+		"像素复古": "Pixel Art",
+		"抖动量化、像素描边、CRT 显示器、像素排序、像素网格、马赛克 —— 六个给美工的像素风节点（算子由 fx.pixel-native 原生实现）": "Dithering, pixel outline, CRT screen, pixel sorting, pixel grid and mosaic"
+	}
+}

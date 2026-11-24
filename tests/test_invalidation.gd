@@ -20,6 +20,7 @@ func _initialize() -> void:
 	print("== 差量失效自测 ==")
 	_test_chain_hits()
 	_test_downstream_boundary()
+	_test_real_project_upstream_untouched()
 	_test_layout_is_not_content()
 	_test_scale_change_is_not_a_hit()
 	_test_key_parsing()
@@ -126,6 +127,167 @@ func _test_downstream_boundary() -> void:
 
 
 ## 拖动节点只改 pos / collapsed：不算内容，缓存必须照常命中。
+## ================= 真实工程规模：上游不重绘 =================
+##
+## 上面那条链只有四个节点，人工搭的。真实工程（示范工程 264 节点）里，
+## 「改一个节点的参数」到底让**多少个上游节点重算**？
+##
+## 这是用户诉求 3 的客观口径：「调整单独一个节点的属性，连上游节点一起
+## 完全重绘」—— 上游重绘了就是没做到。
+##
+## 判据只数**静态上游**：图里有 `anim.*` 这类带轨道的时间相关节点，
+## 它们**本来就**每帧重算，跟差量失效没关系 —— 把它们算进来会让
+## 一个正确的实现看起来是错的。
+func _test_real_project_upstream_untouched() -> void:
+	var doc: Dictionary = JSON.parse_string(
+		FileAccess.get_file_as_string("res://examples/demo/测试工程.fxgraph"))
+	if not doc is Dictionary or (doc.get("nodes", []) as Array).is_empty():
+		_check(false, "读得到示范工程")
+		return
+	var runner := FxGraphRunner.new()
+	runner.static_cache_enabled = true
+	# 第一帧：全算，建立缓存。
+	runner.run(doc, 0.0, 1)
+	var before: Dictionary = (runner.last_stats().get("timings", {}) as Dictionary).duplicate()
+	# 找一个中游节点（既有上游又有下游）。
+	#
+	# **必须可达**：示范工程里有一批节点只挂在预览上（死节点），
+	# 它们压根不进求值树 —— 拿它们当目标，「它被重算了吗」永远没意义
+	# （踩过一次：断言写成「第二帧被算」，死节点当然过不了）。
+	# 所以先算出「能走到输出节点的节点」集合，只在里面挑。
+	var live := _live_ids(doc)
+	var target := ""
+	var upstream: Array[String] = []
+	for raw in doc.get("nodes", []):
+		var node: Dictionary = raw
+		var id := String(node.get("id", ""))
+		if id.is_empty() or not live.has(id):
+			continue
+		var ups := _upstream_ids(doc, id)
+		# 中游节点：既有上游（够多才有观察价值）又有下游。
+		if ups.size() < 3 or not _has_downstream(doc, id):
+			continue
+		var params: Dictionary = node.get("params", {}) as Dictionary
+		var has_float := false
+		for k in params.keys():
+			if params[k] is float:
+				has_float = true
+				break
+		if not has_float:
+			continue
+		target = id
+		upstream = ups
+		break
+	_check(not target.is_empty(), "在示范工程里找到一个活着的中游节点")
+	if target.is_empty():
+		return
+	var node_data := _node(doc, target)
+	var params: Dictionary = node_data.get("params", {}) as Dictionary
+	var key := ""
+	for k in params.keys():
+		if params[k] is float:
+			key = String(k)
+			break
+	if key.is_empty():
+		_check(false, "目标节点有可改的浮点参数")
+		return
+	params[key] = float(params[key]) + 1.0
+	runner.invalidate_downstream([target])
+	runner.run(doc, 0.0, 2)
+	var after: Dictionary = (runner.last_stats().get("timings", {}) as Dictionary).duplicate()
+	# 上游里被**重算**的（第一帧没有、第二帧有 = 重算了）。
+	var recomputed: Array[String] = []
+	for id in upstream:
+		if after.has(id) and not before.has(id):
+			recomputed.append(id)
+	var static_recomputed := _static_only(doc, recomputed)
+	_check(static_recomputed.is_empty(),
+		"改 %s 的参数后，上游静态节点一个都没重算（实际 %d 个：%s）" % [
+			target, static_recomputed.size(), str(static_recomputed)])
+	# 反面：改的节点**自己**必须重算（否则改动根本没生效）。
+	#
+	# 判据只问第二帧：第一帧它可能被剪枝（没进求值树），所以不能要求
+	# 「两帧都有」。第二帧有 = 它被算了 = 改动生效。
+	_check(after.has(target),
+		"改的节点自己在第二帧被重算（参数改动确实生效，没被缓存糊弄过去）")
+
+
+## 能走到输出节点的节点集合（活着的那部分）。
+##
+## 判据：从「文档声明的输出节点」沿**反向边**回溯。
+## 示范工程里有一批节点只挂在预览上 —— 它们不进求值树，
+## 拿它们做「有没有被重算」的判据毫无意义。
+func _live_ids(doc: Dictionary) -> Dictionary:
+	var out_id := String(doc.get("output", ""))
+	if out_id.is_empty():
+		# 没声明输出：退而求其次，用「有 image 输出端口」且不是 output.* 的节点。
+		for raw in doc.get("nodes", []):
+			var node: Dictionary = raw
+			var type_id := String(node.get("type", ""))
+			if type_id.begins_with("output."):
+				out_id = String(node.get("id", ""))
+				break
+	var live := {}
+	if out_id.is_empty():
+		return live
+	var stack: Array = [out_id]
+	while stack.size() > 0:
+		var cur: String = stack.pop_back()
+		if live.has(cur):
+			continue
+		live[cur] = true
+		for e in doc.get("edges", []):
+			if String((e as Dictionary).get("to", "")) == cur:
+				stack.append(String((e as Dictionary).get("from", "")))
+	return live
+
+
+func _node(doc: Dictionary, id: String) -> Dictionary:
+	for item in doc.get("nodes", []):
+		if String((item as Dictionary).get("id", "")) == id:
+			return item
+	return {}
+
+
+func _has_downstream(doc: Dictionary, id: String) -> bool:
+	for e in doc.get("edges", []):
+		if String((e as Dictionary).get("from", "")) == id:
+			return true
+	return false
+
+
+func _upstream_ids(doc: Dictionary, target: String) -> Array[String]:
+	var out: Array[String] = []
+	var stack: Array = [target]
+	var seen := {}
+	while stack.size() > 0:
+		var cur: String = stack.pop_back()
+		if seen.has(cur):
+			continue
+		seen[cur] = true
+		for e in doc.get("edges", []):
+			if String((e as Dictionary).get("to", "")) == cur:
+				var f := String((e as Dictionary).get("from", ""))
+				if not seen.has(f):
+					out.append(f)
+					stack.append(f)
+	return out
+
+
+## 只保留静态节点：`anim.*` / `camera.*` / `graph.timeline` 都是时间相关的，
+## 它们本来就每帧重算，跟差量失效无关。
+func _static_only(doc: Dictionary, ids: Array) -> Array[String]:
+	var out: Array[String] = []
+	for raw in ids:
+		var id := String(raw)
+		var t := String(_node(doc, id).get("type", ""))
+		if t.begins_with("anim.") or t.begins_with("camera.") \
+				or t.begins_with("graph.timeline"):
+			continue
+		out.append(id)
+	return out
+
+
 func _test_layout_is_not_content() -> void:
 	var doc := _build_chain()
 	var runner := FxGraphRunner.new()

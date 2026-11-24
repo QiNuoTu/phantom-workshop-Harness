@@ -1,0 +1,170 @@
+{
+	"_note": "程序化图形的「美工入口」：每个配方是一小段已经接好线、参数调过的节点链。加一条配方只改这个文件。",
+	"recipes": [
+		{
+			"id": "petals",
+			"label": "花瓣阵列",
+			"desc": "一个圆 → 一圈花瓣，复制到点一次成型",
+			"glyph": "✿",
+			"nodes": [
+				{"key": "ring", "type": "sop.circle", "at": [0, 0],
+					"params": {"segments": 12, "radius": 34, "mode": "ring", "size": 1}},
+				{"key": "petal", "type": "sop.polygon", "at": [0, 150],
+					"params": {"sides": 5, "radius": 7, "inner": 0.45, "rotate": 90}},
+				{"key": "copy", "type": "sop.copy_to_points", "at": [240, 0],
+					"params": {"inherit_rot": true, "color": "multiply"}},
+				{"key": "render", "type": "sop.render", "at": [480, 0],
+					"params": {"style": "all", "width": 1.6, "color_mode": "point",
+						"glow": 0.6, "glow_radius": 8, "blend": "add"}}
+			],
+			"links": [
+				{"from": "ring", "port": "geo", "to": "copy", "to_port": "points"},
+				{"from": "petal", "port": "geo", "to": "copy", "to_port": "source"},
+				{"from": "copy", "port": "geo", "to": "render", "to_port": "geo"}
+			],
+			"tail": "render"
+		},
+		{
+			"id": "star_ring",
+			"label": "星环",
+			"desc": "同心环 + 随机大小 + 色带上色，发光相加",
+			"glyph": "◉",
+			"nodes": [
+				{"key": "disc", "type": "sop.circle", "at": [0, 0],
+					"params": {"mode": "disc", "segments": 48, "rings": 5, "radius": 40}},
+				{"key": "rand", "type": "sop.attr_random", "at": [240, 0],
+					"params": {"size": [0.4, 1.6], "value": [0, 1]}},
+				{"key": "ramp", "type": "sop.attr_ramp", "at": [480, 0],
+					"params": {"source": "value", "target": "both", "size": [0.5, 2.4]}},
+				{"key": "render", "type": "sop.render", "at": [720, 0],
+					"params": {"style": "dots", "width": 3.2, "color_mode": "ramp",
+						"blend": "add", "glow": 0.9, "glow_radius": 12}}
+			],
+			"links": [
+				{"from": "disc", "port": "geo", "to": "rand", "to_port": "geo"},
+				{"from": "rand", "port": "geo", "to": "ramp", "to_port": "geo"},
+				{"from": "ramp", "port": "geo", "to": "render", "to_port": "geo"}
+			],
+			"tail": "render"
+		},
+		{
+			"id": "ribbon",
+			"label": "光带",
+			"desc": "拖一条路径 → 沿途铺点 → 拖尾发光",
+			"glyph": "〰",
+			"nodes": [
+				{"key": "path", "type": "sop.path", "at": [0, 0], "params": {}},
+				{"key": "res", "type": "sop.resample", "at": [240, 0],
+					"params": {"mode": "spacing", "spacing": 3}},
+				{"key": "trail", "type": "sop.trail", "at": [480, 0],
+					"params": {"count": 6, "spacing": 3.5, "fade": 0.85, "shrink": 0.6}},
+				{"key": "render", "type": "sop.render", "at": [720, 0],
+					"params": {"style": "lines", "width": 2.2, "color_mode": "ramp",
+						"blend": "add", "glow": 1.0, "glow_radius": 14}}
+			],
+			"links": [
+				{"from": "path", "port": "geo", "to": "res", "to_port": "geo"},
+				{"from": "res", "port": "geo", "to": "trail", "to_port": "geo"},
+				{"from": "trail", "port": "geo", "to": "render", "to_port": "geo"}
+			],
+			"tail": "render"
+		},
+		{
+			"id": "vine",
+			"label": "生长藤蔓",
+			"desc": "螺旋按顺序逐点长出来，时长可打关键帧",
+			"glyph": "❦",
+			"nodes": [
+				{"key": "spiral", "type": "sop.spiral", "at": [0, 0],
+					"params": {"turns": 3, "radius": 40, "per_turn": 40}},
+				{"key": "sort", "type": "sop.sort", "at": [240, 0],
+					"params": {"key": "value", "normalize": true}},
+				{"key": "grow", "type": "sop.grow", "at": [480, 0],
+					"params": {"mode": "value", "duration": 1.6, "delay": 0.7}},
+				{"key": "render", "type": "sop.render", "at": [720, 0],
+					"params": {"style": "lines", "width": 2.4, "color_mode": "point",
+						"glow": 0.7, "glow_radius": 10}}
+			],
+			"links": [
+				{"from": "spiral", "port": "geo", "to": "sort", "to_port": "geo"},
+				{"from": "sort", "port": "geo", "to": "grow", "to_port": "geo"},
+				{"from": "grow", "port": "geo", "to": "render", "to_port": "geo"}
+			],
+			"tail": "render"
+		},
+		{
+			"id": "grid_wave",
+			"label": "网格波",
+			"desc": "点阵被流场慢慢吹动，适合当底噪/星野",
+			"glyph": "▦",
+			"nodes": [
+				{"key": "grid", "type": "sop.grid", "at": [0, 0],
+					"params": {"cols": 8, "rows": 5, "spacing": [18, 16], "jitter": 0.15}},
+				{"key": "noise", "type": "sop.attr_noise", "at": [240, 0],
+					"params": {"mode": "curl", "amount": [7, 7], "size_amount": 0.6,
+						"frequency": 0.04, "speed": 0.5}},
+				{"key": "render", "type": "sop.render", "at": [480, 0],
+					"params": {"style": "dots", "width": 4, "color_mode": "ramp",
+						"blend": "add", "glow": 0.5, "glow_radius": 9}}
+			],
+			"links": [
+				{"from": "grid", "port": "geo", "to": "noise", "to_port": "geo"},
+				{"from": "noise", "port": "geo", "to": "render", "to_port": "geo"}
+			],
+			"tail": "render"
+		},
+		{
+			"id": "shatter",
+			"label": "爆炸碎片",
+			"desc": "点阵被推开，三角形碎片跟着朝向飞散",
+			"glyph": "✸",
+			"nodes": [
+				{"key": "pts", "type": "sop.grid", "at": [0, 0],
+					"params": {"cols": 6, "rows": 6, "spacing": [16, 16], "jitter": 0.4}},
+				{"key": "push", "type": "sop.attract", "at": [240, 0],
+					"params": {"mode": "repel", "strength": 26, "radius": 70, "swirl": 30}},
+				{"key": "shard", "type": "sop.polygon", "at": [240, 170],
+					"params": {"sides": 3, "radius": 5, "inner": 0.9}},
+				{"key": "copy", "type": "sop.copy_to_points", "at": [480, 0],
+					"params": {"inherit_rot": true}},
+				{"key": "rand", "type": "sop.attr_random", "at": [720, 0],
+					"params": {"size": [0.5, 1.5], "rot": [-180, 180]}},
+				{"key": "render", "type": "sop.render", "at": [960, 0],
+					"params": {"style": "all", "width": 1.2, "color_mode": "point",
+						"glow": 0.3, "glow_radius": 6}}
+			],
+			"links": [
+				{"from": "pts", "port": "geo", "to": "push", "to_port": "geo"},
+				{"from": "push", "port": "geo", "to": "copy", "to_port": "points"},
+				{"from": "shard", "port": "geo", "to": "copy", "to_port": "source"},
+				{"from": "copy", "port": "geo", "to": "rand", "to_port": "geo"},
+				{"from": "rand", "port": "geo", "to": "render", "to_port": "geo"}
+			],
+			"tail": "render"
+		},
+		{
+			"id": "ripple",
+			"label": "波纹栅格",
+			"desc": "圆环按序号依次亮起，像一圈扫过的波纹",
+			"glyph": "◎",
+			"nodes": [
+				{"key": "ring", "type": "sop.circle", "at": [0, 0],
+					"params": {"mode": "ring", "segments": 72, "radius": 42}},
+				{"key": "trail", "type": "sop.trail", "at": [240, 0],
+					"params": {"count": 4, "spacing": 2.5, "fade": 0.8, "shrink": 0.7}},
+				{"key": "grow", "type": "sop.grow", "at": [480, 0],
+					"params": {"mode": "index", "duration": 1.0, "delay": 0.6,
+						"scale_from": 0.2}},
+				{"key": "render", "type": "sop.render", "at": [720, 0],
+					"params": {"style": "dots", "width": 3.4, "color_mode": "ramp",
+						"blend": "add", "glow": 1.1, "glow_radius": 13}}
+			],
+			"links": [
+				{"from": "ring", "port": "geo", "to": "trail", "to_port": "geo"},
+				{"from": "trail", "port": "geo", "to": "grow", "to_port": "geo"},
+				{"from": "grow", "port": "geo", "to": "render", "to_port": "geo"}
+			],
+			"tail": "render"
+		}
+	]
+}

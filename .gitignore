@@ -58,3 +58,65 @@ extensions/**/*.import
 plugins/fx.native-kit/native/
 plugins/fx.native-kit/build/
 plugins/fx.native-kit/fx_native_kit.gdextension
+
+# === 能量族原生包（插件 fx.energy-native）===
+# 与 fx.native-kit 同一套约定：库、构建中间物、由 .in 生成的描述文件都不入库。
+plugins/fx.energy-native/native/
+plugins/fx.energy-native/build/
+plugins/fx.energy-native/fx_energy.gdextension
+plugins/fx.energy-native/fx_energy.gdextension.uid
+
+# === 热循环替换包（插件 fx.fx-native）===
+plugins/fx.fx-native/native/
+plugins/fx.fx-native/build/
+plugins/fx.fx-native/fx_fx.gdextension
+plugins/fx.fx-native/fx_fx.gdextension.uid
+
+# === 文字原生包（插件 fx.text-native）===
+# 与 fx.native-kit 同一套约定：库、构建中间物、由 .in 生成的描述文件都不入库。
+# 与它们的差别只有一条：这套原语**有脚本回落**，因此克隆后不编也能跑（只是首帧慢）。
+plugins/fx.text-native/native/
+plugins/fx.text-native/build/
+plugins/fx.text-native/fx_text.gdextension
+plugins/fx.text-native/fx_text.gdextension.uid
+
+# === 图层合成原生包（插件 fx.layer-native）===
+# 与其它原生包同一套规则：库、中间产物、生成出来的描述文件都不进仓库。
+plugins/fx.layer-native/native/
+plugins/fx.layer-native/build/
+plugins/fx.layer-native/fx_layer.gdextension
+
+# === 像素合成原生包（插件 fx.pixelcomp-native）===
+# 与其它原生包同一套规则：库、中间产物、由 .in 生成的描述文件都不进仓库。
+# 这一族**没有回落**：克隆后不编就没有那 15 个节点（README 的构建步骤里写了这一条）。
+plugins/fx.pixelcomp-native/native/
+plugins/fx.pixelcomp-native/build/
+plugins/fx.pixelcomp-native/fx_pixelcomp.gdextension
+plugins/fx.pixelcomp-native/fx_pixelcomp.gdextension.uid
+
+# === 像素操作原生包（插件 fx.pixelops-native）===
+# 与其它原生包同一套规则：库、中间产物、由 .in 生成的描述文件都不进仓库。
+# 这一族**没有回落**：克隆后不编就没有那 18 个节点。
+plugins/fx.pixelops-native/native/
+plugins/fx.pixelops-native/build/
+plugins/fx.pixelops-native/fx_pixelops.gdextension
+plugins/fx.pixelops-native/fx_pixelops.gdextension.uid
+
+# === 氛围光效原生包（插件 fx.atmos-native）===
+# 与其它原生包同一套规则：库、中间产物、由 .in 生成的描述文件都不进仓库。
+# 这一族**没有回落**：克隆后不编就没有那 6 个节点。
+plugins/fx.atmos-native/native/
+plugins/fx.atmos-native/build/
+plugins/fx.atmos-native/fx_atmos.gdextension
+plugins/fx.atmos-native/fx_atmos.gdextension.uid
+
+# === 后期镜头原生包（插件 fx.post-native）===
+# 同上：库与中间产物不进仓库（描述文件由 .in 生成）。
+plugins/fx.post-native/native/
+plugins/fx.post-native/build/
+plugins/fx.post-native/fx_post.gdextension
+plugins/fx.post-native/fx_post.gdextension.uid
+
+# === 回归工作区（tools/run_tests.sh 生成）===
+# 放在项目旁边而不是系统临时目录：C 盘满了会让导出断言与套件退出随机失败。
+.testwork/

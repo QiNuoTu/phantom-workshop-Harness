@@ -1,0 +1,19 @@
+{
+	"id": "fx.sop",
+	"name": "程序化图形",
+	"version": "0.1.0",
+	"contract": ">=0.1.12 <0.2.0",
+	"description": "Houdini 式程序化几何：点云生成、散布、属性噪声、复制到点、生长、渲染成图（25 个节点）",
+	"script": "plugin.gd",
+	"icon": "◆",
+	"color": "#f0b429",
+	"category": "功能插件",
+	"inject": [
+		"kernel.graph",
+		"kernel.ports",
+		"plugin.fx.sop-native"
+	],
+	"provide": {
+		"plugin.fx.sop": "1.0"
+	}
+}

@@ -30,6 +30,7 @@ static func ensure() -> void:
 	register("int", _build_number)
 	register("integer", _build_number)
 	register("vec2", _build_vec2)
+	register("vec3", _build_vec3)
 	register("bool", _build_bool)
 	register("color", _build_color)
 	register("enum", _build_enum)
@@ -176,6 +177,57 @@ static func _build_vec2(ctx: Dictionary) -> Dictionary:
 	)
 	sync.call()
 	return {"control": line, "sync": sync}
+
+
+## 三维向量：X / Y / Z 三个数值框。
+##
+## 返回的 `set_axis_enabled(axis, on)` 给参数面板用：图层没开 3D 时，Z 轴必须**灰掉**
+## 而不是「能改但不生效」—— 后者是最坏的交互（改了没反应，用户会以为坏了）。
+## 面板只负责在依赖值变化时调它，不关心为什么。
+static func _build_vec3(ctx: Dictionary) -> Dictionary:
+	var param: Dictionary = ctx["param"]
+	# 分轴范围：锚点这类参数的 xy 是 0..1 的归一化值、z 是像素，两套量纲共用一行控件。
+	# 没给 `min_xyz` 就退回统一的 min/max/step。
+	var minimum := float(param.get("min", -4096.0))
+	var maximum := float(param.get("max", 4096.0))
+	var step := maxf(0.0001, float(param.get("step", 1.0)))
+	var axes_min: Array = param.get("min_xyz", [])
+	var axes_max: Array = param.get("max_xyz", [])
+	var axes_step: Array = param.get("step_xyz", [])
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", 4)
+	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var spins: Array[SpinBox] = []
+	var prefixes := ["X ", "Y ", "Z "]
+	for axis in range(3):
+		var prefix := String(prefixes[axis])
+		var lo := float(axes_min[axis]) if axes_min.size() > axis else minimum
+		var hi := float(axes_max[axis]) if axes_max.size() > axis else maximum
+		var st := maxf(0.0001, float(axes_step[axis])) if axes_step.size() > axis else step
+		var spin := _spin(lo, hi, st, 0.0, prefix)
+		spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		line.add_child(spin)
+		spins.append(spin)
+
+	var sync := func() -> void:
+		var value := FxValue.as_vec3(ctx["get"].call(), Vector3.ZERO)
+		spins[0].set_value_no_signal(value.x)
+		spins[1].set_value_no_signal(value.y)
+		spins[2].set_value_no_signal(value.z)
+	for spin in spins:
+		spin.value_changed.connect(func(_value: float) -> void:
+			ctx["set"].call([spins[0].value, spins[1].value, spins[2].value])
+		)
+	var set_axis := func(axis: int, on: bool) -> void:
+		if axis < 0 or axis >= spins.size():
+			return
+		var spin := spins[axis]
+		spin.editable = on
+		spin.mouse_filter = Control.MOUSE_FILTER_STOP if on else Control.MOUSE_FILTER_IGNORE
+		spin.modulate = Color(1, 1, 1, 1) if on else Color(1, 1, 1, 0.45)
+		spin.tooltip_text = "" if on else "先打开这一层的「3D」开关"
+	sync.call()
+	return {"control": line, "sync": sync, "set_axis_enabled": set_axis}
 
 
 static func _build_bool(ctx: Dictionary) -> Dictionary:

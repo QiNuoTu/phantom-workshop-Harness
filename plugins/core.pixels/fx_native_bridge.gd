@@ -215,6 +215,27 @@ static func affine(image: Image, offset: Vector2, scale: Vector2, rotation_deg: 
 		wrap_mode, threads()) as Image
 
 
+## 带采样模式的仿射：sampling 与 FxFrame.SAMPLING_IDS 同序
+## （0 最近邻 / 1 双线性 / 2 双三次 / 3 Lanczos）。
+## 旧版库没有 `affine_ex` 时退回 `affine`（最近邻）—— 只对最近邻是等价的，
+## 其余档位由调用方决定是否回落脚本实现。
+static func affine_sampled(image: Image, offset: Vector2, scale: Vector2, rotation_deg: float,
+		anchor: Vector2, wrap_mode: int, sampling: int) -> Image:
+	var handle := api("warp")
+	if handle == null or image == null:
+		if _enabled:
+			_misses += 1
+		return null
+	_calls += 1
+	if handle.has_method("affine_ex"):
+		return handle.call("affine_ex", image, offset, scale, rotation_deg, anchor,
+			wrap_mode, sampling, threads()) as Image
+	if sampling != 0:
+		return null
+	return handle.call("affine", image, offset, scale, rotation_deg, anchor,
+		wrap_mode, threads()) as Image
+
+
 # ---------- 合成 ----------
 
 ## channel：1 = red、2 = green、3 = blue、4 = luma，其余按 alpha。

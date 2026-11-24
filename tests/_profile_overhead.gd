@@ -7,7 +7,7 @@ extends SceneTree
 ##
 ## 运行：godot --headless --path . --script res://tests/_profile_overhead.gd
 
-const PROJ := "res://examples/demo/示范工程.fxproj"
+const PROJ := "res://examples/demo/测试工程.fxproj"
 const REPEAT := 100
 
 

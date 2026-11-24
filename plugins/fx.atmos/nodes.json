@@ -1,0 +1,568 @@
+{
+	"category": "图像/氛围",
+	"nodes": [
+		{
+			"id": "atmos.halo",
+			"label": "变形光晕",
+			"op": "atmos.halo",
+			"desc": "从光源位置拉出的横向柔光条 —— 电影宽银幕镜头遇到强光的样子。逆光剪影、赛博霓虹、舞台追光都靠它。",
+			"inputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image",
+					"required": true
+				}
+			],
+			"outputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				}
+			],
+			"params": [
+				{
+					"id": "source",
+					"label": "光源位置",
+					"kind": "vec2",
+					"default": [
+						0.5,
+						0.4
+					],
+					"hint": "画面里的光源在哪（0~1，左上为 0,0）。光晕从这里往外扩"
+				},
+				{
+					"id": "radius",
+					"label": "光晕大小",
+					"kind": "float",
+					"default": 24.0,
+					"min": 2.0,
+					"max": 96.0,
+					"step": 0.5,
+					"hint": "光晕铺开多远。大画面配大值",
+					"unit": "px"
+				},
+				{
+					"id": "stretch",
+					"label": "横向拉伸",
+					"kind": "float",
+					"default": 3.0,
+					"min": 0.2,
+					"max": 12.0,
+					"step": 0.1,
+					"hint": "越大越扁（横条），1 是正圆光斑，5+ 是明显的宽银幕光条"
+				},
+				{
+					"id": "falloff",
+					"label": "边缘柔和",
+					"kind": "float",
+					"default": 2.0,
+					"min": 0.5,
+					"step": 0.1,
+					"hint": "越大越快暗下去（边缘收得紧），1 是很长的余晖"
+				},
+				{
+					"id": "intensity",
+					"label": "强度",
+					"kind": "float",
+					"default": 1.0,
+					"min": 0.0,
+					"max": 4.0,
+					"step": 0.05,
+					"hint": "0 = 完全关掉（画面一个字节都不变）"
+				},
+				{
+					"id": "tint",
+					"label": "光色",
+					"kind": "color",
+					"default": "#fff4e0",
+					"hint": "偏暖 = 夕阳，偏冷 = 月光或霓虹"
+				},
+				{
+					"id": "keep_base",
+					"label": "保留原图",
+					"kind": "bool",
+					"default": true,
+					"hint": "关掉就只剩光（做叠加层用）"
+				},
+				{
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入"
+				}
+			]
+		},
+		{
+			"id": "atmos.flare",
+			"label": "镜头光斑",
+			"op": "atmos.flare",
+			"desc": "沿光轴排开的一串鬼影 —— 真实镜头对着强光时会拍进来的那些彩色/白色光斑。最能一眼认出「这是镜头拍的」。",
+			"inputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image",
+					"required": true
+				}
+			],
+			"outputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				}
+			],
+			"params": [
+				{
+					"id": "source",
+					"label": "光源位置",
+					"kind": "vec2",
+					"default": [
+						0.5,
+						0.5
+					],
+					"hint": "画面里的光源在哪（0~1）"
+				},
+				{
+					"id": "count",
+					"label": "光斑个数",
+					"kind": "int",
+					"default": 5,
+					"min": 0,
+					"max": 16,
+					"step": 1,
+					"hint": "几个鬼影。0 = 只留光源那一个"
+				},
+				{
+					"id": "spread",
+					"label": "铺开距离",
+					"kind": "float",
+					"default": 0.6,
+					"min": 0.0,
+					"max": 4.0,
+					"step": 0.05,
+					"hint": "光斑沿光轴排多远。越大越散"
+				},
+				{
+					"id": "size",
+					"label": "光斑大小",
+					"kind": "float",
+					"default": 10.0,
+					"min": 1.0,
+					"max": 64.0,
+					"step": 0.5,
+					"hint": "每个光斑多大（像素）",
+					"unit": "px"
+				},
+				{
+					"id": "falloff",
+					"label": "边缘柔和",
+					"kind": "float",
+					"default": 2.0,
+					"min": 0.5,
+					"max": 6.0,
+					"step": 0.1,
+					"hint": "越大边缘收得越紧"
+				},
+				{
+					"id": "intensity",
+					"label": "强度",
+					"kind": "float",
+					"default": 1.0,
+					"min": 0.0,
+					"max": 4.0,
+					"step": 0.05,
+					"hint": "0 = 完全关掉"
+				},
+				{
+					"id": "tint",
+					"label": "光色",
+					"kind": "color",
+					"default": "#ffffff",
+					"hint": "整体染色。暖色 = 胶片感，冷色 = 数码感"
+				},
+				{
+					"id": "keep_base",
+					"label": "保留原图",
+					"kind": "bool",
+					"default": true
+				},
+				{
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入"
+				}
+			]
+		},
+		{
+			"id": "atmos.rays",
+			"label": "体积光",
+			"op": "atmos.rays",
+			"desc": "从光源发散出的光柱 —— 清晨的窗光、林间的光束、舞台的追光。空气里有尘才看得见，所以它靠画面里的亮度累积出来。",
+			"inputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image",
+					"required": true
+				}
+			],
+			"outputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				}
+			],
+			"params": [
+				{
+					"id": "source",
+					"label": "光源位置",
+					"kind": "vec2",
+					"default": [
+						0.5,
+						0.15
+					],
+					"hint": "光从哪来（0~1）。放在画面外也对 —— 射线会斜着射进来"
+				},
+				{
+					"id": "rays",
+					"label": "光柱数",
+					"kind": "int",
+					"default": 12,
+					"min": 1,
+					"max": 64,
+					"step": 1,
+					"hint": "几道光柱。少而粗 = 聚光，多而细 = 树林里的碎光"
+				},
+				{
+					"id": "length",
+					"label": "照射距离",
+					"kind": "float",
+					"default": 120.0,
+					"min": 8.0,
+					"max": 512.0,
+					"step": 1.0,
+					"hint": "光柱能射多远（像素）",
+					"unit": "px"
+				},
+				{
+					"id": "density",
+					"label": "空气浓度",
+					"kind": "float",
+					"default": 0.5,
+					"min": 0.0,
+					"max": 2.0,
+					"step": 0.05,
+					"hint": "雾有多厚。0 = 空气很干净（看不见光柱）"
+				},
+				{
+					"id": "decay",
+					"label": "衰减",
+					"kind": "float",
+					"default": 0.96,
+					"min": 0.5,
+					"max": 1.0,
+					"step": 0.01,
+					"hint": "离光源越远越暗多少。1 = 不衰减"
+				},
+				{
+					"id": "intensity",
+					"label": "强度",
+					"kind": "float",
+					"default": 1.0,
+					"min": 0.0,
+					"max": 4.0,
+					"step": 0.05
+				},
+				{
+					"id": "tint",
+					"label": "光色",
+					"kind": "color",
+					"default": "#fff2d6",
+					"hint": "默认偏暖（阳光色）。用冷色做月光/霓虹"
+				},
+				{
+					"id": "keep_base",
+					"label": "保留原图",
+					"kind": "bool",
+					"default": true
+				},
+				{
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入"
+				}
+			]
+		},
+		{
+			"id": "atmos.fringe",
+			"label": "彩色边缘",
+			"op": "atmos.fringe",
+			"desc": "画面外围的彩色分离 —— 便宜镜头的色散。中心干净、边缘泛彩，越靠近边越明显。",
+			"inputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image",
+					"required": true
+				}
+			],
+			"outputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				}
+			],
+			"params": [
+				{
+					"id": "amount",
+					"label": "色散量",
+					"kind": "float",
+					"default": 1.0,
+					"min": 0.0,
+					"max": 8.0,
+					"step": 0.05,
+					"hint": "红蓝错开多少（相对「错位量」）。调大更明显"
+				},
+				{
+					"id": "intensity",
+					"label": "强度",
+					"kind": "float",
+					"default": 1.0,
+					"min": 0.0,
+					"max": 4.0,
+					"step": 0.05,
+					"hint": "0 = 完全关掉（画面一个字节都不变）"
+				},
+				{
+					"id": "radius",
+					"label": "错位量",
+					"kind": "int",
+					"default": 4,
+					"min": 0,
+					"max": 64,
+					"step": 1,
+					"hint": "最边缘的红蓝错开多少像素",
+					"unit": "px"
+				},
+				{
+					"id": "edge",
+					"label": "只在边缘",
+					"kind": "float",
+					"default": 0.6,
+					"min": 0.0,
+					"max": 1.0,
+					"step": 0.05,
+					"hint": "越大越集中在画面四周，0 = 整幅都错位"
+				},
+				{
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入"
+				}
+			]
+		},
+		{
+			"id": "atmos.starburst",
+			"label": "星芒",
+			"op": "atmos.starburst",
+			"desc": "亮点的十字/多角星芒 —— 夜景里路灯和星星的那种尖刺。角数可以调，4 角最经典。",
+			"inputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image",
+					"required": true
+				}
+			],
+			"outputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				}
+			],
+			"params": [
+				{
+					"id": "source",
+					"label": "光源位置",
+					"kind": "vec2",
+					"default": [
+						0.5,
+						0.5
+					],
+					"hint": "星芒从哪长出来（0~1）"
+				},
+				{
+					"id": "points",
+					"label": "角数",
+					"kind": "int",
+					"default": 4,
+					"min": 2,
+					"max": 12,
+					"step": 1,
+					"hint": "几道尖刺。4 = 经典十字，6 = 六芒星，3 = 三角"
+				},
+				{
+					"id": "length",
+					"label": "尖刺长度",
+					"kind": "float",
+					"default": 40.0,
+					"min": 2.0,
+					"max": 160.0,
+					"step": 1.0,
+					"hint": "尖刺能伸多远（像素）",
+					"unit": "px"
+				},
+				{
+					"id": "thickness",
+					"label": "尖刺粗细",
+					"kind": "float",
+					"default": 1.5,
+					"min": 0.5,
+					"max": 12.0,
+					"step": 0.1,
+					"hint": "越大越粗。0.5 = 一像素的细线"
+				},
+				{
+					"id": "falloff",
+					"label": "边缘柔和",
+					"kind": "float",
+					"default": 1.6,
+					"min": 0.5,
+					"max": 6.0,
+					"step": 0.1
+				},
+				{
+					"id": "intensity",
+					"label": "强度",
+					"kind": "float",
+					"default": 1.0,
+					"min": 0.0,
+					"max": 4.0,
+					"step": 0.05
+				},
+				{
+					"id": "tint",
+					"label": "光色",
+					"kind": "color",
+					"default": "#ffffff"
+				},
+				{
+					"id": "keep_base",
+					"label": "保留原图",
+					"kind": "bool",
+					"default": true
+				},
+				{
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入"
+				}
+			]
+		},
+		{
+			"id": "atmos.glow",
+			"label": "柔光辉晕",
+			"op": "atmos.glow",
+			"desc": "亮部向外扩散的柔光 —— 灯和霓虹会「发胖」，暗部不脏。比变形光晕更柔、更整体，适合做氛围底子。",
+			"inputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image",
+					"required": true
+				}
+			],
+			"outputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				}
+			],
+			"params": [
+				{
+					"id": "threshold",
+					"label": "发光阈值",
+					"kind": "float",
+					"default": 0.6,
+					"min": 0.0,
+					"max": 1.0,
+					"step": 0.01,
+					"hint": "多亮才发光。0.5 连中间调一起亮，0.85 只有高光"
+				},
+				{
+					"id": "radius",
+					"label": "扩散半径",
+					"kind": "int",
+					"default": 20,
+					"min": 1,
+					"max": 64,
+					"step": 1,
+					"hint": "光晕铺开多远（像素）",
+					"unit": "px"
+				},
+				{
+					"id": "intensity",
+					"label": "强度",
+					"kind": "float",
+					"default": 1.0,
+					"min": 0.0,
+					"max": 4.0,
+					"step": 0.05
+				},
+				{
+					"id": "tint",
+					"label": "光色",
+					"kind": "color",
+					"default": "#ffffff"
+				},
+				{
+					"id": "keep_base",
+					"label": "保留原图",
+					"kind": "bool",
+					"default": true
+				},
+				{
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入"
+				}
+			]
+		}
+	]
+}

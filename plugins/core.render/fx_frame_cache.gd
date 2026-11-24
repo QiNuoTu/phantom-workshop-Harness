@@ -680,17 +680,33 @@ func _frame_offset(count: int, frame_bytes: int, index: int) -> int:
 	return HEADER_SIZE + count + index * frame_bytes
 
 
-func _ensure_file(size: Vector2i) -> String:
-	var dir := dir_path()
+## 确保桶文件存在且尺寸/帧数正确。返回 {path, count, frame_bytes}；
+## 失败返回空字典。
+##
+## **为什么先快照**：`_count` / `_fps` / `_duration` / `_dir` / `_file_ready` / `_file_size`
+## 都是主线程在换桶（`prepare` / `clear` / `configure`）时改的，改的时候持 `_mutex`；
+## 而这个函数只持 `_disk_mutex`（串行化 6 条预渲染线程的磁盘写）。
+## 旧实现在两把锁之间直接读这些字段 —— 换桶恰好落在「算偏移」与「写头」之间时，
+## 文件头写的帧数和一个字节之前算出的偏移不是同一套，定长布局从此整桶错位
+## （读回来的帧号与内容整体偏移，且没有任何报错）。这里一次快照，后面全用它。
+func _ensure_file(size: Vector2i) -> Dictionary:
+	_mutex.lock()
+	var dir := _dir
+	var count := _count
+	var fps := _fps
+	var duration := _duration
+	var known_ready := _file_ready
+	var known_size := _file_size
+	_mutex.unlock()
 	if dir.is_empty():
-		return ""
+		return {}
 	if not DirAccess.dir_exists_absolute(dir):
 		DirAccess.make_dir_recursive_absolute(dir)
 	var path := dir.path_join(FILE_NAME)
 	var frame_bytes := size.x * size.y * 4
-	var total := _frame_offset(_count, frame_bytes, _count)
+	var total := _frame_offset(count, frame_bytes, count)
 	var exists := FileAccess.file_exists(path)
-	var need_new := not (exists and _file_ready and _file_size == size)
+	var need_new := not (exists and known_ready and known_size == size)
 	if not need_new:
 		var check := FileAccess.open(path, FileAccess.READ)
 		if check != null:
@@ -698,49 +714,55 @@ func _ensure_file(size: Vector2i) -> String:
 			check.close()
 			need_new = info.is_empty() or int(info.get("width", 0)) != size.x \
 				or int(info.get("height", 0)) != size.y \
-				or int(info.get("count", 0)) != _count \
+				or int(info.get("count", 0)) != count \
 				or int(info.get("frame_bytes", 0)) != frame_bytes
 	if need_new:
 		var blank := PackedByteArray()
 		# 头部前 32 字节已经由 8 次 store_32 写好，这里补齐到 64，
 		# 后面依次是位图区与定长帧区。
-		blank.resize(total - 32)
+		blank.resize(maxi(total - 32, 0))
 		var f := FileAccess.open(path, FileAccess.WRITE)
 		if f == null:
-			return ""
+			return {}
 		f.store_32(MAGIC)
 		f.store_32(VERSION)
 		f.store_32(size.x)
 		f.store_32(size.y)
-		f.store_32(_count)
+		f.store_32(count)
 		f.store_32(frame_bytes)
-		f.store_32(_fps)
-		f.store_32(int(round(_duration * 1000.0)))
+		f.store_32(fps)
+		f.store_32(int(round(duration * 1000.0)))
 		f.store_buffer(blank)
 		f.flush()
 		f.close()
+		_mutex.lock()
 		_file_ready = true
 		_file_size = size
-		_mutex.lock()
 		_disk_bytes_cache = total
 		_mutex.unlock()
-	return path
+	return {"path": path, "count": count, "frame_bytes": frame_bytes}
 
 
 func _write_frame(index: int, image: Image) -> void:
 	_disk_mutex.lock()
 	var size := Vector2i(image.get_width(), image.get_height())
-	var path := _ensure_file(size)
-	if path.is_empty():
+	var slot := _ensure_file(size)
+	if slot.is_empty():
 		_disk_mutex.unlock()
 		return
-	var f := FileAccess.open(path, FileAccess.READ_WRITE)
+	var f := FileAccess.open(String(slot["path"]), FileAccess.READ_WRITE)
 	if f == null:
 		_disk_mutex.unlock()
 		return
-	var frame_bytes := size.x * size.y * 4
+	# 偏移必须用**同一份快照**里的 count/frame_bytes：换桶后 _count 可能已经变了。
+	var frame_bytes := int(slot["frame_bytes"])
+	var count := int(slot["count"])
 	var bytes := _rgba_bytes(image, size)
-	f.seek(_frame_offset(_count, frame_bytes, index))
+	if bytes.size() != frame_bytes:
+		# 尺寸校验漏网的异形帧（压缩 / mipmap）：宁可不写，也别把定长文件写坏。
+		_disk_mutex.unlock()
+		return
+	f.seek(_frame_offset(count, frame_bytes, index))
 	f.store_buffer(bytes)
 	f.seek(HEADER_SIZE + index)
 	f.store_8(1)
@@ -751,7 +773,14 @@ func _write_frame(index: int, image: Image) -> void:
 
 func _read_frame(index: int) -> Image:
 	_disk_mutex.lock()
-	var path := file_path()
+	# 与 _ensure_file 同理：_dir / _count 由主线程在换桶时改（持 _mutex），
+	# 这里只持 _disk_mutex，必须先快照再读，否则换桶窗口里会按新桶的帧数
+	# 去算旧文件的偏移。
+	_mutex.lock()
+	var dir := _dir
+	var count := _count
+	_mutex.unlock()
+	var path := dir.path_join(FILE_NAME) if not dir.is_empty() else ""
 	if path.is_empty() or not FileAccess.file_exists(path):
 		_disk_mutex.unlock()
 		return null
@@ -760,7 +789,7 @@ func _read_frame(index: int) -> Image:
 		_disk_mutex.unlock()
 		return null
 	var info := _read_header(f)
-	if info.is_empty() or int(info["count"]) != _count or index < 0 or index >= _count:
+	if info.is_empty() or int(info["count"]) != count or index < 0 or index >= count:
 		f.close()
 		_disk_mutex.unlock()
 		return null
@@ -770,7 +799,7 @@ func _read_frame(index: int) -> Image:
 		_disk_mutex.unlock()
 		return null
 	var frame_bytes := int(info["frame_bytes"])
-	f.seek(_frame_offset(_count, frame_bytes, index))
+	f.seek(_frame_offset(count, frame_bytes, index))
 	var bytes := f.get_buffer(frame_bytes)
 	f.close()
 	_disk_mutex.unlock()

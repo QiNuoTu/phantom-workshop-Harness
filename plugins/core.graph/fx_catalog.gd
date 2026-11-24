@@ -112,6 +112,24 @@ static func reload() -> void:
 				continue
 			_defs[d.id] = d
 			_order.append(d.id)
+	# 横切参数组（图层变换这类「对所有产图节点都成立」的能力）。
+	# 放在整表建完之后统一展开：组是按谓词匹配节点的，边建边展开会看到半张表。
+	# 没有注册任何组时这里是空循环，删掉相关插件后行为与从前逐字一致。
+	apply_param_groups(_defs.values())
+
+
+## 对一批节点定义重放参数组。插件注册/注销组之后由 FxParamGroups 回调，
+## 因此「目录先建好、插件后激活」也不会漏掉控件。
+static func apply_param_groups(defs: Array) -> void:
+	if FxParamGroups.empty():
+		return
+	for item in defs:
+		if item is FxNodeDef:
+			FxParamGroups.expand(item)
+
+
+static func is_loaded() -> bool:
+	return _loaded
 
 
 ## 节点定义文件 → 提供它的插件 id。账本是唯一真源，因此插件停用后归属自动消失。

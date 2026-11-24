@@ -9,7 +9,7 @@ extends RefCounted
 ## 本命令补的正是这一段：**工程内容本身的结构与求值**。
 ##
 ##   godot --headless --path . -- --fx-diagnose --fx-run=diag.project \
-##         --fx-arg=examples/demo/示范工程.fxproj
+##         --fx-arg=examples/demo/测试工程.fxproj
 ##
 ## 不带 `--fx-arg` 时诊断当前打开的文档（在界面里点菜单也能用）。
 ##
@@ -107,6 +107,7 @@ static func report(doc: Dictionary = {}, path: String = "", manifest: Dictionary
 		"facts": _facts(doc),
 		"timings": evaluation.get("timings", {}),
 		"frame_ms": float(evaluation.get("frame_ms", 0.0)),
+		"cold_ms": float(evaluation.get("cold_ms", 0.0)),
 		"needs_work": int(by_level[LEVEL_ERROR]) + int(by_level[LEVEL_WARN]),
 	}
 
@@ -168,7 +169,24 @@ static func render(data: Dictionary = {}, path: String = "") -> String:
 				i + 1, String(row.get("id", "")), float(row.get("ms", 0.0)),
 				_node_owner(String(row.get("id", ""))),
 			])
-		lines.append("  整帧 %.1f ms" % float(info.get("frame_ms", 0.0)))
+		lines.append("  整帧 %.1f ms（稳定）· 冷帧 %.1f ms（首跑：字体 / 素材 / shader 是一次性成本）" % [
+			float(info.get("frame_ms", 0.0)), float(info.get("cold_ms", 0.0))])
+		lines.append("  口径：不抓节点预览（界面只抓展开的那几张）；耗时取稳定帧。")
+		# 只报「谁花了多少」还不够：用户真正要回答的是「这是插件的锅还是内核的锅」。
+		# 因此把所有节点耗时按**归属插件**归并，剩下的差额单列为内核/调度开销。
+		var split := _time_split(timings, float(info.get("frame_ms", 0.0)))
+		if not (split.get("rows", []) as Array).is_empty():
+			lines.append("── 时间归属（按插件归并）──")
+			for raw_row in (split.get("rows", []) as Array):
+				var row: Dictionary = raw_row
+				lines.append("  插件 %-18s %6.1f ms  %4.0f%%" % [
+					String(row.get("owner", "?")), float(row.get("ms", 0.0)),
+					float(row.get("share", 0.0)) * 100.0,
+				])
+			lines.append("  内核/调度          %6.1f ms  %4.0f%%（求值循环、缓存、像素拷贝）" % [
+				float(split.get("overhead", 0.0)), float(split.get("overhead_share", 0.0)) * 100.0,
+			])
+			lines.append("  读法：某个插件占比高 → 优化或替换那个插件；内核开销高 → 才轮到求值器。")
 	var by_level: Dictionary = info.get("by_level", {})
 	var by_layer: Dictionary = info.get("by_layer", {})
 	lines.append("── 汇总 ──")
@@ -365,19 +383,40 @@ static func _check_manifest(manifest: Dictionary) -> Array:
 	return out
 
 
-## 求值一次：既检查「跑不跑得动」，也给出逐节点耗时（只报数）。
+## 求值两次：既检查「跑不跑得动」，也给出逐节点耗时（只报数）。
+##
+## 两次而不是一次的三个理由：
+##   · **冷帧与稳定帧必须分开**：字体栅格化、素材解码、shader 编译都是一次性成本，
+##     把它们算进「每帧开销」会让人去优化一个每帧根本不再发生的东西；
+##   · **不抓预览**：界面只抓「展开/选中」那几张，而这里曾经抓了全部 57 个节点，
+##     每张一次 duplicate + resize。于是报告里的「内核/调度 32%」里有一大截是
+##     诊断自己造的 —— 那是错误的归因，比没有归因更糟；
+##   · 逐节点耗时取**稳定帧**那一趟，跟用户实际感觉到的「改一个参数要等多久」同口径。
 static func _evaluate(doc: Dictionary) -> Dictionary:
 	var out: Array = []
 	if doc.is_empty():
-		return {"findings": out, "timings": {}, "frame_ms": 0.0}
+		return {"findings": out, "timings": {}, "frame_ms": 0.0,
+			"cold_ms": 0.0, "warm_ms": 0.0}
 	var runner := FxGraphRunner.new()
-	var started := Time.get_ticks_usec()
+	runner.capture_previews = false
+	var cold_started := Time.get_ticks_usec()
 	var result: Dictionary = runner.run(doc, 0.0)
-	var frame_ms := float(Time.get_ticks_usec() - started) / 1000.0
+	var cold_ms := float(Time.get_ticks_usec() - cold_started) / 1000.0
+	# 第二趟前清掉**节点级**缓存：否则这一趟全是命中，读数变成 0.5 ms，
+	# 逐节点耗时一条都出不来。字体 / 素材 / shader 的进程级缓存不受影响 ——
+	# 这正是「稳定帧」该有的含义：素材已就绪，但这一帧仍然真的算了一遍。
+	runner.invalidate_cache()
+	var warm_started := Time.get_ticks_usec()
+	var warm_result: Dictionary = runner.run(doc, 0.0)
+	var warm_ms := float(Time.get_ticks_usec() - warm_started) / 1000.0
 	var totals: Dictionary = {}
 	if runner.ctx != null:
+		# 用 `timing_totals`（本帧累计）而不是 `timings`（每节点最后一次）：
+		# 同帧内一个节点可能被拉取多次（时间相关节点不复用 `ctx.outputs`），
+		# 只取最后一次会把「算子花了 67 ms」报成 35 ms，差额全部堆进「内核/调度」，
+		# 于是归因结论正好指错方向。这一条是本轮实测出来的。
 		totals = (runner.ctx.timing_totals as Dictionary).duplicate()
-	if result.get("image") == null:
+	if result.get("image") == null and warm_result.get("image") == null:
 		out.append(FxBlame.finding(LEVEL_ERROR, LAYER_PLUGIN,
 			"求值没有产出图像",
 			"先看上面的「算子没有实现」与端口问题；两者都干净时，问题在该输出链上的算子。",
@@ -397,7 +436,8 @@ static func _evaluate(doc: Dictionary) -> Dictionary:
 		var node_id := String(node.get("id", ""))
 		if totals.has(node_id):
 			timings[node_id] = float(totals[node_id])
-	return {"findings": out, "timings": timings, "frame_ms": frame_ms}
+	return {"findings": out, "timings": timings, "frame_ms": warm_ms,
+		"cold_ms": cold_ms, "warm_ms": warm_ms}
 
 
 # ================= 事实与工具 =================
@@ -468,6 +508,33 @@ static func _node_owner(node_id: String) -> String:
 			return "(未安装)"
 		return def.owner_plugin
 	return ""
+
+
+## 把逐节点耗时按归属插件归并，并把差额单列为「内核/调度」。
+## 这一步刻意不判断好坏，只给出可核算的分配：
+##   Σ插件 = Σ(节点耗时)，内核 = 整帧 − Σ插件。
+## 归因时先看前者 —— 占比过半的那个插件才是该动的地方。
+static func _time_split(timings: Dictionary, frame_ms: float) -> Dictionary:
+	var owners := {}
+	var total := 0.0
+	for key in timings.keys():
+		var owner := _node_owner(String(key))
+		if owner.is_empty():
+			owner = "(未归属)"
+		var ms := float(timings[key])
+		owners[owner] = float(owners.get(owner, 0.0)) + ms
+		total += ms
+	var rows: Array = []
+	var denom := maxf(frame_ms, 0.001)
+	for key in owners.keys():
+		rows.append({"owner": String(key), "ms": float(owners[key]),
+			"share": float(owners[key]) / denom})
+	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return float(a.get("ms", 0.0)) > float(b.get("ms", 0.0))
+	)
+	var overhead := maxf(frame_ms - total, 0.0)
+	return {"rows": rows, "total": total, "overhead": overhead,
+		"overhead_share": overhead / denom}
 
 
 ## 告警文本里如果出现某个节点 id，就把这条告警归给那个节点的插件。

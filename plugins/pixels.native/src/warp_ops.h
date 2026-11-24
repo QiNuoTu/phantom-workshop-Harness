@@ -26,6 +26,12 @@ public:
 	Ref<Image> affine(const Ref<Image> &p_src, const Vector2 &p_offset, const Vector2 &p_scale,
 			double p_rotation_deg, const Vector2 &p_anchor, int p_wrap_mode, int p_threads = 1);
 
+	/// 带采样模式的仿射：sampling 0=最近邻（与 affine 逐字节一致）、1=双线性、
+	/// 2=双三次（Catmull-Rom）、3=Lanczos3。旧方法保留，桥在旧库上仍能工作。
+	Ref<Image> affine_ex(const Ref<Image> &p_src, const Vector2 &p_offset, const Vector2 &p_scale,
+			double p_rotation_deg, const Vector2 &p_anchor, int p_wrap_mode, int p_sampling,
+			int p_threads = 1);
+
 	Dictionary stats();
 	void reset_stats();
 };

@@ -1,0 +1,20 @@
+{
+	"id": "fx.layer-native",
+	"name": "图层合成原生包",
+	"version": "0.1.0",
+	"contract": ">=0.1.12 <0.2.0",
+	"description": "仿射 / 透视两路图层重采样（预乘 alpha、越界透明）的 C++ 实现，供 core.layer 与 3D 舞台使用",
+	"script": "plugin.gd",
+	"native": {
+		"library": "fx_layer.gdextension"
+	},
+	"icon": "◱",
+	"color": "#7ee787",
+	"category": "原生组件",
+	"inject": [
+		"kernel.graph"
+	],
+	"provide": {
+		"plugin.fx.layer-native": "1.0"
+	}
+}

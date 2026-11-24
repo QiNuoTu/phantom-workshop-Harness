@@ -8,16 +8,16 @@
 
 ![License](https://img.shields.io/badge/license-MIT-8C6BFF.svg)
 ![Godot](https://img.shields.io/badge/Godot-4.7.2-478CBF.svg)
-![Plugins](https://img.shields.io/badge/plugins-48-2FE6C8.svg)
-![Nodes](https://img.shields.io/badge/节点-106-FFBE5C.svg)
-![Tests](https://img.shields.io/badge/断言-1693-44D17A.svg)
+![Plugins](https://img.shields.io/badge/plugins-76-2FE6C8.svg)
+![Nodes](https://img.shields.io/badge/节点-202-FFBE5C.svg)
+![Tests](https://img.shields.io/badge/断言-3849-44D17A.svg)
 ![Status](https://img.shields.io/badge/status-alpha_·_not_production_ready-DF6B4F.svg)
 
 <sub>**简体中文** · [English](README.en.md)</sub>
 
 </div>
 
-> **当前状态 `0.0.20-alpha`（最初测试版）。** 远未达到生产可用：接口、文件格式、
+> **当前状态 `0.1.11-alpha`（最初测试版）。** 远未达到生产可用：接口、文件格式、
 > 性能都可能变。仓库没有正式构建，请从源码运行——它自己就是编辑器。
 > GitHub 上的 Release **一律标记为 Pre-release**，不产生「最新稳定版」。
 >
@@ -90,12 +90,29 @@ bash plugins/pixels.native/build.sh template_debug
 
 ```bash
 bash plugins/fx.native-kit/build.sh template_debug
+bash plugins/fx.energy-native/build.sh template_debug   # 能量族 6 个算子
+bash plugins/fx.fx-native/build.sh template_debug       # 生成 / 重映射 / 调色 11 个算子
+```
+
+像素合成（`fx.pixelcomp`，材质 / 变形 / 打光 / 形状 / 粒子 15 个节点）同样**没有回落**：
+
+```bash
+bash plugins/fx.pixelcomp-native/build.sh template_debug
+bash plugins/fx.pixelops-native/build.sh template_debug   # 像素操作 15 个算子
+```
+
+文字合成（`fx.text-native`）是**可选加速原语**：不编也能渲染，只是首帧从 ~1 ms 变成
+~100 ms（每改一次文案付一次）。装配诊断会写明「原语缺席」：
+
+```bash
+bash plugins/fx.text-native/build.sh template_debug
 ```
 
 回归与自检：
 
 ```bash
-bash tools/run_tests.sh            # 25 套 / 1693 条断言（0 失败、0 异常退出，含算子预算门禁）
+bash tools/run_tests.sh            # 36 套 / 3275 条断言（0 失败、0 异常退出，含算子预算门禁）
+bash tools/smoke.sh                # 开窗冒烟：打开工程 → 改参 → 播放 → 导出 → 存盘读回
 python tools/check_docs.py         # 文档与代码一致性（CI 用，非 0 表示不一致）
 ```
 
@@ -126,8 +143,8 @@ python tools/check_docs.py         # 文档与代码一致性（CI 用，非 0 �
     <td><img src="docs/screenshots/08-add-node.png" alt="添加节点面板" /></td>
   </tr>
   <tr>
-    <td align="center"><sub><b>插件中心</b>：48 个插件的依赖、能力、设置项与启停</sub></td>
-    <td align="center"><sub><b>添加节点</b>：106 个节点按 22 类归档，卡片本身是实时样张</sub></td>
+    <td align="center"><sub><b>插件中心</b>：76 个插件的依赖、能力、设置项与启停</sub></td>
+    <td align="center"><sub><b>添加节点</b>：196 个节点按 38 类归档，卡片本身是实时样张</sub></td>
   </tr>
 </table>
 
@@ -137,8 +154,8 @@ python tools/check_docs.py         # 文档与代码一致性（CI 用，非 0 �
 | --- | --- | --- |
 | **内核能力** | `core.graph` `core.compile` `core.render` `core.quality` `core.timeline` `core.control` `core.i18n` | 图语义与求值器、IR 编译与剪枝、渲染编排与帧缓存、质量策略、时钟、配色、语言包 |
 | **像素** | `core.pixels` `core.image` `core.source` `core.text` `core.asset` `core.recipe` `core.shader` | 混合/重采样工具、图像算子、生成器、文本栅格化、pixelfx 素材、配方引擎、着色器节点 |
-| **加速** | **`pixels.native`** **`fx.native-kit`** `render.gpu` `render.lite` | 两份 GDExtension：前者是五个有回落的全工程像素族，后者是调色抠像套装 28 个算子的**唯一实现**；GPU compute 后端、纯 CPU 后端 |
-| **算子库** | `core.math` `fx.color` `fx.composite` `fx.distort` `fx.generators` `fx.vfx` `glow` `anim.curves` `anim.motion` `fx.keying` `fx.channels` `fx.masks` `fx.tone` `fx.stylize` | 数值与逻辑、颜色、合成、扭曲、生成器、VFX、辉光、曲线、运动、抠像、通道、蒙版、色调、风格化 —— 106 个节点整体在这个范围里 |
+| **加速** | **`pixels.native`** **`fx.native-kit`** **`fx.energy-native`** **`fx.fx-native`** **`fx.text-native`** **`fx.post-native`** **`fx.atmos-native`** **`fx.pixel-native`** **`fx.glitch-native`** **`fx.pixelcomp-native`** **`fx.pixelops-native`** `render.gpu` `render.lite` | 九份算子族 GDExtension（调色抠像 29 / 热循环 11 / 能量 6 / 后期 9 / 氛围 6 / 像素 6 / 故障 5 / 像素合成 15 / 像素操作 15）+ 一份可选加速原语（文字）+ 五个有回落的全工程像素族；GPU compute 后端、纯 CPU 后端 |
+| **算子库** | `core.math` `fx.color` `fx.composite` `fx.distort` `fx.generators` `fx.vfx` `fx.energy` `fx.pixelfx` `glow` `anim.curves` `anim.motion` `fx.keying` `fx.channels` `fx.masks` `fx.tone` `fx.stylize` **`fx.post`** **`fx.atmos`** **`fx.pixelart`** **`fx.glitch`** **`fx.pixelcomp`** **`fx.pixelops`** | 数值与逻辑、颜色、合成、扭曲、生成器、VFX、能量特效、辉光、曲线、运动、抠像、通道、蒙版、色调、风格化、**镜头后期、氛围光效、像素复古、故障破损、像素合成** —— 全部 202 个节点里的大头在这个范围 |
 | **编辑器** | `editor.document` `editor.graph` `editor.preview` `editor.timeline` `editor.node-picker` `editor.palette` `editor.plugin-hub` `editor.plugins` `editor.settings` `editor.skin` `editor.skin-manager` `editor.help` `editor.dropimport` `editor.diagnostics` | 文档与撤销栈、蓝图视图、输出预览、时间轴、节点面板、调色板、插件中心、设置、皮肤、帮助、拖拽导入、归因诊断 |
 | **外观 / 输出** | `skin.maid-atelier` `godot.export` | 皮肤、导出器（视频 / 序列帧 / PNG） |
 
@@ -149,13 +166,13 @@ python tools/check_docs.py         # 文档与代码一致性（CI 用，非 0 �
 
 ```mermaid
 flowchart TB
-  subgraph Base["内核 scripts/graph (9.3k 行, 零插件类名)"]
+  subgraph Base["内核 scripts/graph (10.1k 行, 零插件类名)"]
     direction LR
     B1[FxContext / Fiber / Scope]
     B2[FxRegistry / Ledger]
     B3[FxShell / Docks]
   end
-  subgraph Plugins["插件 plugins/ (48)"]
+  subgraph Plugins["插件 plugins/ (74)"]
     P1[core.graph 图语义+求值]
     P2[core.compile IR+剪枝]
     P3[core.render 编排+缓存]
@@ -202,25 +219,28 @@ flowchart TB
   定桶 / 出入库 / 上屏三道防线各自独立地拒绝异形帧。见 [架构](docs/架构.md) §5.1。
 - **剪枝分两层**：拉取式求值天然不碰不可达节点；`core.compile` 再把图编译成
   纯数据计划（拓扑序 / live / dead / 汇点 / 常量 / 类型错误 / 帧段），
-  求值器按计划跑。示范工程实测 **Live 85 / Dead 18**、常量折叠 2。
+  求值器按计划跑。测试工程实测 **Live 209 / Dead 61**、常量折叠 3。
 
 > 注意口径：Dead 18 是**结构剪枝上界**，不是提速。拉取式本来就跳过 Dead，
 > 真实收益是「常量折叠让 steps 3→2」「汇点从 O(N) 变 O(汇点数)」与可观测性。
 
 ## 性能
 
-口径固定：**`examples/demo/示范工程.fxproj`，103 节点，192×108，60 帧，无头**。
+口径固定：**`examples/demo/调色抠像.fxproj`，57 节点 / 35 类型，192×108，无头冷帧**。
 换口径的数字不予比较。
+
+> 为什么不是测试工程：它每块板块都挂着自己的预览汇点，剪枝量的是「旁支」，而板块里几乎没有旁支。原来的示范工程（`0.0.23` 起改成展示工程）
+> 它回答"看起来怎么样"，不是"跑得多快"。两份工程都用 `diag.project` 出数，但只有这一份是性能基线。
 
 | 项 | 数值 | 说明 |
 | --- | --- | --- |
-| 整帧 | **69.0 ms** | 2026-11-17 实测，`tests/_profile_frame.gd` |
-| 算子累计 | 44.1 ms（64%） | 97 次调用，平均 0.45 ms/次 |
-| 框架/其它 | 24.9 ms（36%） | 端口表、参数解析、子图 runner、预览捕获 |
-| 单帧最贵 | `graph.subgraph` 13.3 ms | 2 次调用，其中 3.55 ms 是子图内部算子 |
+| 整帧 | **60~66 ms** | 2026-11-19 实测，`diag.project` 冷帧；机器负载下浮动 ±10% |
+| 插件耗时 | 44 ms（≈67%） | 最大 `fx.tone` 13.6 ms |
+| 内核/调度 | **21.9 ms（33%）** | 求值循环、缓存、像素拷贝 —— 下一轮优化目标（#2） |
+| 单帧最贵 | `levels` 4.2 ms | 5 次预览是主要来源 |
 
 历史基线：纯 GDScript 逐像素 555 ms → 行内并行 344 ms（1.61×）→ 原生内核 226 ms（2.46×）
-→ 当前 69 ms（相对最初 **8.0×**）。
+→ 当前 ≈62 ms（相对最初 **9×**）。
 
 两条可选加速路径，都可缺席：
 
@@ -272,7 +292,16 @@ GODOT="D:/SteamLibrary/steamapps/common/Godot Engine/godot.windows.opt.tools.64.
 | 代码里现在成立什么、边界怎么划 | [架构](docs/架构.md) |
 | 写一个插件（清单、贡献点、贡献纪律） | [插件开发](docs/插件开发.md) |
 | 抠像/通道/蒙版/色调分离/风格化这套节点怎么用 | [调色抠像套装](docs/调色抠像套装.md) |
+| 效果库怎么用、怎么加一条预设 | [效果库](docs/效果库.md) |
+| Houdini 式程序化几何：阵列、散布、复制到点、生长、拖尾、光栅化 | [程序化图形](docs/程序化图形.md) |
+| PixelComposer 式「从零长出画面」：材质、变形、打光、粒子、合成台 | [像素合成](docs/像素合成.md) |
+| 像素级的画 / 改 / 换色 / 逐帧动，以及像素级运动对齐 | [像素操作](docs/像素操作.md) |
+| 节点怎么设自己的输出尺寸、采样怎么选 | [尺寸与采样](docs/尺寸与采样.md) |
+| 每个节点自带的变换/锚点、3D 舞台与摄像机怎么用 | [图层与3D](docs/图层与3D.md) |
+| 244 个程序化像素特效怎么用 | [pixelfx](docs/pixelfx.md) |
 | 四套版本号各管什么、什么时候涨 | [版本策略](docs/版本策略.md) |
+| 目录职责、两个门禁、本轮整理处置了什么 | [项目整理](docs/项目整理.md) |
+| 问题在哪个板块、怎么用测试工程定位 | [测试工程](docs/测试工程.md) |
 | 性能数字怎么量、口径是什么 | [性能口径](docs/性能口径.md) |
 | 出问题先判「谁的错」（装配 / 某个工程） | [诊断与归因](docs/诊断与归因.md) |
 | 现在到哪一步、下一步做什么 | [路线与缺口](docs/路线与缺口.md) |
@@ -282,17 +311,17 @@ GODOT="D:/SteamLibrary/steamapps/common/Godot Engine/godot.windows.opt.tools.64.
 
 ```
 phantom-workshop/
-├── scripts/graph/           # 内核（9.3k 行，零插件类名，由 diag.blame 检查）
+├── scripts/graph/           # 内核（10.1k 行，零插件类名，由 diag.blame 检查）
 │   ├── kernel/              # 上下文、纤维、作用域、注册表、设置、启动
 │   ├── plugins/             # 插件宿主与契约
 │   ├── services/            # 文档存储、时钟代理、渲染代理
 │   └── ui/                  # 外壳、停靠、皮肤、UI 组件
-├── plugins/                 # 48 个插件（每个都有 plugin.json；pixels.native 另有 C++ 源码）
+├── plugins/                 # 76 个插件（每个都有 plugin.json；十三份原生包各带 C++ 源码）
 ├── scenes/main.tscn         # 主场景
-├── tests/                   # 25 套无头回归 + 带显示的探针
-├── tools/                   # 回归脚本、文档一致性检查、图标与美术脚本
-├── docs/                    # 架构、插件开发、诊断、版本策略、性能口径、路线与缺口、调色抠像套装
-└── examples/demo/           # 示范工程（性能口径唯一来源）
+├── tests/                   # 46 套无头回归 + 带显示的探针
+├── tools/                   # 回归脚本、文档一致性检查、工程整洁度审计、测试工程生成器
+├── docs/                    # 架构、插件开发、诊断、版本策略、性能口径、路线与缺口、图层与3D、程序化图形
+└── examples/demo/           # 测试工程（16 块板块；性能口径唯一来源）+ 调色抠像 / 能量特效示例
 ```
 
 ## 参与贡献
@@ -300,7 +329,7 @@ phantom-workshop/
 见 [CONTRIBUTING.md](CONTRIBUTING.md)。两条最容易踩的：
 
 - 改 `class_name` 之后必须 `--headless --editor --quit` 重建全局类缓存；
-- 提交前 `bash tools/run_tests.sh` 与 `python tools/check_docs.py` 都要过。
+- 提交前 `bash tools/run_tests.sh`、`python tools/check_docs.py`、`python tools/audit_project.py` 都要过。
 
 ## 许可证
 

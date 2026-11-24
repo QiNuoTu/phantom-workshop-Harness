@@ -1,0 +1,230 @@
+{
+	"category": "3D/摄像机",
+	"nodes": [
+		{
+			"id": "camera.free",
+			"label": "自由摄像机",
+			"desc": "摆一个固定机位：平移、距离、看哪、视角多宽、要不要正交。连到「3D 舞台」就能拍出透视。",
+			"op": "camera.free",
+			"inputs": [],
+			"outputs": [
+				{
+					"id": "camera",
+					"label": "摄像机",
+					"type": "camera"
+				}
+			],
+			"params": [
+				{
+					"id": "position",
+					"label": "机位平移",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"min": -4096,
+					"max": 4096,
+					"step": 1,
+					"unit": "px",
+					"hint": "相机在画布平面上的左右/上下偏移。"
+				},
+				{
+					"id": "distance",
+					"label": "距离",
+					"kind": "float",
+					"default": 0.0,
+					"min": 0,
+					"max": 20000,
+					"step": 1,
+					"unit": "px",
+					"hint": "相机离画布多远。0 = 自动（与画布 1:1，画面不缩放）。越小透视越夸张。"
+				},
+				{
+					"id": "target",
+					"label": "看向",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"min": -4096,
+					"max": 4096,
+					"step": 1,
+					"unit": "px",
+					"hint": "相机的注视点（画布平面上的坐标）。"
+				},
+				{
+					"id": "fov",
+					"label": "视角",
+					"kind": "float",
+					"default": 45.0,
+					"min": 2,
+					"max": 170,
+					"step": 0.5,
+					"unit": "°",
+					"hint": "垂直视角。数值大 = 广角（近大远小更猛），小 = 长焦（压平）。"
+				},
+				{
+					"id": "zoom",
+					"label": "镜头缩放",
+					"kind": "float",
+					"default": 1.0,
+					"min": 0.05,
+					"max": 20,
+					"step": 0.01,
+					"unit": "×"
+				},
+				{
+					"id": "ortho",
+					"label": "正交",
+					"kind": "bool",
+					"default": false,
+					"hint": "开 = 没有近大远小（等轴测/工程视角）；关 = 透视。"
+				}
+			]
+		},
+		{
+			"id": "camera.orbit",
+			"label": "环绕摄像机",
+			"desc": "绕着场景飞：给「角度」打两个关键帧就是一圈环绕，最适合展示特效。",
+			"op": "camera.orbit",
+			"inputs": [],
+			"outputs": [
+				{
+					"id": "camera",
+					"label": "摄像机",
+					"type": "camera"
+				}
+			],
+			"params": [
+				{
+					"id": "target",
+					"label": "环绕中心",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"min": -4096,
+					"max": 4096,
+					"step": 1,
+					"unit": "px"
+				},
+				{
+					"id": "angle",
+					"label": "环绕角度",
+					"kind": "float",
+					"default": 0.0,
+					"min": -36000,
+					"max": 36000,
+					"step": 1,
+					"unit": "°",
+					"hint": "0° = 正前方。打 0° → 360° 两帧就是完整一圈。"
+				},
+				{
+					"id": "pitch",
+					"label": "俯仰",
+					"kind": "float",
+					"default": 12.0,
+					"min": -89,
+					"max": 89,
+					"step": 0.5,
+					"unit": "°",
+					"hint": "正 = 从上方俯视，负 = 从下方仰视。"
+				},
+				{
+					"id": "distance",
+					"label": "距离",
+					"kind": "float",
+					"default": 0.0,
+					"min": 0,
+					"max": 20000,
+					"step": 1,
+					"unit": "px",
+					"hint": "0 = 自动（与画布 1:1）。"
+				},
+				{
+					"id": "fov",
+					"label": "视角",
+					"kind": "float",
+					"default": 45.0,
+					"min": 2,
+					"max": 170,
+					"step": 0.5,
+					"unit": "°"
+				},
+				{
+					"id": "zoom",
+					"label": "镜头缩放",
+					"kind": "float",
+					"default": 1.0,
+					"min": 0.05,
+					"max": 20,
+					"step": 0.01,
+					"unit": "×"
+				},
+				{
+					"id": "ortho",
+					"label": "正交",
+					"kind": "bool",
+					"default": false
+				}
+			]
+		},
+		{
+			"id": "image.stage3d",
+			"label": "3D 合成",
+			"desc": "把若干图层按各自的深度 Z 从远到近叠成一张图。**投影不在这里做**：每层的 2D/3D 变换由图层自己的「图层变换」组一次采样完成，所以这里不再重采样（边缘不会糊一圈）。相机是合成级的 —— 接在「最终输出」上。",
+			"op": "image.stage3d",
+			"port_provider": "stage3d",
+			"inputs": [
+				{
+					"id": "camera",
+					"label": "摄像机（兼容）",
+					"type": "camera",
+					"required": false,
+					"hint": "早期接法保留：相机现在接在「最终输出」节点上，对全场景生效。"
+				}
+			],
+			"outputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				}
+			],
+			"params": [
+				{
+					"id": "layer_count",
+					"label": "图层数量",
+					"kind": "int",
+					"default": 2,
+					"min": 1,
+					"max": 12,
+					"step": 1,
+					"bindable": false,
+					"hint": "舞台上有几层。改这个数会增减左侧的图像插槽。"
+				},
+				{
+					"id": "background",
+					"label": "背景色",
+					"kind": "color",
+					"default": "#00000000",
+					"hint": "默认全透明，方便叠到别的画面上；要纯色底就改它。"
+				},
+				{
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"bindable": false,
+					"hint": "像素。0×0 = 跟随画布"
+				}
+			]
+		}
+	]
+}

@@ -70,6 +70,46 @@
 					"type": "number"
 				}
 			]
+		},
+		{
+			"id": "graph.param",
+			"label": "取值",
+			"desc": "读取另一个节点的某个参数当前值（含关键帧采样），输出给下游。用于「A 的位移驱动 B 的模糊半径」这类跨节点取值；参数名支持点路径（如 layer_position）。",
+			"op": "graph.param",
+			"inputs": [],
+			"outputs": [
+				{
+					"id": "value",
+					"label": "值",
+					"type": "any"
+				}
+			],
+			"params": [
+				{
+					"id": "node_id",
+					"label": "节点 id",
+					"kind": "string",
+					"default": "",
+					"bindable": false,
+					"hint": "要读哪个节点。点画布上的节点，标题栏右侧就是它的 id。"
+				},
+				{
+					"id": "param",
+					"label": "参数",
+					"kind": "string",
+					"default": "",
+					"bindable": false,
+					"hint": "参数 id；嵌套参数用点号，例如 layer_position 或 layers.0.opacity。"
+				},
+				{
+					"id": "fallback",
+					"label": "取不到时",
+					"kind": "float",
+					"default": 0.0,
+					"bindable": true,
+					"hint": "目标节点或参数不存在时输出这个值，避免下游断链。"
+				}
+			]
 		}
 	]
 }

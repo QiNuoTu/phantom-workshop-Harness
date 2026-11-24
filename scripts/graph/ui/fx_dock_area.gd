@@ -25,12 +25,20 @@ var area: String = "center"
 var collapsed: bool = false
 
 var _bar: HBoxContainer
+## 标签条的滚动外壳：存在的唯一目的是「不把最小宽度传上去」。
+var _tab_scroll: ScrollContainer
 var _bar_wrap: PanelContainer
 var _content: PanelContainer
 var _empty: Label
 var _collapse_bar: Button
 var _entries: Array[Dictionary] = []
 var _current: String = ""
+## 标签条里的每个标签（供 `_fit_tabs` 重算宽度）。每格记：控件、⋯ 按钮、标题、全文宽。
+var _tab_cells: Array[Dictionary] = []
+## 窄到放不下面板名时的溢出菜单（当前标签之外的面板都在里面）。
+var _overflow: MenuButton
+## 上一次按多宽排过标签（`_on_bar_resized` 用它断掉「重排 → 再重排」的循环）。
+var _fit_width: float = -1.0
 ## 还没人显式选过标签。装配期允许「更重要的面板后来居上」，
 ## 一旦有代码或用户明确点了某个面板，就不再自动换。
 ##
@@ -59,15 +67,31 @@ func _ready() -> void:
 	_bar_wrap.add_theme_stylebox_override("panel", FxUiKit.chrome_style("dock_bar"))
 	add_child(_bar_wrap)
 	var bar_margin := MarginContainer.new()
+	# 标签左对齐、只占内容宽度：整条标签被拉满会把 2~3 个面板摊成三个大块，
+	# 看起来像按钮组而不是标签栏。
 	bar_margin.add_theme_constant_override("margin_left", 4)
 	bar_margin.add_theme_constant_override("margin_right", 4)
 	bar_margin.add_theme_constant_override("margin_top", 3)
 	bar_margin.add_theme_constant_override("margin_bottom", 0)
 	_bar_wrap.add_child(bar_margin)
+	# 标签条放在一个 ScrollContainer 里（滚动条不显示）：**它把最小宽度截成 0**。
+	# 直接挂在 MarginContainer 里时，九个标签的最小宽度会顺着容器链往上顶，
+	# 把整个停靠区撑宽 —— 那就是「标签条占地方」的另一半原因（宽度不是被标签占的，
+	# 是被它们的"最小宽度"顶出来的）。放在这里，标签怎么缩都不会再影响布局。
+	_tab_scroll = ScrollContainer.new()
+	_tab_scroll.custom_minimum_size = Vector2(0, 28)
+	_tab_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	_tab_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_tab_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar_margin.add_child(_tab_scroll)
 	_bar = HBoxContainer.new()
 	_bar.add_theme_constant_override("separation", 3)
 	_bar.custom_minimum_size.y = 28
-	bar_margin.add_child(_bar)
+	_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_tab_scroll.add_child(_bar)
+	# 宽度变了才重排标签（宽度没变就重排会自己触发自己：改子项最小宽度
+	# 会让容器重新布局，再回到这里 —— 加一道宽度比较就断了这个环）。
+	_bar.resized.connect(_on_bar_resized)
 
 	_collapse_bar = FxUiKit.flat_button("▸", "展开此停靠区", 10)
 	_collapse_bar.clip_text = true
@@ -339,6 +363,7 @@ func _rebuild_bar() -> void:
 	for child in _bar.get_children():
 		_bar.remove_child(child)
 		child.queue_free()
+	_tab_cells.clear()
 	_bar.visible = not collapsed and _visible_count() > 1
 	if _bar_wrap != null:
 		_bar_wrap.visible = _bar.visible
@@ -350,16 +375,23 @@ func _rebuild_bar() -> void:
 		var panel_id := String(entry.get("id", ""))
 		var cell := HBoxContainer.new()
 		cell.add_theme_constant_override("separation", 0)
-		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cell.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		var active := panel_id == _current
 		var tab := Button.new()
-		tab.text = String(entry.get("title", panel_id))
+		var title := String(entry.get("title", panel_id))
+		tab.text = title
 		tab.toggle_mode = true
 		tab.focus_mode = Control.FOCUS_NONE
+		# 用 clip_text + 省略号：标签条要能**自动缩短**。
+		# 之前关掉 clip_text 是因为它会把最小宽度压成 0、所有标签摊成色块 ——
+		# 真正的原因是「没有下限」而不是「能缩短」，所以这里给一个显式下限
+		# （_fit_tabs 会按可用宽度分配），缩短时文字变省略号，工具提示里是全文。
 		tab.clip_text = true
+		tab.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		tab.tooltip_text = title
 		tab.set_pressed_no_signal(active)
 		tab.custom_minimum_size = Vector2(0, 26)
-		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tab.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		tab.add_theme_font_size_override("font_size", 11)
 		tab.add_theme_stylebox_override("normal", FxUiKit.tab_style(false))
 		tab.add_theme_stylebox_override("hover", FxUiKit.tab_style(active, true))
@@ -367,7 +399,7 @@ func _rebuild_bar() -> void:
 		tab.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 		tab.add_theme_color_override("font_color", FxUiKit.MUTED)
 		tab.add_theme_color_override("font_hover_color", FxUiKit.TEXT_STRONG)
-		tab.add_theme_color_override("font_pressed_color", FxUiKit.ACCENT)
+		tab.add_theme_color_override("font_pressed_color", FxUiKit.TEXT_STRONG)
 		tab.toggled.connect(func(pressed: bool) -> void:
 			if pressed:
 				show_panel(panel_id)
@@ -375,12 +407,16 @@ func _rebuild_bar() -> void:
 		cell.add_child(tab)
 		# 每个面板（插件注册的或随软件发布的）都有同一套标题菜单，
 		# 右键标签也能叫出同一张表 —— 停靠区的「右键菜单」就是它。
+		#
+		# ⋯ 只在**当前标签**上显示：每个面板都挂一颗的话，九个面板就是九颗 ×22px，
+		# 光「操作入口」就吃掉两百像素。非当前标签右键同样能出这张表，功能没有少。
 		var actions := MenuButton.new()
 		actions.text = "⋯"
 		actions.flat = true
 		actions.tooltip_text = "面板操作与插件注入功能"
 		actions.custom_minimum_size = Vector2(22, 26)
 		actions.add_theme_font_size_override("font_size", 12)
+		actions.visible = active
 		var popup := actions.get_popup()
 		_fill_panel_menu(popup, panel_id)
 		popup.id_pressed.connect(func(id: int) -> void:
@@ -390,6 +426,17 @@ func _rebuild_bar() -> void:
 		tab.gui_input.connect(_on_tab_gui_input.bind(panel_id))
 		cell.gui_input.connect(_on_tab_gui_input.bind(panel_id))
 		_bar.add_child(cell)
+		_tab_cells.append({"cell": cell, "tab": tab, "actions": actions, "title": title,
+			"natural": _tab_natural_width(tab, title, active), "active": active})
+	_overflow = MenuButton.new()
+	_overflow.text = "≡"
+	_overflow.flat = true
+	_overflow.custom_minimum_size = Vector2(26, 26)
+	_overflow.add_theme_font_size_override("font_size", 12)
+	_overflow.tooltip_text = "其它面板（这里太窄，放不下全部标签）"
+	_overflow.visible = false
+	_overflow.get_popup().id_pressed.connect(_on_overflow_id)
+	_bar.add_child(_overflow)
 	var fill := Control.new()
 	fill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -398,6 +445,121 @@ func _rebuild_bar() -> void:
 	fold.custom_minimum_size = Vector2(22, 26)
 	fold.pressed.connect(func() -> void: set_collapsed(true))
 	_bar.add_child(fold)
+	_fit_tabs()
+
+
+## 一个标签「按全文显示」需要多宽：字号实测 + 左右内边距 + （当前标签的）⋯ 按钮。
+func _tab_natural_width(tab: Button, title: String, active: bool) -> float:
+	return maxf(30.0, _text_width(tab, title) + 8.0 + (22.0 if active else 0.0))
+
+
+func _text_width(tab: Button, text: String) -> float:
+	var font := tab.get_theme_font("font")
+	var size := tab.get_theme_font_size("font_size")
+	if font == null:
+		return 0.0
+	return font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+
+
+## 按可用宽度分配标签宽度：够就各按全文，不够就**等比缩**；缩到放不下两个字时
+## 只留首字（提示里是全文）。这是标签栏该有的行为：面板再多也全都看得见、点得着，
+## 而不是溢出后被裁掉（旧版最后两个面板根本点不到）。
+func _fit_tabs() -> void:
+	if _bar == null or _tab_cells.is_empty():
+		return
+	_fit_width = _bar.size.x
+	var total := 0.0
+	for cell in _tab_cells:
+		total += float(cell.get("natural", 0.0))
+	# 折叠按钮 26 + 标签间距 3×(n-1) + 溢出菜单 26（只在需要时占位）
+	var spacing := 3.0 * float(maxi(0, _tab_cells.size() - 1))
+	# 可用宽度取**滚动外壳**的宽度，不取 `_bar` 自己的：标签变宽会让 `_bar` 变宽，
+	# 用它自己的宽度做输入就是一个正反馈（越缩越宽、越宽越不缩）。
+	var room_src := _tab_scroll.size.x if _tab_scroll != null else _bar.size.x
+	var avail := maxf(40.0, room_src - 26.0 - spacing)
+	# 排得下：各按全文，收工。
+	if total <= avail:
+		_set_overflow(false)
+		for cell in _tab_cells:
+			cell["cell"].visible = true
+			_set_tab_width(cell, float(cell.get("natural", 0.0)))
+		return
+	# 连「每个两个字」都排不下：只留当前标签 + 一个溢出菜单。
+	#
+	# 这是窄停靠区（右栏默认 290px，九个面板）唯一说得清的形态：
+	# 把九个名字压成九个单字，等于让用户猜；不如「当前的那个写全，
+	# 其余全在菜单里」—— 所有面板仍然一点就到。
+	if avail < 40.0 * float(_tab_cells.size()):
+		_set_overflow(true)
+		for cell in _tab_cells:
+			var active := bool(cell.get("active", false))
+			cell["cell"].visible = active
+			if active:
+				_set_tab_width(cell, minf(float(cell.get("natural", 0.0)), avail - 30.0))
+		return
+	_set_overflow(false)
+	var ratio := avail / maxf(1.0, total)
+	for cell in _tab_cells:
+		cell["cell"].visible = true
+		_set_tab_width(cell, maxf(24.0, float(cell.get("natural", 0.0)) * ratio))
+
+
+## 溢出菜单：窄到放不下名字时，除当前标签外的面板都在这里。
+func _set_overflow(on: bool) -> void:
+	if _overflow == null:
+		return
+	_overflow.visible = on
+	# 溢出模式下当前标签不再挂自己的 ⋯：两个「⋯」并排会让人不知道该点哪个。
+	# 那个标签右键仍然有同一张菜单，功能没少。
+	for cell in _tab_cells:
+		var actions: MenuButton = cell.get("actions")
+		if actions != null and is_instance_valid(actions):
+			actions.visible = (not on) and bool(cell.get("active", false))
+	if not on:
+		return
+	var popup := _overflow.get_popup()
+	popup.clear()
+	for entry in _entries:
+		if not bool(entry.get("visible", true)):
+			continue
+		var id := String(entry.get("id", ""))
+		var index := popup.item_count
+		popup.add_item(String(entry.get("title", id)))
+		popup.set_item_metadata(index, id)
+		if id == _current:
+			popup.set_item_checked(index, true)
+
+
+func _on_overflow_id(id: int) -> void:
+	var panel_id := String(_overflow.get_popup().get_item_metadata(id))
+	if not panel_id.is_empty():
+		show_panel(panel_id)
+
+
+## 宽度决定文字怎么省：够 → 全文；不够两个字 → 省略号；再不够 → 只留首字。
+## 内边距按 8 估算（按钮默认内边距），字号 11 时一个字约 12px。
+func _set_tab_width(cell: Dictionary, width: float) -> void:
+	var tab: Button = cell.get("tab")
+	if tab == null or not is_instance_valid(tab):
+		return
+	var title := String(cell.get("title", ""))
+	var room := width - 8.0 - (22.0 if bool(cell.get("active", false)) else 0.0)
+	tab.custom_minimum_size = Vector2(round(width), 26)
+	if room >= 12.0:
+		tab.text = title
+		tab.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	else:
+		# 只留首字、不画省略号：读起来像一枚图标，比「合…」清楚得多。
+		tab.text = title.substr(0, 1)
+		tab.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+	# 被缩短的标签提示里给全文：省下来的宽度不能省掉信息。
+	tab.tooltip_text = title
+
+
+func _on_bar_resized() -> void:
+	if _bar == null or absf(_bar.size.x - _fit_width) < 0.5:
+		return
+	_fit_tabs()
 
 
 # ---------- 面板菜单：⋯ 按钮、标签右键、内容区右键共用 ----------

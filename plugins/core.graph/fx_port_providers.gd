@@ -19,6 +19,8 @@ static func build(id: StringName, def: FxNodeDef, params: Dictionary,
 			return _boundary_in(params, inputs, outputs)
 		&"subgraph_output":
 			return _boundary_out(params, inputs, outputs)
+		&"stage3d":
+			return _stage3d(params, inputs, outputs)
 	return {"inputs": inputs, "outputs": outputs}
 
 
@@ -128,3 +130,19 @@ static func _sequence(_def: FxNodeDef, params: Dictionary,
 			"param": false,
 		})
 	return {"inputs": inputs, "outputs": outs}
+
+
+## 3D 舞台：按「图层数量」长出 layer1..layerN 的图像插槽。
+## 端口 id 是**固定格式**（layer<序号>），算子按同一个格式取值 ——
+## 两端都从这一个函数派生，界面上插了几个槽、执行时就读几个。
+static func _stage3d(params: Dictionary, inputs: Array[Dictionary],
+		outputs: Array[Dictionary]) -> Dictionary:
+	var ins := _copy(inputs)
+	var count := clampi(int(FxValue.as_number(params.get("layer_count", 2), 2.0)), 1, 12)
+	for i in range(1, count + 1):
+		ins.append({
+			"id": "layer%d" % i, "label": "图层 %d" % i,
+			"type": FxPortType.IMAGE,
+			"required": false, "multi": false, "bindable": true, "param": false,
+		})
+	return {"inputs": ins, "outputs": _copy(outputs)}

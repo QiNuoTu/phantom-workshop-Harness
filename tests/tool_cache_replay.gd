@@ -10,7 +10,7 @@ extends SceneTree
 ##         --fx-replay=res://tests/replay/sample.json
 ##
 ## 动作表（JSON 数组，按顺序执行；每步之间自动让出帧）：
-##   {"op": "open",   "path": "res://examples/demo/示范工程.fxproj"}
+##   {"op": "open",   "path": "res://examples/demo/测试工程.fxproj"}
 ##   {"op": "param",  "node": "src_text", "param": "size", "value": 28}
 ##   {"op": "time",   "value": 0.5}
 ##   {"op": "canvas", "width": 256, "height": 144}
@@ -20,7 +20,7 @@ extends SceneTree
 ## 判据只有一条：**该 `derived` 却记了 `content`** 就是档位报高（整桶白算）。
 
 const DEFAULT_STEPS := [
-	{"op": "open", "path": "res://examples/demo/示范工程.fxproj"},
+	{"op": "open", "path": "res://examples/demo/测试工程.fxproj"},
 	{"op": "param", "node": "src_text", "param": "size", "value": 30},
 	{"op": "time", "value": 0.5},
 	{"op": "canvas", "width": 192, "height": 108},

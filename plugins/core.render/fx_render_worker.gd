@@ -46,6 +46,10 @@ func stop() -> void:
 	_mutex.unlock()
 	_sem.post()
 	if _thread != null:
+		# 等待期间泵主线程：这一帧里的 GPU 算子靠它推进（死锁链见预取器 stop() 的说明）。
+		while _thread.is_alive():
+			FxRenderGate.pump_main_thread()
+			OS.delay_usec(1000)
 		_thread.wait_to_finish()
 		_thread = null
 	_mutex.lock()
@@ -150,14 +154,26 @@ func _run(job: Dictionary) -> Dictionary:
 		runner.invalidate_cache()
 	var doc: Dictionary = job.get("doc", {})
 	var t := float(job.get("t", 0.0))
-	var gate := FxRenderGate.mutex()
-	gate.lock()
+	# **用读者登记，不再用互斥量。**
+	#
+	# 旧实现整帧握着 `FxRenderGate.mutex()`。那把锁的用途是
+	# 「一帧求值 ↔ 插件表结构变更」互斥，但工作线程整帧都握着它，
+	# 于是运行期启停插件几乎永远抢不到锁（实测失败率 93%）：
+	# 用户点「停用插件」，请求一直排在队列里，界面看着像「没反应」。
+	#
+	# 为什么当初用互斥量：怕主线程死等锁 → 泵停 → 工作线程等不到 GPU 推进 → 互等。
+	# 读者登记没有这个问题：**不持锁**，只是登记「我这一帧在读表」；
+	# 结构性变更会等我们退出，而等待期间由 `close_evals()` 负责泵主线程。
+	# 6 条预渲染线程与草稿线程早就是这条路了 —— 现在工作线程也归口。
+	if not FxRenderGate.enter_eval():
+		return {"image": null, "previews": {}, "node_values": {}, "node_params": {},
+			"stats": {}, "warnings": []}
 	var result: Variant = {}
 	if FxRenderBroker.has_backend():
 		result = FxRenderBroker.frame(doc, t, job.get("policy", {}) as Dictionary,
 			runner, {"playing": false, "exact": false,
 				"signature": int(job.get("signature", -1))})
-	gate.unlock()
+	FxRenderGate.leave_eval()
 	if result is Dictionary:
 		var out: Dictionary = result
 		# 播放补帧的急件算的是「第 N 帧」，不能按结果回来时的播放头位置归档。

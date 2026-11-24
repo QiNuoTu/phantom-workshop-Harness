@@ -328,6 +328,10 @@ static func bridge_batches() -> int:
 static func bridged(job: Dictionary) -> Image:
 	if not available():
 		return null
+	# 收尾阶段**立刻回落**：等满 BRIDGE_TIMEOUT_MS × 每个 GPU 节点，
+	# 足以让整帧算不完 → 线程停不掉 → 进程挂着不退。
+	if FxRenderGate.is_shutting_down():
+		return null
 	if RenderingServer.is_on_render_thread() \
 			or int(OS.get_thread_caller_id()) == int(OS.get_main_thread_id()):
 		return _exec(job)

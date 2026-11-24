@@ -9,10 +9,6 @@ extends RefCounted
 static func ops() -> Dictionary:
 	return {
 		&"image.wave": func(ctx, node, d, inputs, params): return wave(ctx, node, d, inputs, params),
-		&"image.swirl": func(ctx, node, d, inputs, params): return swirl(ctx, node, d, inputs, params),
-		&"image.pixelate": func(ctx, node, d, inputs, params): return pixelate(ctx, node, d, inputs, params),
-		&"image.mirror": func(ctx, node, d, inputs, params): return mirror(ctx, node, d, inputs, params),
-		&"image.ripple": func(ctx, node, d, inputs, params): return ripple(ctx, node, d, inputs, params),
 	}
 
 
@@ -79,116 +75,6 @@ static func wave(ctx: FxEvalContext, _node: Dictionary, _def: FxNodeDef,
 	return {"image": image}
 
 
-static func swirl(ctx: FxEvalContext, _node: Dictionary, _def: FxNodeDef,
-		inputs: Dictionary, params: Dictionary) -> Dictionary:
-	var source := _source(ctx, inputs)
-	var strength := FxPortType.as_number(params.get("strength", 2.0), 2.0)
-	var radius := maxf(0.01, FxPortType.as_number(params.get("radius", 0.8), 0.8))
-	var center := FxPortType.as_vec2(params.get("center", [0.5, 0.5]), Vector2(0.5, 0.5))
-	var image := FxPixelKit.remap_batch(source, func(w: int, h: int) -> PackedFloat32Array:
-		var coords := PackedFloat32Array()
-		coords.resize(w * h * 2)
-		var cx: float = center.x * float(w)
-		var cy: float = center.y * float(h)
-		var inv := 1.0 / maxf(minf(float(w), float(h)) * 0.5, 1.0)
-		var ci := 0
-		for y in range(h):
-			var dy: float = float(y) - cy
-			for x in range(w):
-				var dx: float = float(x) - cx
-				var dist: float = sqrt(dx * dx + dy * dy) * inv
-				var angle: float = strength * (1.0 - FxPixelKit.smoothstep(0.0, radius, dist))
-				var cs: float = cos(angle)
-				var sn: float = sin(angle)
-				coords[ci] = cx + dx * cs - dy * sn
-				coords[ci + 1] = cy + dx * sn + dy * cs
-				ci += 2
-		return coords
-	)
-	return {"image": image}
 
 
-static func pixelate(ctx: FxEvalContext, _node: Dictionary, _def: FxNodeDef,
-		inputs: Dictionary, params: Dictionary) -> Dictionary:
-	var source := _source(ctx, inputs)
-	var block := float(clampi(FxPortType.as_int(params.get("block", 8), 8), 1, 256))
-	var half := block * 0.5
-	var image := FxPixelKit.remap_batch(source, func(w: int, h: int) -> PackedFloat32Array:
-		var coords := PackedFloat32Array()
-		coords.resize(w * h * 2)
-		var map_x := PackedFloat32Array()
-		map_x.resize(w)
-		for x in range(w):
-			map_x[x] = floor(float(x) / block) * block + half
-		var map_y := PackedFloat32Array()
-		map_y.resize(h)
-		for y in range(h):
-			map_y[y] = floor(float(y) / block) * block + half
-		var ci := 0
-		for y in range(h):
-			var uy := map_y[y]
-			for x in range(w):
-				coords[ci] = map_x[x]
-				coords[ci + 1] = uy
-				ci += 2
-		return coords
-	)
-	return {"image": image}
 
-
-static func mirror(ctx: FxEvalContext, _node: Dictionary, _def: FxNodeDef,
-		inputs: Dictionary, params: Dictionary) -> Dictionary:
-	var source := _source(ctx, inputs)
-	var axis := FxPortType.as_string(params.get("axis", "x"), "x")
-	var flip_x := axis == "x" or axis == "both"
-	var flip_y := axis == "y" or axis == "both"
-	var pivot := clampf(FxPortType.as_number(params.get("offset", 0.5), 0.5), 0.0, 1.0)
-	var image := FxPixelKit.remap_batch(source, func(w: int, h: int) -> PackedFloat32Array:
-		var coords := PackedFloat32Array()
-		coords.resize(w * h * 2)
-		var px := 2.0 * pivot * float(w)
-		var py := 2.0 * pivot * float(h)
-		var cut_x := pivot * float(w)
-		var cut_y := pivot * float(h)
-		var ci := 0
-		for y in range(h):
-			var fy := float(y)
-			var uy := (py - fy) if flip_y and fy > cut_y else fy
-			for x in range(w):
-				var fx := float(x)
-				coords[ci] = (px - fx) if flip_x and fx > cut_x else fx
-				coords[ci + 1] = uy
-				ci += 2
-		return coords
-	)
-	return {"image": image}
-
-
-static func ripple(ctx: FxEvalContext, _node: Dictionary, _def: FxNodeDef,
-		inputs: Dictionary, params: Dictionary) -> Dictionary:
-	var source := _source(ctx, inputs)
-	var amplitude := FxPortType.as_number(params.get("amplitude", 6.0), 6.0)
-	var frequency := FxPortType.as_number(params.get("frequency", 0.18), 0.18)
-	var speed := FxPortType.as_number(params.get("speed", 3.0), 3.0)
-	var center := FxPortType.as_vec2(params.get("center", [0.5, 0.5]), Vector2(0.5, 0.5))
-	var omega := frequency * TAU
-	var phase := ctx.t * speed * TAU
-	var image := FxPixelKit.remap_batch(source, func(w: int, h: int) -> PackedFloat32Array:
-		var coords := PackedFloat32Array()
-		coords.resize(w * h * 2)
-		var cx: float = center.x * float(w)
-		var cy: float = center.y * float(h)
-		var ci := 0
-		for y in range(h):
-			var dy: float = float(y) - cy
-			for x in range(w):
-				var dx: float = float(x) - cx
-				var dist: float = sqrt(dx * dx + dy * dy)
-				var shift: float = sin(dist * omega - phase) * amplitude
-				var scale: float = (dist + shift) / maxf(dist, 0.001)
-				coords[ci] = cx + dx * scale
-				coords[ci + 1] = cy + dy * scale
-				ci += 2
-		return coords
-	)
-	return {"image": image}

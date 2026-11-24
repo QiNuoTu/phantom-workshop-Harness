@@ -1,0 +1,18 @@
+; fx.gallery 之外的第二份「语言替换」扩展：把仍在 GDScript 里、超过 3 ms 预算的
+; 11 个图像算子搬进 C++（插件 fx.fx-native）。
+;
+; 与 fx.native-kit / fx.energy-native 一样：这些算子在算子表里**只有原生绑定**，
+; 没有 GDScript 回落。库缺席时 fx.vfx / fx.generators / fx.distort / fx.color
+; 四个节点插件整体不激活（它们 inject 了 plugin.fx.fx-native），
+; `diag.blame` 会明确报「插件未激活（依赖未满足）」，而不是逐节点报算子缺失。
+
+[configuration]
+
+entry_symbol = "fx_fx_library_init"
+compatibility_minimum = "4.7"
+reloadable = false
+
+[libraries]
+
+windows.debug.x86_64 = "res://plugins/fx.fx-native/native/fx_fx.windows.template_debug.x86_64.dll"
+windows.release.x86_64 = "res://plugins/fx.fx-native/native/fx_fx.windows.template_release.x86_64.dll"

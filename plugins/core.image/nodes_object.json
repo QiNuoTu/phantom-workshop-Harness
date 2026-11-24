@@ -7,18 +7,62 @@
 			"desc": "把一张图包成带属性的对象：宽高、格式、像素数、字节数据都可直接查询，同时直通原图。对象输出也能接到任何普通图像输入。",
 			"op": "image.object",
 			"inputs": [
-				{"id": "image", "label": "图像", "type": "image"}
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				}
 			],
 			"outputs": [
-				{"id": "object", "label": "对象", "type": "image_object"},
-				{"id": "image", "label": "图像", "type": "image"},
-				{"id": "width", "label": "宽", "type": "number"},
-				{"id": "height", "label": "高", "type": "number"},
-				{"id": "format", "label": "格式", "type": "number"},
-				{"id": "data_size", "label": "字节数", "type": "number"},
-				{"id": "pixels", "label": "像素数", "type": "number"}
+				{
+					"id": "object",
+					"label": "对象",
+					"type": "image_object"
+				},
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				},
+				{
+					"id": "width",
+					"label": "宽",
+					"type": "number"
+				},
+				{
+					"id": "height",
+					"label": "高",
+					"type": "number"
+				},
+				{
+					"id": "format",
+					"label": "格式",
+					"type": "number"
+				},
+				{
+					"id": "data_size",
+					"label": "字节数",
+					"type": "number"
+				},
+				{
+					"id": "pixels",
+					"label": "像素数",
+					"type": "number"
+				}
 			],
-			"params": []
+			"params": [
+				{
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入；只填一边则另一边按比例",
+					"bindable": false
+				}
+			]
 		},
 		{
 			"id": "image.info",
@@ -26,17 +70,57 @@
 			"desc": "读取图像对象的属性与像素数据，并输出拆包后的裸图像给普通节点使用。",
 			"op": "image.info",
 			"inputs": [
-				{"id": "object", "label": "对象", "type": "image_object"}
+				{
+					"id": "object",
+					"label": "对象",
+					"type": "image_object"
+				}
 			],
 			"outputs": [
-				{"id": "image", "label": "图像", "type": "image"},
-				{"id": "width", "label": "宽", "type": "number"},
-				{"id": "height", "label": "高", "type": "number"},
-				{"id": "format", "label": "格式", "type": "number"},
-				{"id": "data_size", "label": "字节数", "type": "number"},
-				{"id": "pixels", "label": "像素数", "type": "number"}
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				},
+				{
+					"id": "width",
+					"label": "宽",
+					"type": "number"
+				},
+				{
+					"id": "height",
+					"label": "高",
+					"type": "number"
+				},
+				{
+					"id": "format",
+					"label": "格式",
+					"type": "number"
+				},
+				{
+					"id": "data_size",
+					"label": "字节数",
+					"type": "number"
+				},
+				{
+					"id": "pixels",
+					"label": "像素数",
+					"type": "number"
+				}
 			],
-			"params": []
+			"params": [
+				{
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入；只填一边则另一边按比例",
+					"bindable": false
+				}
+			]
 		},
 		{
 			"id": "image.pixel",
@@ -44,18 +128,60 @@
 			"desc": "按坐标读取图像对象里某个像素的颜色，并拆成 RGBA 四个分量输出。坐标越界自动夹到边缘。",
 			"op": "image.pixel",
 			"inputs": [
-				{"id": "object", "label": "对象", "type": "image_object"}
+				{
+					"id": "object",
+					"label": "对象",
+					"type": "image_object"
+				}
 			],
 			"outputs": [
-				{"id": "color", "label": "颜色", "type": "color"},
-				{"id": "r", "label": "R", "type": "number"},
-				{"id": "g", "label": "G", "type": "number"},
-				{"id": "b", "label": "B", "type": "number"},
-				{"id": "a", "label": "A", "type": "number"}
+				{
+					"id": "color",
+					"label": "颜色",
+					"type": "color"
+				},
+				{
+					"id": "r",
+					"label": "R",
+					"type": "number"
+				},
+				{
+					"id": "g",
+					"label": "G",
+					"type": "number"
+				},
+				{
+					"id": "b",
+					"label": "B",
+					"type": "number"
+				},
+				{
+					"id": "a",
+					"label": "A",
+					"type": "number"
+				}
 			],
 			"params": [
-				{"id": "x", "label": "X", "kind": "int", "default": 0, "min": 0, "max": 4096, "step": 1, "bindable": true},
-				{"id": "y", "label": "Y", "kind": "int", "default": 0, "min": 0, "max": 4096, "step": 1, "bindable": true}
+				{
+					"id": "x",
+					"label": "X",
+					"kind": "int",
+					"default": 0,
+					"min": 0,
+					"max": 4096,
+					"step": 1,
+					"bindable": true
+				},
+				{
+					"id": "y",
+					"label": "Y",
+					"kind": "int",
+					"default": 0,
+					"min": 0,
+					"max": 4096,
+					"step": 1,
+					"bindable": true
+				}
 			]
 		}
 	]

@@ -106,9 +106,17 @@ def facts():
     report = os.path.join(ROOT, "tools", ".last_tests.json")
     if os.path.isfile(report):
         with open(report, encoding="utf-8") as handle:
-            out["assertions"] = json.load(handle).get("assertions")
+            data = json.load(handle)
+        out["assertions"] = data.get("assertions")
+        # 有套件崩了 → 它的日志不完整 → 断言数**少算**了几条。
+        # 那时的数不能当基线（否则文档徽章会被一次偶发崩溃带偏），
+        # 所以这一轮整条断言数比对都跳过，并说明原因。
+        out["assertions_crashed"] = int(data.get("crashed", 0))
+        out["assertions_crashed_suites"] = data.get("crashed_suites", "")
     else:
         out["assertions"] = None
+        out["assertions_crashed"] = 0
+        out["assertions_crashed_suites"] = ""
     return out
 
 
@@ -144,6 +152,10 @@ CURRENT_HINT = re.compile(r"当前状态|当前值|当前版本|Current (?:statu
 
 def scan(fact):
     problems = []
+    # 有套件崩了 → 断言数不完整 → 这一轮不比断言数。
+    # 崩了的套件名在 .last_tests.json 里（run_tests.sh 写的），
+    # 不点名的话「断言数偏少」会变成一个查不到出处的谜。
+    crashed = int(fact.get("assertions_crashed", 0))
     for name in DOC_FILES:
         text = read(name)
         if text is None:
@@ -156,6 +168,8 @@ def scan(fact):
                     continue
                 expected = fact.get(key)
                 if expected is None:
+                    continue
+                if crashed > 0 and ("断言" in label or "assertions" in label):
                     continue
                 for match in pattern.finditer(line):
                     found = match.group(group) if group else next(
@@ -271,6 +285,10 @@ def main():
                  fact["nodes"], fact["ops"], fact["suites"], fact["kernel_lines"]))
         if fact["assertions"] is None:
             print("断言数：未找到 tools/.last_tests.json（跑一次回归即可生成），本条跳过")
+        elif fact.get("assertions_crashed", 0) > 0:
+            print("断言数：本轮有 %d 个套件崩溃（%s），它的日志不完整、断言数少算，"
+                  "所以断言数这条本轮跳过 —— 先修崩溃再对数字"
+                  % (fact["assertions_crashed"], fact.get("assertions_crashed_suites", "")))
         print("")
 
         if problems:

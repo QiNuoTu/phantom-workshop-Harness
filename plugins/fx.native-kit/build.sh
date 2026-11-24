@@ -45,6 +45,8 @@ BUILD="build"
 GEN="${BUILD}"
 OBJ="${BUILD}/obj"
 mkdir -p "${OBJ}" native
+# 构建目录里的 .obj 会被 Godot 当成 3D 模型导入，加一个 .gdignore 让它整目录忽略。
+touch "${BUILD}/.gdignore"
 
 # ---- 1) 生成 godot-cpp 绑定头 ----
 # 缺了它连 <godot_cpp/classes/image.hpp> 都打不开。`gen/` 是生成物，不提交，

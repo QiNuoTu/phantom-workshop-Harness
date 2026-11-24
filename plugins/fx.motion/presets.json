@@ -1,0 +1,53 @@
+{
+	"_note": "一键动画预设。t 是秒（相对整段时长归一化：0 = 开头，1 = 结尾），value 按 target 解释。",
+	"presets": [
+		{
+			"id": "fade_in",
+			"name": "淡入",
+			"desc": "开头 0.6 秒由透明到不透明",
+			"target": "opacity",
+			"interp": "linear",
+			"keys": [[0.0, 0.0], [0.2, 1.0]]
+		},
+		{
+			"id": "fade_out",
+			"name": "淡出",
+			"desc": "结尾 0.6 秒收掉",
+			"target": "opacity",
+			"interp": "linear",
+			"keys": [[0.8, 1.0], [1.0, 0.0]]
+		},
+		{
+			"id": "breathe",
+			"name": "呼吸",
+			"desc": "整段缓慢明暗起伏",
+			"target": "opacity",
+			"interp": "linear",
+			"keys": [[0.0, 1.0], [0.5, 0.55], [1.0, 1.0]]
+		},
+		{
+			"id": "drift",
+			"name": "漂浮",
+			"desc": "上下缓慢漂移，首尾相接可循环",
+			"target": "offset_y",
+			"interp": "linear",
+			"keys": [[0.0, 0.0], [0.25, -10.0], [0.5, 0.0], [0.75, 10.0], [1.0, 0.0]]
+		},
+		{
+			"id": "pop_in",
+			"name": "弹入",
+			"desc": "从下方 40 像素弹回原位",
+			"target": "offset_y",
+			"interp": "linear",
+			"keys": [[0.0, 40.0], [0.12, 12.0], [0.22, -4.0], [0.3, 0.0], [1.0, 0.0]]
+		},
+		{
+			"id": "blink",
+			"name": "闪烁",
+			"desc": "按拍子硬切显隐（阶梯插值）",
+			"target": "opacity",
+			"interp": "step",
+			"keys": [[0.0, 1.0], [0.15, 0.0], [0.3, 1.0], [0.45, 0.0], [0.6, 1.0]]
+		}
+	]
+}

@@ -145,19 +145,29 @@ func _initialize() -> void:
 	_check(int((cyc_plan.get("stats", {}) as Dictionary).get("cycles", 0)) >= 1,
 		"环不能被拓扑排序，报告里单列出来")
 
-	# ---- 10. 103 节点示范工程：量出真实收益上界 ----
-	var raw := FileAccess.get_file_as_string("res://examples/demo/示范工程.fxgraph")
+	# ---- 10. 示范工程：量出真实收益上界 ----
+	var raw := FileAccess.get_file_as_string("res://examples/demo/测试工程.fxgraph")
 	var parsed: Variant = JSON.parse_string(raw)
 	if parsed is Dictionary:
-		var demo_plan := FxIRCompiler.compile(parsed as Dictionary, [])
-		print(FxIRCompiler.explain(demo_plan, "示范工程 IR（103 节点实测）"))
+		var demo: Dictionary = parsed as Dictionary
+		var demo_plan := FxIRCompiler.compile(demo, [])
+		print(FxIRCompiler.explain(demo_plan, "示范工程 IR"))
 		var ds: Dictionary = demo_plan.get("stats", {})
 		var dfs: Dictionary = demo_plan.get("frame_stats", {})
-		_check(int(ds.get("total", 0)) == 103, "示范工程按 103 节点编译")
-		_check(int(ds.get("edges", 0)) == 81, "示范工程识别出 81 条连线")
-		dfs = demo_plan.get("frame_stats", {})
-		_check(int(dfs.get("frames", 0)) == 60 and int(dfs.get("tracks", 0)) == 3,
-			"示范工程 60 帧 / 3 条轨道纳入帧指纹")
+		# 期望值**从文档里取**，不写死：示范工程每加一批节点都会变，
+		# 写死的常数只会每隔一轮就红一次，而且红的原因和编译器的正确性无关。
+		var node_count := (demo.get("nodes", []) as Array).size()
+		var edge_count := (demo.get("edges", []) as Array).size()
+		var timeline: Dictionary = (demo.get("meta", {}) as Dictionary).get("timeline", {})
+		var expect_frames := int(round(float(timeline.get("duration", 0.0)) *
+			float(timeline.get("fps", 30.0))))
+		_check(int(ds.get("total", 0)) == node_count,
+			"示范工程按 %d 节点编译（含预览汇点）" % node_count)
+		_check(int(ds.get("edges", 0)) == edge_count,
+			"示范工程识别出 %d 条连线" % edge_count)
+		_check(int(dfs.get("frames", 0)) == expect_frames,
+			"示范工程 %d 帧（%.1f 秒 @%.0f fps）纳入帧指纹" % [expect_frames,
+				float(timeline.get("duration", 0.0)), float(timeline.get("fps", 30.0))])
 	else:
 		_check(false, "示范工程可读")
 

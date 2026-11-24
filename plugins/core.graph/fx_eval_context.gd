@@ -15,6 +15,12 @@ var loop: bool = true
 var seed: int = 1
 
 var outputs: Dictionary = {}
+## 预置结果：键 = node_id，值 = 该节点的结果字典（与 `_eval` 返回同构）。
+##
+## 执行器在 `_eval` 里**优先**取它，且不受 `volatile` / `time_dependent` 影响。
+## 只有一个使用者：换机位重投影（`run_prepared` / `run_seeded`）——
+## 上一帧采到的图层图这一帧只需要重新采样，上游算子一个都不用重跑。
+var seeded: Dictionary = {}
 ## 每个节点本帧真正用到的参数（关键帧已采样、端口已回填）。
 ## 编辑器用它显示「被连线驱动的参数」当前值，核心不认识 UI。
 var node_params: Dictionary = {}

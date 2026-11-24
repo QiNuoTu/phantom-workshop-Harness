@@ -38,11 +38,20 @@ var _layer_keys: Dictionary = {}
 var _layer_syncs: Array[Callable] = []
 ## 一层的可动画字段：透明度、位移、显示（混合模式是离散枚举，不进轨道）。
 const LAYER_TRACK_FIELDS := [["opacity", 1.0], ["offset", [0, 0]], ["visible", true]]
+## 宽高比锁的开关是**编辑器偏好**而不是文档数据：它改变的是「改一边时另一边跟不跟」，
+## 不改变任何一个像素。写进文档会让同一份工程在不同机器上表现不同。
+const ASPECT_LOCK_SETTING := "graph.aspect_lock"
 var _port_specs: Dictionary = {}
+## 宽高比锁的按钮（同一节点的两个方向各一个，点任意一个都切同一个开关）。
+var _lock_buttons: Array[Button] = []
 ## 被连线驱动的参数：{pid: true}。值由上游决定，控件只读。
 var _bound: Dictionary = {}
 ## 本帧执行器解析出的参数值（含关键帧采样与端口回填），{pid: Variant}。
 var _live: Dictionary = {}
+## 3D 轴闸门：`{set: Callable(axis, on), dep: String}`。
+## vec3 控件的 Z 轴只在「这一层开了 3D」时可编辑 —— 关着的时候能改但不生效，
+## 是最坏的交互（改了没反应，用户只会以为坏了）。
+var _axis_gates: Array[Dictionary] = []
 
 
 ## 把参数行挂到 host（GraphNode）里。attach(row, port) 由节点视图提供：
@@ -68,18 +77,42 @@ func mount(host: GraphNode, p_node_id: String, p_def: FxNodeDef, p_data: Diction
 	placed_rows.clear()
 	_layer_keys.clear()
 	_layer_syncs.clear()
+	_axis_gates.clear()
 	_build_all()
 
 
 func _build_all() -> void:
 	if def == null:
 		return
+	var last_group := ""
 	for param in def.params:
+		# 参数分组标题：横切参数（图层变换 / 3D）与节点自己的参数混在一起时，
+		# 美工第一眼分不清「这个位置是节点的还是图层的」。标题行只做视觉分区，
+		# **不动布局与端口**：往行里塞容器会改端口坐标，进而让连线画歪。
+		var group := String(param.get("group", ""))
+		if not group.is_empty() and group != last_group:
+			_build_group_header(group)
+			last_group = group
 		var kind := String(param.get("kind", "float"))
 		if kind == "layers":
 			_build_layers(param)
 		else:
 			_build_param_row(param)
+	_refresh_axis_gates()
+
+
+## 参数组标题：一行小字，左侧一条竖线暗示「下面这些属于它」。
+func _build_group_header(title_text: String) -> void:
+	var row := _new_row()
+	row.custom_minimum_size = Vector2(0, 18)
+	var label := Label.new()
+	label.text = "▸ " + title_text
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.add_theme_font_size_override("font_size", 10)
+	label.add_theme_color_override("font_color", FxUiKit.MUTED)
+	label.tooltip_text = "这一组参数属于「%s」，不是节点本身的参数。" % title_text
+	row.add_child(label)
+	_place_row(row)
 
 
 ## 声明了 display_fallback 的参数：把「0 = 跟随文档」翻译成当前实际值给控件显示。
@@ -123,7 +156,14 @@ func _build_param_row(param: Dictionary) -> void:
 		if _bound.has(pid):
 			_freeze(control)
 	var sync: Callable = built.get("sync", Callable())
+	# vec3 参数的某几根轴可以由另一个参数控制可编辑性（图层没开 3D 时的 Z 轴）。
+	var axis_dep := String(param.get("z_axis_depends", ""))
+	var axis_setter: Callable = built.get("set_axis_enabled", Callable())
+	if not axis_dep.is_empty() and axis_setter.is_valid():
+		_axis_gates.append({"set": axis_setter, "dep": axis_dep})
 
+	if _is_canvas_axis(param):
+		row.add_child(_make_aspect_lock())
 	if _can_key(kind):
 		row.add_child(_make_key_button(pid))
 	_rows.append({"pid": pid, "sync": sync, "row": row})
@@ -154,6 +194,70 @@ func _make_label(param: Dictionary) -> Label:
 	if not hint.is_empty() and not _bound.has(String(param.get("id", ""))):
 		label.tooltip_text = hint
 	return label
+
+
+## 画布宽 / 高这一对参数才挂锁。判定完全由 `binds` 驱动，不认识具体节点 id。
+func _is_canvas_axis(param: Dictionary) -> bool:
+	var binds := String(param.get("binds", ""))
+	return binds == "canvas.width" or binds == "canvas.height"
+
+
+## 宽高比锁：点它切换「改一边、另一边按当前比例跟着变」。
+##
+## 两个方向各一个按钮，但只有一个开关值 —— 画布宽高比是同一个事实，
+## 两个方向的锁显示不一致会让人以为是两个独立的锁。
+func _make_aspect_lock() -> Button:
+	var button := Button.new()
+	button.toggle_mode = true
+	button.flat = true
+	button.custom_minimum_size = Vector2(KEY_W, ROW_H)
+	button.add_theme_font_size_override("font_size", 11)
+	button.button_pressed = bool(FxSettings.value(ASPECT_LOCK_SETTING))
+	button.tooltip_text = "锁定宽高比：改一边，另一边按当前比例跟着变（可撤销）"
+	button.pressed.connect(_toggle_aspect_lock)
+	_lock_buttons.append(button)
+	_paint_aspect_lock(button)
+	return button
+
+
+func _toggle_aspect_lock() -> void:
+	var next := not bool(FxSettings.value(ASPECT_LOCK_SETTING))
+	FxSettings.set_value(ASPECT_LOCK_SETTING, next)
+	# 同一节点里两个方向的锁必须同时变：它们的值是同一个。
+	for button in _lock_buttons:
+		if is_instance_valid(button):
+			button.set_pressed_no_signal(next)
+			_paint_aspect_lock(button)
+
+
+func _paint_aspect_lock(button: Button) -> void:
+	if not is_instance_valid(button):
+		return
+	var on := bool(FxSettings.value(ASPECT_LOCK_SETTING))
+	button.text = "锁" if on else "解"
+	button.add_theme_color_override("font_color", FxUiKit.ACCENT if on else FxUiKit.MUTED)
+
+
+## 宽高比联动：把「一边的新值」换算成新的画布尺寸。
+##
+## 纯函数，UI 与测试共用一份 —— 锁的行为只在这里定义一次。
+## 锁定时另一边按**当前画布**的比例推算（不是按参数里存的旧值），
+## 所以「先锁、再连改三次」永远保持同一个比例。
+static func linked_canvas(canvas: Vector2i, binds: String, size: int, lock: bool) -> Vector2i:
+	if size <= 0:
+		return canvas
+	var w := maxi(1, canvas.x)
+	var h := maxi(1, canvas.y)
+	match binds:
+		"canvas.width":
+			if lock:
+				return Vector2i(size, maxi(1, int(round(float(size) * float(h) / float(w)))))
+			return Vector2i(size, h)
+		"canvas.height":
+			if lock:
+				return Vector2i(maxi(1, int(round(float(size) * float(w) / float(h)))), size)
+			return Vector2i(w, size)
+	return canvas
 
 
 func _make_key_button(pid: String) -> Button:
@@ -492,7 +596,22 @@ func _layer_animated(layer: Dictionary) -> bool:
 ## 撤销/重做或外部改参数后，把控件显示拉回文档值。
 func refresh_values() -> void:
 	_sync_all_rows()
+	_refresh_axis_gates()
 	_refresh_keys()
+	# 锁是全局偏好：设置面板里改了它，节点上的图标要跟上，否则「设置说锁了、节点说没锁」。
+	for button in _lock_buttons:
+		_paint_aspect_lock(button)
+
+
+## 3D 轴闸门：依赖参数为真时放开 Z 轴，否则灰掉。
+## 读的是「显示值」（含关键帧采样），所以给 3D 开关打帧也会让 Z 轴跟着启停。
+func _refresh_axis_gates() -> void:
+	for gate in _axis_gates:
+		var dep := String(gate.get("dep", ""))
+		var setter: Callable = gate.get("set", Callable())
+		if dep.is_empty() or not setter.is_valid():
+			continue
+		setter.call(2, FxValue.as_bool(_display_value(dep), false))
 
 
 ## 只同步控件显示，不动关键帧圆点（每帧被驱动值刷新时用，省掉几百个按钮的重设）。
@@ -787,18 +906,12 @@ func _write_binding(binds: String, value: Variant) -> void:
 	if store == null:
 		return
 	var canvas: Vector2i = FxGraphFacade.access().doc_canvas(store.doc)
-	var next := canvas
 	var size := maxi(1, int(round(float(FxValue.as_number(value, 0.0)))))
 	# 0 是「跟随」的哨兵值（控件在 0 时显示文档值）：它不表达任何尺寸，直接忽略。
 	if size <= 0:
 		return
-	match binds:
-		"canvas.width":
-			next = Vector2i(size, canvas.y)
-		"canvas.height":
-			next = Vector2i(canvas.x, size)
-		_:
-			return
+	var next := linked_canvas(canvas, binds, size,
+		bool(FxSettings.value(ASPECT_LOCK_SETTING)))
 	if next == canvas:
 		return
 	_bind_pending = next

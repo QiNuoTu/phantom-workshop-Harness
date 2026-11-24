@@ -246,13 +246,13 @@ func _test_gpu_backend() -> void:
 	# Phase 1：GPU 算子覆盖是条件式的，无头/CPU 后端下必须等同 CPU 实现。
 	_check(not FxGpuOps.active(), "无头环境 GPU 算子自行停用（回落 CPU）")
 	_check(not FxGpuCompute.available(), "无头环境没有可用的 compute 设备")
-	_check(FxOpRegistry.get_op(&"image.blur") == FxGpuOps.blur,
+	_check(FxOpRegistry.raw_op(&"image.blur") == FxGpuOps.blur,
 		"render.gpu 覆盖了 image.blur（依赖 image 插件，加载顺序保证后者先注册）")
-	_check(FxOpRegistry.get_op(&"image.mix") == FxGpuOps.mix, "render.gpu 覆盖了 image.mix")
+	_check(FxOpRegistry.raw_op(&"image.mix") == FxGpuOps.mix, "render.gpu 覆盖了 image.mix")
 	FxPluginHost.set_enabled("render.gpu", false)
-	_check(FxOpRegistry.get_op(&"image.blur") != FxGpuOps.blur, "停用 GPU 插件后 blur 恢复 CPU 实现")
+	_check(FxOpRegistry.raw_op(&"image.blur") != FxGpuOps.blur, "停用 GPU 插件后 blur 恢复 CPU 实现")
 	FxPluginHost.set_enabled("render.gpu", true)
-	_check(FxOpRegistry.get_op(&"image.blur") == FxGpuOps.blur, "重新启用后 GPU 算子自动恢复")
+	_check(FxOpRegistry.raw_op(&"image.blur") == FxGpuOps.blur, "重新启用后 GPU 算子自动恢复")
 	var previous := String(FxSettings.value("render.backend"))
 	FxSettings.set_value("render.backend", "gpu.standard")
 	FxRenderBroker.invalidate()
@@ -542,13 +542,17 @@ func _test_graph_editing() -> void:
 
 	# 加载后默认收起预览；展开再折叠，检查只少预览这一行且高度跟着收
 	_check(view.collapsed and not view._preview.visible, "加载后预览默认收起")
-	_check(view.size.y < 200.0, "默认收起的节点已经压矮（%.0f）" % view.size.y)
+	var height_collapsed := view.size.y
+	_check(height_collapsed > 40.0, "默认收起的节点仍有内容高度（%.0f）" % height_collapsed)
 	view.call("set_collapsed", false)
 	view.call("_refit_size")
 	await process_frame
 	await process_frame
 	var rows_before := _visible_children(view)
 	var height_before := view.size.y
+	# 相对比较而不是写死像素：参数组的行数由插件决定，节点高度会随注入项变。
+	_check(height_before > height_collapsed + 20.0,
+		"展开后比收起时高（%.0f → %.0f）" % [height_collapsed, height_before])
 	view.call("_toggle_collapse")
 	_check(view.collapsed and not view._preview.visible, "折叠后预览不可见")
 	_check(_visible_children(view) == rows_before - 1, "折叠只少了预览这一行（%d → %d）" %

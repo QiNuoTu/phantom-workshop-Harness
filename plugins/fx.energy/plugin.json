@@ -1,0 +1,18 @@
+{
+	"id": "fx.energy",
+	"name": "能量特效",
+	"version": "0.2.0",
+	"contract": ">=0.1.12 <0.2.0",
+	"description": "等离子 / 漩涡 / 激光 / 烟雾 / 星光 / 环绕光点 —— 六个给美工直接用的能量类生成器",
+	"icon": "✦",
+	"color": "#ffb454",
+	"category": "特效插件",
+	"inject": [
+		"kernel.graph",
+		"plugin.fx.energy-native"
+	],
+	"provide": {
+		"plugin.fx.energy": "1.0"
+	},
+	"script": "plugin.gd"
+}

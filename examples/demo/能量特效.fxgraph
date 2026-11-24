@@ -1,0 +1,335 @@
+{
+	"edges": [
+		{
+			"from": "base",
+			"from_port": "image",
+			"to": "mix1",
+			"to_port": "a"
+		},
+		{
+			"from": "vortex",
+			"from_port": "image",
+			"to": "mix1",
+			"to_port": "b"
+		},
+		{
+			"from": "mix1",
+			"from_port": "image",
+			"to": "mix2",
+			"to_port": "a"
+		},
+		{
+			"from": "plasma",
+			"from_port": "image",
+			"to": "mix2",
+			"to_port": "b"
+		},
+		{
+			"from": "mix2",
+			"from_port": "image",
+			"to": "mix3",
+			"to_port": "a"
+		},
+		{
+			"from": "beam",
+			"from_port": "image",
+			"to": "mix3",
+			"to_port": "b"
+		},
+		{
+			"from": "mix3",
+			"from_port": "image",
+			"to": "out",
+			"to_port": "background"
+		},
+		{
+			"from": "smoke",
+			"from_port": "image",
+			"to": "prev_smoke",
+			"to_port": "image"
+		},
+		{
+			"from": "vortex",
+			"from_port": "image",
+			"to": "prev_vortex",
+			"to_port": "image"
+		},
+		{
+			"from": "plasma",
+			"from_port": "image",
+			"to": "prev_plasma",
+			"to_port": "image"
+		},
+		{
+			"from": "orbitals",
+			"from_port": "image",
+			"to": "prev_orbitals",
+			"to_port": "image"
+		},
+		{
+			"from": "sparkle",
+			"from_port": "image",
+			"to": "prev_sparkle",
+			"to_port": "image"
+		},
+		{
+			"from": "beam",
+			"from_port": "image",
+			"to": "prev_beam",
+			"to_port": "image"
+		}
+	],
+	"format": "phantom.graph",
+	"frames": [],
+	"meta": {
+		"author": "幻像工坊 · 随包示例",
+		"canvas": {
+			"background": "#00000000",
+			"height": 108,
+			"width": 192
+		},
+		"name": "能量特效 · 六算子验收工程",
+		"note": "主链：近黑底 → 漩涡（screen）→ 等离子（add）→ 激光（add）。下方预览墙逐个展示，打开即可看每个算子的真实效果。",
+		"seed": 1,
+		"timeline": {
+			"duration": 2.0,
+			"fps": 30,
+			"loop": true
+		}
+	},
+	"nodes": [
+		{
+			"collapsed": false,
+			"id": "smoke",
+			"params": {
+				"color": "#2a3550",
+				"density": 0.95,
+				"highlight": "#9fc0ff",
+				"opacity": 0.45,
+				"rise": 0.9,
+				"scale": 1.8,
+				"speed": 0.5
+			},
+			"pos": [
+				0.0,
+				0.0
+			],
+			"type": "energy.smoke"
+		},
+		{
+			"collapsed": false,
+			"id": "vortex",
+			"params": {
+				"arms": 3,
+				"color_core": "#ffcf6a",
+				"color_edge": "#3a2bff",
+				"intensity": 0.75,
+				"radius": 0.4,
+				"thickness": 0.42,
+				"twist": 1.6
+			},
+			"pos": [
+				240.0,
+				0.0
+			],
+			"type": "energy.vortex"
+		},
+		{
+			"collapsed": false,
+			"id": "plasma",
+			"params": {
+				"color_a": "#8ff4ff",
+				"color_b": "#2f7bff",
+				"intensity": 0.9,
+				"radius": 0.26,
+				"turbulence": 3.6
+			},
+			"pos": [
+				480.0,
+				0.0
+			],
+			"type": "energy.plasma"
+		},
+		{
+			"collapsed": false,
+			"id": "orbitals",
+			"params": {
+				"count": 3,
+				"radius": 0.34,
+				"size": 0.03,
+				"trail": 0.8
+			},
+			"pos": [
+				720.0,
+				0.0
+			],
+			"type": "energy.orbitals"
+		},
+		{
+			"collapsed": false,
+			"id": "sparkle",
+			"params": {
+				"color": "#ffe9a8",
+				"count": 28,
+				"size": 0.022,
+				"speed": 1.8
+			},
+			"pos": [
+				960.0,
+				0.0
+			],
+			"type": "energy.sparkle"
+		},
+		{
+			"collapsed": false,
+			"id": "beam",
+			"params": {
+				"angle": -8.0,
+				"glow": 3.0,
+				"intensity": 0.7,
+				"length": 1.1,
+				"width": 0.018
+			},
+			"pos": [
+				1200.0,
+				0.0
+			],
+			"type": "energy.beam"
+		},
+		{
+			"collapsed": false,
+			"id": "base",
+			"params": {
+				"color": "#05060b"
+			},
+			"pos": [
+				-240.0,
+				300.0
+			],
+			"type": "image.solid"
+		},
+		{
+			"collapsed": false,
+			"id": "mix1",
+			"params": {
+				"amount": 0.85,
+				"mode": "screen"
+			},
+			"pos": [
+				240.0,
+				300.0
+			],
+			"type": "image.mix"
+		},
+		{
+			"collapsed": false,
+			"id": "mix2",
+			"params": {
+				"amount": 0.75,
+				"mode": "add"
+			},
+			"pos": [
+				480.0,
+				300.0
+			],
+			"type": "image.mix"
+		},
+		{
+			"collapsed": false,
+			"id": "mix3",
+			"params": {
+				"amount": 0.55,
+				"mode": "add"
+			},
+			"pos": [
+				720.0,
+				300.0
+			],
+			"type": "image.mix"
+		},
+		{
+			"collapsed": false,
+			"id": "out",
+			"params": {},
+			"pos": [
+				1500.0,
+				300.0
+			],
+			"type": "output.final"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_smoke",
+			"params": {
+				"note": "energy.smoke"
+			},
+			"pos": [
+				180.0,
+				560.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_vortex",
+			"params": {
+				"note": "energy.vortex"
+			},
+			"pos": [
+				420.0,
+				560.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_plasma",
+			"params": {
+				"note": "energy.plasma"
+			},
+			"pos": [
+				660.0,
+				560.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_orbitals",
+			"params": {
+				"note": "energy.orbitals"
+			},
+			"pos": [
+				900.0,
+				560.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_sparkle",
+			"params": {
+				"note": "energy.sparkle"
+			},
+			"pos": [
+				1140.0,
+				560.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_beam",
+			"params": {
+				"note": "energy.beam"
+			},
+			"pos": [
+				1380.0,
+				560.0
+			],
+			"type": "output.preview"
+		}
+	],
+	"output": "out",
+	"version": 1
+}

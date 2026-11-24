@@ -1,0 +1,2205 @@
+{
+	"category": "像素合成",
+	"nodes": [
+		{
+			"id": "pc.clouds",
+			"label": "云雾",
+			"desc": "两层噪声互相推出来的云团：warp 让边缘翻涌，contrast 压实黑白。作为图层时打开「浓度当透明度」就能直接叠在天空上。",
+			"op": "pc.clouds",
+			"inputs": [],
+			"outputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				}
+			],
+			"params": [
+				{
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入；只填一边则另一边按比例",
+					"bindable": false
+				},
+				{
+					"id": "scale",
+					"label": "花纹大小",
+					"kind": "float",
+					"default": 64.0,
+					"min": 8.0,
+					"max": 512.0,
+					"step": 1.0,
+					"hint": "每一团云大概占多少像素：越大越像整片天空，越小越像烟",
+					"unit": "px"
+				},
+				{
+					"id": "octaves",
+					"label": "细节层数",
+					"kind": "int",
+					"default": 4,
+					"min": 1,
+					"max": 8,
+					"step": 1,
+					"hint": "叠几层噪声：越多越细，也越慢"
+				},
+				{
+					"id": "persistence",
+					"label": "细节强度",
+					"kind": "float",
+					"default": 0.5,
+					"min": 0.05,
+					"max": 0.95,
+					"step": 0.01
+				},
+				{
+					"id": "warp",
+					"label": "翻涌",
+					"kind": "float",
+					"default": 0.35,
+					"min": 0.0,
+					"max": 2.0,
+					"step": 0.01,
+					"hint": "噪声自己推自己：0 = 静态花纹，1 以上像翻滚"
+				},
+				{
+					"id": "contrast",
+					"label": "明暗对比",
+					"kind": "float",
+					"default": 1.0,
+					"min": 0.1,
+					"max": 3.0,
+					"step": 0.01,
+					"hint": "越大黑白越分明；小于 1 会变成一片灰"
+				},
+				{
+					"id": "color_low",
+					"label": "暗部颜色",
+					"kind": "color",
+					"default": "#0a0d1a",
+					"bindable": true
+				},
+				{
+					"id": "color_high",
+					"label": "亮部颜色",
+					"kind": "color",
+					"default": "#f2f5ff",
+					"bindable": true
+				},
+				{
+					"id": "alpha_density",
+					"label": "浓度当透明度",
+					"kind": "float",
+					"default": 0.0,
+					"min": 0.0,
+					"max": 1.0,
+					"step": 0.01,
+					"hint": "0 = 整块不透明；1 = 只有云的部分可见（叠在别的图上用这个）"
+				},
+				{
+					"id": "opacity",
+					"label": "不透明度",
+					"kind": "float",
+					"default": 1.0,
+					"min": 0.0,
+					"max": 1.0,
+					"step": 0.01
+				},
+				{
+					"id": "animate",
+					"label": "缓慢流动",
+					"kind": "bool",
+					"default": true,
+					"bindable": true,
+					"hint": "关掉就是一张静止的云（可做定格背景）"
+				},
+				{
+					"id": "seed",
+					"label": "随机种子",
+					"kind": "int",
+					"default": 7,
+					"min": 0,
+					"max": 999,
+					"step": 1
+				},
+				{
+					"id": "sampling",
+					"label": "采样",
+					"kind": "enum",
+					"default": "bilinear",
+					"bindable": false,
+					"options": [
+						{
+							"value": "nearest",
+							"label": "最近邻（像素画）"
+						},
+						{
+							"value": "bilinear",
+							"label": "双线性"
+						},
+						{
+							"value": "bicubic",
+							"label": "双三次"
+						},
+						{
+							"value": "lanczos",
+							"label": "Lanczos"
+						}
+					],
+					"hint": "需要重采样时才生效（改了尺寸、或上游尺寸与目标不同）"
+				}
+			]
+		},
+		{
+			"id": "pc.marble",
+			"label": "大理石",
+			"desc": "被噪声推歪的条纹 —— 条纹 + 湍流 = 大理石。调「纹路条数」与「湍流」就能从汉白玉变到墨绿石。",
+			"op": "pc.marble",
+			"inputs": [],
+			"outputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				}
+			],
+			"params": [
+				{
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入；只填一边则另一边按比例",
+					"bindable": false
+				},
+				{
+					"id": "scale",
+					"label": "花纹大小",
+					"kind": "float",
+					"default": 96.0,
+					"min": 8.0,
+					"max": 512.0,
+					"step": 1.0,
+					"hint": "越大纹路越舒展",
+					"unit": "px"
+				},
+				{
+					"id": "veins",
+					"label": "纹路条数",
+					"kind": "int",
+					"default": 5,
+					"min": 1,
+					"max": 24,
+					"step": 1,
+					"hint": "横向大概几条主纹"
+				},
+				{
+					"id": "turbulence",
+					"label": "湍流",
+					"kind": "float",
+					"default": 0.6,
+					"min": 0.0,
+					"max": 3.0,
+					"step": 0.01,
+					"hint": "把直纹推弯：0 = 直条纹，2 以上像水波石"
+				},
+				{
+					"id": "sharpness",
+					"label": "纹路锐度",
+					"kind": "float",
+					"default": 2.0,
+					"min": 0.5,
+					"max": 8.0,
+					"step": 0.1,
+					"hint": "越大纹越细越硬"
+				},
+				{
+					"id": "color_base",
+					"label": "底色",
+					"kind": "color",
+					"default": "#edebe6",
+					"bindable": true
+				},
+				{
+					"id": "color_vein",
+					"label": "纹色",
+					"kind": "color",
+					"default": "#33384a",
+					"bindable": true
+				},
+				{
+					"id": "opacity",
+					"label": "不透明度",
+					"kind": "float",
+					"default": 1.0,
+					"min": 0.0,
+					"max": 1.0,
+					"step": 0.01
+				},
+				{
+					"id": "animate",
+					"label": "缓慢流动",
+					"kind": "bool",
+					"default": true,
+					"bindable": true
+				},
+				{
+					"id": "seed",
+					"label": "随机种子",
+					"kind": "int",
+					"default": 13,
+					"min": 0,
+					"max": 999,
+					"step": 1
+				},
+				{
+					"id": "sampling",
+					"label": "采样",
+					"kind": "enum",
+					"default": "bilinear",
+					"bindable": false,
+					"options": [
+						{
+							"value": "nearest",
+							"label": "最近邻（像素画）"
+						},
+						{
+							"value": "bilinear",
+							"label": "双线性"
+						},
+						{
+							"value": "bicubic",
+							"label": "双三次"
+						},
+						{
+							"value": "lanczos",
+							"label": "Lanczos"
+						}
+					],
+					"hint": "需要重采样时才生效（改了尺寸、或上游尺寸与目标不同）"
+				}
+			]
+		},
+		{
+			"id": "pc.wood",
+			"label": "木纹",
+			"desc": "椭圆年轮 + 纵向纤维。年轮数量决定木料年龄，扭曲让年轮不规则，纤维给表面加一层细纹。",
+			"op": "pc.wood",
+			"inputs": [],
+			"outputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				}
+			],
+			"params": [
+				{
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入；只填一边则另一边按比例",
+					"bindable": false
+				},
+				{
+					"id": "scale",
+					"label": "纹理大小",
+					"kind": "float",
+					"default": 64.0,
+					"min": 8.0,
+					"max": 512.0,
+					"step": 1.0,
+					"hint": "越大年轮越稀疏",
+					"unit": "px"
+				},
+				{
+					"id": "rings",
+					"label": "年轮数",
+					"kind": "int",
+					"default": 9,
+					"min": 1,
+					"max": 60,
+					"step": 1,
+					"hint": "从中心到边缘有多少圈"
+				},
+				{
+					"id": "distortion",
+					"label": "扭曲",
+					"kind": "float",
+					"default": 0.55,
+					"min": 0.0,
+					"max": 3.0,
+					"step": 0.01,
+					"hint": "让年轮弯、断、错开 —— 太整齐会像洋葱"
+				},
+				{
+					"id": "grain",
+					"label": "纤维",
+					"kind": "float",
+					"default": 0.35,
+					"min": 0.0,
+					"max": 1.0,
+					"step": 0.01,
+					"hint": "纵向细纹的强度"
+				},
+				{
+					"id": "color_light",
+					"label": "亮色（早材）",
+					"kind": "color",
+					"default": "#9e6b3d",
+					"bindable": true
+				},
+				{
+					"id": "color_dark",
+					"label": "暗色（晚材）",
+					"kind": "color",
+					"default": "#472a14",
+					"bindable": true
+				},
+				{
+					"id": "opacity",
+					"label": "不透明度",
+					"kind": "float",
+					"default": 1.0,
+					"min": 0.0,
+					"max": 1.0,
+					"step": 0.01
+				},
+				{
+					"id": "animate",
+					"label": "缓慢流动",
+					"kind": "bool",
+					"default": false,
+					"bindable": true
+				},
+				{
+					"id": "seed",
+					"label": "随机种子",
+					"kind": "int",
+					"default": 21,
+					"min": 0,
+					"max": 999,
+					"step": 1
+				},
+				{
+					"id": "sampling",
+					"label": "采样",
+					"kind": "enum",
+					"default": "bilinear",
+					"bindable": false,
+					"options": [
+						{
+							"value": "nearest",
+							"label": "最近邻（像素画）"
+						},
+						{
+							"value": "bilinear",
+							"label": "双线性"
+						},
+						{
+							"value": "bicubic",
+							"label": "双三次"
+						},
+						{
+							"value": "lanczos",
+							"label": "Lanczos"
+						}
+					],
+					"hint": "需要重采样时才生效（改了尺寸、或上游尺寸与目标不同）"
+				}
+			]
+		},
+		{
+			"id": "pc.brick",
+			"label": "砖墙",
+			"desc": "交错砌法 + 灰缝 + 每块砖的色差 + 廉价倒角。倒角是「看起来有厚度」的关键，关掉它立刻变成一张平面贴图。",
+			"op": "pc.brick",
+			"inputs": [],
+			"outputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				}
+			],
+			"params": [
+				{
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入；只填一边则另一边按比例",
+					"bindable": false
+				},
+				{
+					"id": "brick_width",
+					"label": "砖宽",
+					"kind": "float",
+					"default": 48.0,
+					"min": 4.0,
+					"max": 256.0,
+					"step": 1.0,
+					"unit": "px"
+				},
+				{
+					"id": "brick_height",
+					"label": "砖高",
+					"kind": "float",
+					"default": 22.0,
+					"min": 4.0,
+					"max": 256.0,
+					"step": 1.0,
+					"unit": "px"
+				},
+				{
+					"id": "mortar",
+					"label": "灰缝宽度",
+					"kind": "float",
+					"default": 3.0,
+					"min": 0.0,
+					"max": 24.0,
+					"step": 0.5,
+					"hint": "0 = 没有缝（整面墙）",
+					"unit": "px"
+				},
+				{
+					"id": "row_offset",
+					"label": "错缝比例",
+					"kind": "float",
+					"default": 0.5,
+					"min": 0.0,
+					"max": 1.0,
+					"step": 0.01,
+					"hint": "0.5 = 标准交错；1/3 像英式砌法"
+				},
+				{
+					"id": "jitter",
+					"label": "每块色差",
+					"kind": "float",
+					"default": 0.18,
+					"min": 0.0,
+					"max": 1.0,
+					"step": 0.01,
+					"hint": "同一面墙里的砖不该一模一样"
+				},
+				{
+					"id": "bevel",
+					"label": "倒角厚度",
+					"kind": "float",
+					"default": 0.35,
+					"min": 0.0,
+					"max": 1.0,
+					"step": 0.01,
+					"hint": "0 = 平面贴图；0.4 左右最像真砖"
+				},
+				{
+					"id": "color_brick",
+					"label": "砖色",
+					"kind": "color",
+					"default": "#9e4c3d",
+					"bindable": true
+				},
+				{
+					"id": "color_variation",
+					"label": "砖色（浅）",
+					"kind": "color",
+					"default": "#7a3a2e",
+					"bindable": true
+				},
+				{
+					"id": "color_mortar",
+					"label": "灰缝色",
+					"kind": "color",
+					"default": "#b8b4ac",
+					"bindable": true
+				},
+				{
+					"id": "opacity",
+					"label": "不透明度",
+					"kind": "float",
+					"default": 1.0,
+					"min": 0.0,
+					"max": 1.0,
+					"step": 0.01
+				},
+				{
+					"id": "seed",
+					"label": "随机种子",
+					"kind": "int",
+					"default": 11,
+					"min": 0,
+					"max": 999,
+					"step": 1
+				},
+				{
+					"id": "sampling",
+					"label": "采样",
+					"kind": "enum",
+					"default": "bilinear",
+					"bindable": false,
+					"options": [
+						{
+							"value": "nearest",
+							"label": "最近邻（像素画）"
+						},
+						{
+							"value": "bilinear",
+							"label": "双线性"
+						},
+						{
+							"value": "bicubic",
+							"label": "双三次"
+						},
+						{
+							"value": "lanczos",
+							"label": "Lanczos"
+						}
+					],
+					"hint": "需要重采样时才生效（改了尺寸、或上游尺寸与目标不同）"
+				}
+			]
+		},
+		{
+			"id": "pc.truchet",
+			"label": "花纹瓷砖",
+			"desc": "每格随机翻转的四分之一圆弧（Truchet）。两个颜色、一个格子尺寸就能铺出无尽的花砖；改成直线模式就是斜纹拼贴。",
+			"op": "pc.truchet",
+			"inputs": [],
+			"outputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				}
+			],
+			"params": [
+				{
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入；只填一边则另一边按比例",
+					"bindable": false
+				},
+				{
+					"id": "cell",
+					"label": "格子大小",
+					"kind": "float",
+					"default": 32.0,
+					"min": 4.0,
+					"max": 256.0,
+					"step": 1.0,
+					"unit": "px"
+				},
+				{
+					"id": "line_width",
+					"label": "线宽",
+					"kind": "float",
+					"default": 4.0,
+					"min": 0.0,
+					"max": 64.0,
+					"step": 0.5,
+					"hint": "0 = 只有底色",
+					"unit": "px"
+				},
+				{
+					"id": "mode",
+					"label": "图案",
+					"kind": "enum",
+					"default": "arcs",
+					"options": [
+						{
+							"value": "arcs",
+							"label": "圆弧"
+						},
+						{
+							"value": "lines",
+							"label": "斜线"
+						}
+					],
+					"bindable": true
+				},
+				{
+					"id": "rotation",
+					"label": "整体旋转",
+					"kind": "float",
+					"default": 0.0,
+					"min": 0.0,
+					"max": 360.0,
+					"step": 1.0,
+					"hint": "铺满整张画布后再转，边缘不会有空白"
+				},
+				{
+					"id": "jitter",
+					"label": "错位抖动",
+					"kind": "float",
+					"default": 0.0,
+					"min": 0.0,
+					"max": 1.0,
+					"step": 0.01,
+					"hint": "每格随机平移一点：像手绘拼贴而不是印刷"
+				},
+				{
+					"id": "color_back",
+					"label": "底色",
+					"kind": "color",
+					"default": "#12161f",
+					"bindable": true
+				},
+				{
+					"id": "color_line",
+					"label": "线色",
+					"kind": "color",
+					"default": "#f2eee4",
+					"bindable": true
+				},
+				{
+					"id": "opacity",
+					"label": "不透明度",
+					"kind": "float",
+					"default": 1.0,
+					"min": 0.0,
+					"max": 1.0,
+					"step": 0.01
+				},
+				{
+					"id": "seed",
+					"label": "随机种子",
+					"kind": "int",
+					"default": 5,
+					"min": 0,
+					"max": 999,
+					"step": 1
+				},
+				{
+					"id": "sampling",
+					"label": "采样",
+					"kind": "enum",
+					"default": "bilinear",
+					"bindable": false,
+					"options": [
+						{
+							"value": "nearest",
+							"label": "最近邻（像素画）"
+						},
+						{
+							"value": "bilinear",
+							"label": "双线性"
+						},
+						{
+							"value": "bicubic",
+							"label": "双三次"
+						},
+						{
+							"value": "lanczos",
+							"label": "Lanczos"
+						}
+					],
+					"hint": "需要重采样时才生效（改了尺寸、或上游尺寸与目标不同）"
+				}
+			]
+		},
+		{
+			"id": "pc.kaleido",
+			"label": "万花筒",
+			"desc": "把画面按扇形镜像折叠。段数越多越像花纹，越小越像镜头。mix 可以只叠一半，保留原图的形状。",
+			"op": "pc.kaleido",
+			"inputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image",
+					"required": true
+				}
+			],
+			"outputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				}
+			],
+			"params": [
+				{
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入；只填一边则另一边按比例",
+					"bindable": false
+				},
+				{
+					"id": "segments",
+					"label": "分段数",
+					"kind": "int",
+					"default": 6,
+					"min": 2,
+					"max": 32,
+					"step": 1,
+					"hint": "一圈切成几份；6~8 最像万花筒"
+				},
+				{
+					"id": "rotation",
+					"label": "旋转",
+					"kind": "float",
+					"default": 0.0,
+					"min": 0.0,
+					"max": 360.0,
+					"step": 1.0
+				},
+				{
+					"id": "zoom",
+					"label": "缩放",
+					"kind": "float",
+					"default": 1.0,
+					"min": 0.1,
+					"max": 4.0,
+					"step": 0.01,
+					"hint": "小于 1 = 从中心取一小块来镜像"
+				},
+				{
+					"id": "center",
+					"label": "中心偏移",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"bindable": true,
+					"hint": "相对源图中心的偏移；0,0 = 正中",
+					"unit": "px"
+				},
+				{
+					"id": "mirror",
+					"label": "镜像",
+					"kind": "bool",
+					"default": true,
+					"bindable": true,
+					"hint": "关掉会变成「旋转复制」，接缝处是断的"
+				},
+				{
+					"id": "mix",
+					"label": "与原图混合",
+					"kind": "float",
+					"default": 1.0,
+					"min": 0.0,
+					"max": 1.0,
+					"step": 0.01,
+					"hint": "0 = 原图，1 = 全万花筒"
+				},
+				{
+					"id": "sampling",
+					"label": "采样",
+					"kind": "enum",
+					"default": "bilinear",
+					"bindable": false,
+					"options": [
+						{
+							"value": "nearest",
+							"label": "最近邻（像素画）"
+						},
+						{
+							"value": "bilinear",
+							"label": "双线性"
+						},
+						{
+							"value": "bicubic",
+							"label": "双三次"
+						},
+						{
+							"value": "lanczos",
+							"label": "Lanczos"
+						}
+					],
+					"hint": "需要重采样时才生效（改了尺寸、或上游尺寸与目标不同）"
+				}
+			]
+		},
+		{
+			"id": "pc.polar",
+			"label": "极坐标",
+			"desc": "直角坐标 ↔ 极坐标。to_polar 把一圈拉成横条（做天空/环状光带）；from_polar 把横条卷成环（做光晕、螺旋）。",
+			"op": "pc.polar",
+			"inputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image",
+					"required": true
+				}
+			],
+			"outputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				}
+			],
+			"params": [
+				{
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入；只填一边则另一边按比例",
+					"bindable": false
+				},
+				{
+					"id": "mode",
+					"label": "方向",
+					"kind": "enum",
+					"default": "to_polar",
+					"options": [
+						{
+							"value": "to_polar",
+							"label": "展开（圆 → 条）"
+						},
+						{
+							"value": "from_polar",
+							"label": "卷起（条 → 圆）"
+						}
+					],
+					"bindable": true
+				},
+				{
+					"id": "rotation",
+					"label": "旋转",
+					"kind": "float",
+					"default": 0.0,
+					"min": 0.0,
+					"max": 360.0,
+					"step": 1.0
+				},
+				{
+					"id": "repeat",
+					"label": "圈数重复",
+					"kind": "float",
+					"default": 1.0,
+					"min": 0.25,
+					"max": 8.0,
+					"step": 0.25,
+					"hint": "横向重复几次（接缝在右边）"
+				},
+				{
+					"id": "zoom",
+					"label": "缩放",
+					"kind": "float",
+					"default": 1.0,
+					"min": 0.1,
+					"max": 4.0,
+					"step": 0.01
+				},
+				{
+					"id": "center",
+					"label": "中心偏移",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"bindable": true,
+					"unit": "px"
+				},
+				{
+					"id": "sampling",
+					"label": "采样",
+					"kind": "enum",
+					"default": "bilinear",
+					"bindable": false,
+					"options": [
+						{
+							"value": "nearest",
+							"label": "最近邻（像素画）"
+						},
+						{
+							"value": "bilinear",
+							"label": "双线性"
+						},
+						{
+							"value": "bicubic",
+							"label": "双三次"
+						},
+						{
+							"value": "lanczos",
+							"label": "Lanczos"
+						}
+					],
+					"hint": "需要重采样时才生效（改了尺寸、或上游尺寸与目标不同）"
+				}
+			]
+		},
+		{
+			"id": "pc.tile",
+			"label": "平铺",
+			"desc": "把图重复成 N×N。开镜像后接缝是反折的，看不出重复；「错位抖动」让每格随机偏移，适合做贴纸墙、照片墙。",
+			"op": "pc.tile",
+			"inputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image",
+					"required": true
+				}
+			],
+			"outputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				}
+			],
+			"params": [
+				{
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入；只填一边则另一边按比例",
+					"bindable": false
+				},
+				{
+					"id": "repeat_x",
+					"label": "横向份数",
+					"kind": "int",
+					"default": 2,
+					"min": 1,
+					"max": 16,
+					"step": 1
+				},
+				{
+					"id": "repeat_y",
+					"label": "纵向份数",
+					"kind": "int",
+					"default": 2,
+					"min": 1,
+					"max": 16,
+					"step": 1
+				},
+				{
+					"id": "offset",
+					"label": "整体偏移",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"bindable": true,
+					"unit": "px"
+				},
+				{
+					"id": "mirror",
+					"label": "镜像拼接",
+					"kind": "bool",
+					"default": false,
+					"bindable": true
+				},
+				{
+					"id": "random_shift",
+					"label": "错位抖动",
+					"kind": "float",
+					"default": 0.0,
+					"min": 0.0,
+					"max": 1.0,
+					"step": 0.01
+				},
+				{
+					"id": "seed",
+					"label": "随机种子",
+					"kind": "int",
+					"default": 3,
+					"min": 0,
+					"max": 999,
+					"step": 1
+				},
+				{
+					"id": "sampling",
+					"label": "采样",
+					"kind": "enum",
+					"default": "bilinear",
+					"bindable": false,
+					"options": [
+						{
+							"value": "nearest",
+							"label": "最近邻（像素画）"
+						},
+						{
+							"value": "bilinear",
+							"label": "双线性"
+						},
+						{
+							"value": "bicubic",
+							"label": "双三次"
+						},
+						{
+							"value": "lanczos",
+							"label": "Lanczos"
+						}
+					],
+					"hint": "需要重采样时才生效（改了尺寸、或上游尺寸与目标不同）"
+				}
+			]
+		},
+		{
+			"id": "pc.displace",
+			"label": "置换",
+			"desc": "用第二张图（噪声、渐变、另一张素材）当位移场推第一张图。「看图推图」是液体、热浪、布料褶皱的共同做法。",
+			"op": "pc.displace",
+			"inputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image",
+					"required": true
+				},
+				{
+					"id": "map",
+					"label": "位移图",
+					"type": "image",
+					"required": false
+				}
+			],
+			"outputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				}
+			],
+			"params": [
+				{
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入；只填一边则另一边按比例",
+					"bindable": false
+				},
+				{
+					"id": "amount",
+					"label": "位移量",
+					"kind": "float",
+					"default": 12.0,
+					"min": 0.0,
+					"max": 256.0,
+					"step": 0.5,
+					"hint": "最多推多少像素",
+					"unit": "px"
+				},
+				{
+					"id": "channel",
+					"label": "读哪个通道",
+					"kind": "enum",
+					"default": "rg",
+					"options": [
+						{
+							"value": "rg",
+							"label": "红=横 / 绿=纵（推荐）"
+						},
+						{
+							"value": "luma",
+							"label": "亮度（斜向推）"
+						},
+						{
+							"value": "r",
+							"label": "红（横向）"
+						},
+						{
+							"value": "g",
+							"label": "绿（纵向）"
+						},
+						{
+							"value": "b",
+							"label": "蓝（斜向）"
+						}
+					],
+					"bindable": true
+				},
+				{
+					"id": "map_scale",
+					"label": "位移图缩放",
+					"kind": "float",
+					"default": 1.0,
+					"min": 0.05,
+					"max": 8.0,
+					"step": 0.01,
+					"hint": "大于 1 = 放大位移图（位移更缓）"
+				},
+				{
+					"id": "wrap",
+					"label": "循环取像素",
+					"kind": "bool",
+					"default": false,
+					"bindable": true
+				},
+				{
+					"id": "sampling",
+					"label": "采样",
+					"kind": "enum",
+					"default": "bilinear",
+					"bindable": false,
+					"options": [
+						{
+							"value": "nearest",
+							"label": "最近邻（像素画）"
+						},
+						{
+							"value": "bilinear",
+							"label": "双线性"
+						},
+						{
+							"value": "bicubic",
+							"label": "双三次"
+						},
+						{
+							"value": "lanczos",
+							"label": "Lanczos"
+						}
+					],
+					"hint": "需要重采样时才生效（改了尺寸、或上游尺寸与目标不同）"
+				}
+			]
+		},
+		{
+			"id": "pc.bend",
+			"label": "弯曲 / 扭转",
+			"desc": "三个变形装在一个节点里：弯曲把画面沿抛物线拱起，扭转按半径拧，收缩把中心吸进来或推出去。",
+			"op": "pc.bend",
+			"inputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image",
+					"required": true
+				}
+			],
+			"outputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				}
+			],
+			"params": [
+				{
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入；只填一边则另一边按比例",
+					"bindable": false
+				},
+				{
+					"id": "bend",
+					"label": "弯曲",
+					"kind": "float",
+					"default": 0.35,
+					"min": -2.0,
+					"max": 2.0,
+					"step": 0.01,
+					"hint": "正负决定拱起方向；0 = 不弯"
+				},
+				{
+					"id": "axis",
+					"label": "弯曲方向",
+					"kind": "enum",
+					"default": "x",
+					"options": [
+						{
+							"value": "x",
+							"label": "左右弯（上下拱）"
+						},
+						{
+							"value": "y",
+							"label": "上下弯（左右拱）"
+						}
+					],
+					"bindable": true
+				},
+				{
+					"id": "twist",
+					"label": "扭转",
+					"kind": "float",
+					"default": 0.0,
+					"min": -360.0,
+					"max": 360.0,
+					"step": 1.0,
+					"hint": "边缘比中心拧得多"
+				},
+				{
+					"id": "pinch",
+					"label": "收缩 / 膨胀",
+					"kind": "float",
+					"default": 0.0,
+					"min": -0.9,
+					"max": 2.0,
+					"step": 0.01,
+					"hint": "正 = 往中心吸，负 = 往外撑"
+				},
+				{
+					"id": "center",
+					"label": "中心偏移",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"bindable": true,
+					"unit": "px"
+				},
+				{
+					"id": "wrap",
+					"label": "循环取像素",
+					"kind": "bool",
+					"default": false,
+					"bindable": true
+				},
+				{
+					"id": "sampling",
+					"label": "采样",
+					"kind": "enum",
+					"default": "bilinear",
+					"bindable": false,
+					"options": [
+						{
+							"value": "nearest",
+							"label": "最近邻（像素画）"
+						},
+						{
+							"value": "bilinear",
+							"label": "双线性"
+						},
+						{
+							"value": "bicubic",
+							"label": "双三次"
+						},
+						{
+							"value": "lanczos",
+							"label": "Lanczos"
+						}
+					],
+					"hint": "需要重采样时才生效（改了尺寸、或上游尺寸与目标不同）"
+				}
+			]
+		},
+		{
+			"id": "pc.warp4",
+			"label": "四角变形",
+			"desc": "拖四个角把整张图做透视变形（投影变换，不是仿射）。做屏幕、海报、地砖的「贴在平面上」效果。",
+			"op": "pc.warp4",
+			"inputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image",
+					"required": true
+				}
+			],
+			"outputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				}
+			],
+			"params": [
+				{
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入；只填一边则另一边按比例",
+					"bindable": false
+				},
+				{
+					"id": "corner_tl",
+					"label": "左上角位移",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"bindable": true,
+					"unit": "px"
+				},
+				{
+					"id": "corner_tr",
+					"label": "右上角位移",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"bindable": true,
+					"unit": "px"
+				},
+				{
+					"id": "corner_br",
+					"label": "右下角位移",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"bindable": true,
+					"unit": "px"
+				},
+				{
+					"id": "corner_bl",
+					"label": "左下角位移",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"bindable": true,
+					"unit": "px"
+				},
+				{
+					"id": "wrap",
+					"label": "循环取像素",
+					"kind": "bool",
+					"default": false,
+					"bindable": true
+				},
+				{
+					"id": "sampling",
+					"label": "采样",
+					"kind": "enum",
+					"default": "bilinear",
+					"bindable": false,
+					"options": [
+						{
+							"value": "nearest",
+							"label": "最近邻（像素画）"
+						},
+						{
+							"value": "bilinear",
+							"label": "双线性"
+						},
+						{
+							"value": "bicubic",
+							"label": "双三次"
+						},
+						{
+							"value": "lanczos",
+							"label": "Lanczos"
+						}
+					],
+					"hint": "需要重采样时才生效（改了尺寸、或上游尺寸与目标不同）"
+				}
+			]
+		},
+		{
+			"id": "pc.flow",
+			"label": "流动 / 液化",
+			"desc": "用内部噪声把像素推来推去：静态是一张「被揉过」的图，打开流动就是水波、热浪、油画笔触。",
+			"op": "pc.flow",
+			"inputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image",
+					"required": true
+				}
+			],
+			"outputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				}
+			],
+			"params": [
+				{
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入；只填一边则另一边按比例",
+					"bindable": false
+				},
+				{
+					"id": "amount",
+					"label": "流动幅度",
+					"kind": "float",
+					"default": 16.0,
+					"min": 0.0,
+					"max": 128.0,
+					"step": 0.5,
+					"unit": "px"
+				},
+				{
+					"id": "scale",
+					"label": "流动尺度",
+					"kind": "float",
+					"default": 48.0,
+					"min": 2.0,
+					"max": 512.0,
+					"step": 1.0,
+					"hint": "越大越像整体漂移，越小越像抖动",
+					"unit": "px"
+				},
+				{
+					"id": "octaves",
+					"label": "细节层数",
+					"kind": "int",
+					"default": 2,
+					"min": 1,
+					"max": 5,
+					"step": 1
+				},
+				{
+					"id": "animate",
+					"label": "随时间流动",
+					"kind": "bool",
+					"default": true,
+					"bindable": true
+				},
+				{
+					"id": "wrap",
+					"label": "循环取像素",
+					"kind": "bool",
+					"default": false,
+					"bindable": true
+				},
+				{
+					"id": "seed",
+					"label": "随机种子",
+					"kind": "int",
+					"default": 23,
+					"min": 0,
+					"max": 999,
+					"step": 1
+				},
+				{
+					"id": "sampling",
+					"label": "采样",
+					"kind": "enum",
+					"default": "bilinear",
+					"bindable": false,
+					"options": [
+						{
+							"value": "nearest",
+							"label": "最近邻（像素画）"
+						},
+						{
+							"value": "bilinear",
+							"label": "双线性"
+						},
+						{
+							"value": "bicubic",
+							"label": "双三次"
+						},
+						{
+							"value": "lanczos",
+							"label": "Lanczos"
+						}
+					],
+					"hint": "需要重采样时才生效（改了尺寸、或上游尺寸与目标不同）"
+				}
+			]
+		},
+		{
+			"id": "pc.normal_light",
+			"label": "高度打光",
+			"desc": "把灰度当高度、算出法线、打一盏方向光。材质节点后面接它，平面花纹立刻有厚度；第二路可以单独接一张高度图。",
+			"op": "pc.normal_light",
+			"inputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image",
+					"required": true
+				},
+				{
+					"id": "height",
+					"label": "高度图",
+					"type": "image",
+					"required": false
+				}
+			],
+			"outputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				}
+			],
+			"params": [
+				{
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入；只填一边则另一边按比例",
+					"bindable": false
+				},
+				{
+					"id": "angle",
+					"label": "光照方向",
+					"kind": "float",
+					"default": 135.0,
+					"min": 0.0,
+					"max": 360.0,
+					"step": 1.0,
+					"hint": "0 = 右，90 = 上，180 = 左"
+				},
+				{
+					"id": "elevation",
+					"label": "光照高度角",
+					"kind": "float",
+					"default": 45.0,
+					"min": 0.0,
+					"max": 89.9,
+					"step": 1.0,
+					"hint": "越小越侧，阴影越硬"
+				},
+				{
+					"id": "depth",
+					"label": "起伏强度",
+					"kind": "float",
+					"default": 2.0,
+					"min": 0.0,
+					"max": 16.0,
+					"step": 0.1,
+					"hint": "0 = 平的（等于原图）"
+				},
+				{
+					"id": "specular",
+					"label": "高光",
+					"kind": "float",
+					"default": 0.6,
+					"min": 0.0,
+					"max": 4.0,
+					"step": 0.01
+				},
+				{
+					"id": "ambient",
+					"label": "环境光",
+					"kind": "float",
+					"default": 0.35,
+					"min": 0.0,
+					"max": 1.0,
+					"step": 0.01,
+					"hint": "阴影里还剩多少亮度"
+				},
+				{
+					"id": "smooth",
+					"label": "高度柔化",
+					"kind": "int",
+					"default": 1,
+					"min": 0,
+					"max": 16,
+					"step": 1,
+					"hint": "先糊一下高度再求导：压掉噪点造成的尖刺",
+					"unit": "px"
+				},
+				{
+					"id": "invert",
+					"label": "反相高度",
+					"kind": "bool",
+					"default": false,
+					"bindable": true,
+					"hint": "亮的地方变成凹的"
+				},
+				{
+					"id": "color",
+					"label": "光色",
+					"kind": "color",
+					"default": "#fffaf0",
+					"bindable": true
+				},
+				{
+					"id": "opacity",
+					"label": "不透明度",
+					"kind": "float",
+					"default": 1.0,
+					"min": 0.0,
+					"max": 1.0,
+					"step": 0.01
+				},
+				{
+					"id": "sampling",
+					"label": "采样",
+					"kind": "enum",
+					"default": "bilinear",
+					"bindable": false,
+					"options": [
+						{
+							"value": "nearest",
+							"label": "最近邻（像素画）"
+						},
+						{
+							"value": "bilinear",
+							"label": "双线性"
+						},
+						{
+							"value": "bicubic",
+							"label": "双三次"
+						},
+						{
+							"value": "lanczos",
+							"label": "Lanczos"
+						}
+					],
+					"hint": "需要重采样时才生效（改了尺寸、或上游尺寸与目标不同）"
+				}
+			]
+		},
+		{
+			"id": "pc.shape_pro",
+			"label": "形状 Pro",
+			"desc": "六种轮廓（圆角矩形/椭圆/超椭圆/正多边形/星形/圆环）共用一套填充 + 描边 + 羽化，填充可以走两色渐变。做徽章、按钮、贴纸底。",
+			"op": "pc.shape_pro",
+			"inputs": [],
+			"outputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				}
+			],
+			"params": [
+				{
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入；只填一边则另一边按比例",
+					"bindable": false
+				},
+				{
+					"id": "shape",
+					"label": "轮廓",
+					"kind": "enum",
+					"default": "rect",
+					"options": [
+						{
+							"value": "rect",
+							"label": "矩形（可圆角）"
+						},
+						{
+							"value": "ellipse",
+							"label": "椭圆"
+						},
+						{
+							"value": "superellipse",
+							"label": "超椭圆（方圆之间）"
+						},
+						{
+							"value": "polygon",
+							"label": "正多边形"
+						},
+						{
+							"value": "star",
+							"label": "星形"
+						},
+						{
+							"value": "ring",
+							"label": "圆环"
+						}
+					],
+					"bindable": true
+				},
+				{
+					"id": "size",
+					"label": "大小",
+					"kind": "vec2",
+					"default": [
+						120,
+						120
+					],
+					"bindable": true,
+					"unit": "px"
+				},
+				{
+					"id": "center",
+					"label": "中心偏移",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"bindable": true,
+					"hint": "相对画布中心",
+					"unit": "px"
+				},
+				{
+					"id": "rotation",
+					"label": "旋转",
+					"kind": "float",
+					"default": 0.0,
+					"min": 0.0,
+					"max": 360.0,
+					"step": 1.0
+				},
+				{
+					"id": "roundness",
+					"label": "圆角",
+					"kind": "float",
+					"default": 0.0,
+					"min": 0.0,
+					"max": 1.0,
+					"step": 0.01,
+					"hint": "只对矩形有效"
+				},
+				{
+					"id": "sides",
+					"label": "边数 / 角数",
+					"kind": "int",
+					"default": 5,
+					"min": 3,
+					"max": 24,
+					"step": 1
+				},
+				{
+					"id": "inner",
+					"label": "内径比例",
+					"kind": "float",
+					"default": 0.45,
+					"min": 0.0,
+					"max": 1.0,
+					"step": 0.01,
+					"hint": "星形的内角、圆环的内径"
+				},
+				{
+					"id": "exponent",
+					"label": "超椭圆指数",
+					"kind": "float",
+					"default": 4.0,
+					"min": 0.5,
+					"max": 12.0,
+					"step": 0.1,
+					"hint": "2 = 椭圆，越大越接近方形"
+				},
+				{
+					"id": "feather",
+					"label": "边缘羽化",
+					"kind": "float",
+					"default": 1.0,
+					"min": 0.0,
+					"max": 32.0,
+					"step": 0.1,
+					"unit": "px"
+				},
+				{
+					"id": "color_fill",
+					"label": "填充色",
+					"kind": "color",
+					"default": "#ffd166",
+					"bindable": true
+				},
+				{
+					"id": "color_fill2",
+					"label": "填充渐变色",
+					"kind": "color",
+					"default": "#ef476f",
+					"bindable": true
+				},
+				{
+					"id": "gradient_angle",
+					"label": "渐变方向",
+					"kind": "float",
+					"default": 90.0,
+					"min": 0.0,
+					"max": 360.0,
+					"step": 1.0
+				},
+				{
+					"id": "stroke_width",
+					"label": "描边宽度",
+					"kind": "float",
+					"default": 0.0,
+					"min": 0.0,
+					"max": 64.0,
+					"step": 0.5,
+					"hint": "0 = 不描边",
+					"unit": "px"
+				},
+				{
+					"id": "color_stroke",
+					"label": "描边色",
+					"kind": "color",
+					"default": "#ffffff",
+					"bindable": true
+				},
+				{
+					"id": "invert",
+					"label": "反相（挖空）",
+					"kind": "bool",
+					"default": false,
+					"bindable": true,
+					"hint": "把形状变成「中间透明」的镂空"
+				},
+				{
+					"id": "opacity",
+					"label": "不透明度",
+					"kind": "float",
+					"default": 1.0,
+					"min": 0.0,
+					"max": 1.0,
+					"step": 0.01
+				},
+				{
+					"id": "sampling",
+					"label": "采样",
+					"kind": "enum",
+					"default": "bilinear",
+					"bindable": false,
+					"options": [
+						{
+							"value": "nearest",
+							"label": "最近邻（像素画）"
+						},
+						{
+							"value": "bilinear",
+							"label": "双线性"
+						},
+						{
+							"value": "bicubic",
+							"label": "双三次"
+						},
+						{
+							"value": "lanczos",
+							"label": "Lanczos"
+						}
+					],
+					"hint": "需要重采样时才生效（改了尺寸、或上游尺寸与目标不同）"
+				}
+			]
+		},
+		{
+			"id": "pc.particles",
+			"label": "粒子",
+			"desc": "一个发射器 + 重力/风/阻力/湍流 + 生命周期内的尺寸与颜色变化。位置是时间的纯函数，所以同一帧算两次一定一样（缓存与导出才对得上）。",
+			"op": "pc.particles",
+			"inputs": [],
+			"outputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				}
+			],
+			"params": [
+				{
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入；只填一边则另一边按比例",
+					"bindable": false
+				},
+				{
+					"id": "count",
+					"label": "粒子数",
+					"kind": "int",
+					"default": 140,
+					"min": 1,
+					"max": 4000,
+					"step": 1
+				},
+				{
+					"id": "emitter",
+					"label": "发射点",
+					"kind": "vec2",
+					"default": [
+						0,
+						30
+					],
+					"bindable": true,
+					"hint": "相对画布中心",
+					"unit": "px"
+				},
+				{
+					"id": "emit_radius",
+					"label": "发射半径",
+					"kind": "float",
+					"default": 6.0,
+					"min": 0.0,
+					"max": 128.0,
+					"step": 0.5,
+					"hint": "在圆内随机出生",
+					"unit": "px"
+				},
+				{
+					"id": "direction",
+					"label": "喷射方向",
+					"kind": "float",
+					"default": -90.0,
+					"min": -180.0,
+					"max": 180.0,
+					"step": 1.0,
+					"hint": "-90 = 向上"
+				},
+				{
+					"id": "spread",
+					"label": "扩散角",
+					"kind": "float",
+					"default": 45.0,
+					"min": 0.0,
+					"max": 360.0,
+					"step": 1.0,
+					"hint": "以喷射方向为中心的扇形宽度"
+				},
+				{
+					"id": "speed",
+					"label": "初速度",
+					"kind": "float",
+					"default": 48.0,
+					"min": 0.0,
+					"max": 512.0,
+					"step": 1.0,
+					"unit": "px"
+				},
+				{
+					"id": "speed_var",
+					"label": "速度随机",
+					"kind": "float",
+					"default": 0.4,
+					"min": 0.0,
+					"max": 1.0,
+					"step": 0.01
+				},
+				{
+					"id": "gravity",
+					"label": "重力",
+					"kind": "vec2",
+					"default": [
+						0,
+						90
+					],
+					"bindable": true,
+					"hint": "像素/秒²；y 向下为正",
+					"unit": "px"
+				},
+				{
+					"id": "wind",
+					"label": "风",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"bindable": true,
+					"hint": "像素/秒²",
+					"unit": "px"
+				},
+				{
+					"id": "drag",
+					"label": "阻力",
+					"kind": "float",
+					"default": 0.4,
+					"min": 0.0,
+					"max": 8.0,
+					"step": 0.01,
+					"hint": "越大越快停住"
+				},
+				{
+					"id": "turbulence",
+					"label": "湍流摆动",
+					"kind": "float",
+					"default": 0.0,
+					"min": 0.0,
+					"max": 64.0,
+					"step": 0.5,
+					"hint": "让轨迹左右飘，不像抛物线",
+					"unit": "px"
+				},
+				{
+					"id": "lifetime",
+					"label": "寿命",
+					"kind": "float",
+					"default": 1.6,
+					"min": 0.05,
+					"max": 12.0,
+					"step": 0.05,
+					"hint": "秒。每颗粒子按这个周期循环"
+				},
+				{
+					"id": "size",
+					"label": "初始大小",
+					"kind": "float",
+					"default": 3.0,
+					"min": 0.2,
+					"max": 32.0,
+					"step": 0.1,
+					"unit": "px"
+				},
+				{
+					"id": "size_end",
+					"label": "末尾大小",
+					"kind": "float",
+					"default": 0.6,
+					"min": 0.0,
+					"max": 32.0,
+					"step": 0.1,
+					"unit": "px"
+				},
+				{
+					"id": "color_start",
+					"label": "出生颜色",
+					"kind": "color",
+					"default": "#ffd166",
+					"bindable": true
+				},
+				{
+					"id": "color_end",
+					"label": "死亡颜色",
+					"kind": "color",
+					"default": "#ff2d55",
+					"bindable": true
+				},
+				{
+					"id": "shape",
+					"label": "粒子形状",
+					"kind": "enum",
+					"default": "dot",
+					"options": [
+						{
+							"value": "dot",
+							"label": "圆点"
+						},
+						{
+							"value": "streak",
+							"label": "拖尾"
+						},
+						{
+							"value": "spark",
+							"label": "星芒"
+						},
+						{
+							"value": "ring",
+							"label": "圆环"
+						}
+					],
+					"bindable": true
+				},
+				{
+					"id": "softness",
+					"label": "边缘柔化",
+					"kind": "float",
+					"default": 0.6,
+					"min": 0.02,
+					"max": 4.0,
+					"step": 0.01
+				},
+				{
+					"id": "blend",
+					"label": "堆积方式",
+					"kind": "enum",
+					"default": "add",
+					"options": [
+						{
+							"value": "add",
+							"label": "加法（发光）"
+						},
+						{
+							"value": "normal",
+							"label": "正常（实心）"
+						}
+					],
+					"bindable": true
+				},
+				{
+					"id": "opacity",
+					"label": "不透明度",
+					"kind": "float",
+					"default": 1.0,
+					"min": 0.0,
+					"max": 1.0,
+					"step": 0.01
+				},
+				{
+					"id": "animate",
+					"label": "随时间运动",
+					"kind": "bool",
+					"default": true,
+					"bindable": true
+				},
+				{
+					"id": "seed",
+					"label": "随机种子",
+					"kind": "int",
+					"default": 17,
+					"min": 0,
+					"max": 999,
+					"step": 1
+				},
+				{
+					"id": "sampling",
+					"label": "采样",
+					"kind": "enum",
+					"default": "bilinear",
+					"bindable": false,
+					"options": [
+						{
+							"value": "nearest",
+							"label": "最近邻（像素画）"
+						},
+						{
+							"value": "bilinear",
+							"label": "双线性"
+						},
+						{
+							"value": "bicubic",
+							"label": "双三次"
+						},
+						{
+							"value": "lanczos",
+							"label": "Lanczos"
+						}
+					],
+					"hint": "需要重采样时才生效（改了尺寸、或上游尺寸与目标不同）"
+				}
+			]
+		}
+	]
+}

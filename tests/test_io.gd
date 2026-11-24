@@ -351,15 +351,15 @@ func _test_examples() -> void:
 				_check(not String(doc.get("output", "")).is_empty(), "%s 指定了输出节点" % file)
 	_check(checked >= 5, "示例工程数量（%d）" % checked)
 
-	# 示范工程包：要能解包回同一份图，素材也要跟着走。
-	var proj := "res://examples/demo/示范工程.fxproj"
+	# 测试工程包：要能解包回同一份图，素材也要跟着走。
+	var proj := "res://examples/demo/测试工程.fxproj"
 	if FileAccess.file_exists(proj):
 		var loaded := FxProjectArchive.read_zip(proj)
-		_check(bool(loaded.get("ok", false)), "示范工程包能打开")
+		_check(bool(loaded.get("ok", false)), "测试工程包能打开")
 		var packed_doc: Dictionary = loaded.get("doc", {})
-		_check((packed_doc.get("nodes", []) as Array).size() > 50, "示范工程包里带着整张图（%d 节点）"
+		_check((packed_doc.get("nodes", []) as Array).size() > 15, "测试工程包里带着整张图（%d 节点）"
 			% (packed_doc.get("nodes", []) as Array).size())
-		_check((loaded.get("extracted_assets", []) as Array).size() >= 2, "示范工程包带着外部素材")
+		_check((loaded.get("extracted_assets", []) as Array).size() >= 2, "测试工程包带着外部素材")
 
 
 func _example_problems(doc: Dictionary) -> Array[String]:

@@ -1,0 +1,5548 @@
+{
+	"edges": [
+		{
+			"from": "src_sheet",
+			"from_port": "image",
+			"to": "prev_src_sheet",
+			"to_port": "image"
+		},
+		{
+			"from": "src_png",
+			"from_port": "image",
+			"to": "prev_src_png",
+			"to_port": "image"
+		},
+		{
+			"from": "pose_2d",
+			"from_port": "image",
+			"to": "prev_pose_2d",
+			"to_port": "image"
+		},
+		{
+			"from": "gen_noise",
+			"from_port": "image",
+			"to": "gen_ramp",
+			"to_port": "image"
+		},
+		{
+			"from": "gen_grad",
+			"from_port": "image",
+			"to": "gen_sky",
+			"to_port": "a"
+		},
+		{
+			"from": "gen_stars",
+			"from_port": "image",
+			"to": "gen_sky",
+			"to_port": "b"
+		},
+		{
+			"from": "gen_sky",
+			"from_port": "image",
+			"to": "prev_gen_sky",
+			"to_port": "image"
+		},
+		{
+			"from": "gen_shape",
+			"from_port": "image",
+			"to": "prev_gen_shape",
+			"to_port": "image"
+		},
+		{
+			"from": "gen_ramp",
+			"from_port": "image",
+			"to": "prev_gen_ramp",
+			"to_port": "image"
+		},
+		{
+			"from": "src_png",
+			"from_port": "image",
+			"to": "flt_blur",
+			"to_port": "image"
+		},
+		{
+			"from": "flt_blur",
+			"from_port": "image",
+			"to": "flt_invert",
+			"to_port": "image"
+		},
+		{
+			"from": "flt_invert",
+			"from_port": "image",
+			"to": "flt_levels",
+			"to_port": "image"
+		},
+		{
+			"from": "flt_levels",
+			"from_port": "image",
+			"to": "flt_thresh",
+			"to_port": "image"
+		},
+		{
+			"from": "flt_thresh",
+			"from_port": "image",
+			"to": "flt_tint",
+			"to_port": "image"
+		},
+		{
+			"from": "src_sheet",
+			"from_port": "image",
+			"to": "flt_bloom",
+			"to_port": "image"
+		},
+		{
+			"from": "flt_bloom",
+			"from_port": "image",
+			"to": "flt_glow",
+			"to_port": "image"
+		},
+		{
+			"from": "flt_glow",
+			"from_port": "image",
+			"to": "flt_outline",
+			"to_port": "image"
+		},
+		{
+			"from": "flt_outline",
+			"from_port": "image",
+			"to": "flt_shadow",
+			"to_port": "image"
+		},
+		{
+			"from": "flt_shadow",
+			"from_port": "image",
+			"to": "flt_masked",
+			"to_port": "image"
+		},
+		{
+			"from": "flt_mask_src",
+			"from_port": "image",
+			"to": "flt_masked",
+			"to_port": "mask"
+		},
+		{
+			"from": "flt_masked",
+			"from_port": "image",
+			"to": "flt_mix",
+			"to_port": "a"
+		},
+		{
+			"from": "flt_tint",
+			"from_port": "image",
+			"to": "flt_mix",
+			"to_port": "b"
+		},
+		{
+			"from": "flt_mix",
+			"from_port": "image",
+			"to": "prev_flt_mix",
+			"to_port": "image"
+		},
+		{
+			"from": "src_png",
+			"from_port": "image",
+			"to": "col_hue",
+			"to_port": "image"
+		},
+		{
+			"from": "col_hue",
+			"from_port": "image",
+			"to": "col_duo",
+			"to_port": "image"
+		},
+		{
+			"from": "col_duo",
+			"from_port": "image",
+			"to": "col_poster",
+			"to_port": "image"
+		},
+		{
+			"from": "col_poster",
+			"from_port": "image",
+			"to": "ton_curves",
+			"to_port": "image"
+		},
+		{
+			"from": "ton_curves",
+			"from_port": "image",
+			"to": "ton_levels",
+			"to_port": "image"
+		},
+		{
+			"from": "ton_levels",
+			"from_port": "image",
+			"to": "ton_temp",
+			"to_port": "image"
+		},
+		{
+			"from": "ton_temp",
+			"from_port": "image",
+			"to": "ton_split",
+			"to_port": "image"
+		},
+		{
+			"from": "ton_split",
+			"from_port": "image",
+			"to": "ton_palette",
+			"to_port": "image"
+		},
+		{
+			"from": "ton_palette",
+			"from_port": "image",
+			"to": "sty_cartoon",
+			"to_port": "image"
+		},
+		{
+			"from": "sty_cartoon",
+			"from_port": "image",
+			"to": "sty_edges",
+			"to_port": "image"
+		},
+		{
+			"from": "sty_edges",
+			"from_port": "image",
+			"to": "sty_halftone",
+			"to_port": "image"
+		},
+		{
+			"from": "sty_halftone",
+			"from_port": "image",
+			"to": "sty_emboss",
+			"to_port": "image"
+		},
+		{
+			"from": "sty_emboss",
+			"from_port": "image",
+			"to": "sty_grain",
+			"to_port": "image"
+		},
+		{
+			"from": "sty_grain",
+			"from_port": "image",
+			"to": "prev_sty_grain",
+			"to_port": "image"
+		},
+		{
+			"from": "key_green",
+			"from_port": "image",
+			"to": "key_plate",
+			"to_port": "a"
+		},
+		{
+			"from": "key_subject",
+			"from_port": "image",
+			"to": "key_plate",
+			"to_port": "b"
+		},
+		{
+			"from": "key_plate",
+			"from_port": "image",
+			"to": "key_chroma",
+			"to_port": "image"
+		},
+		{
+			"from": "key_chroma",
+			"from_port": "image",
+			"to": "key_clean",
+			"to_port": "image"
+		},
+		{
+			"from": "key_plate",
+			"from_port": "image",
+			"to": "key_range",
+			"to_port": "image"
+		},
+		{
+			"from": "key_plate",
+			"from_port": "image",
+			"to": "key_luma",
+			"to_port": "image"
+		},
+		{
+			"from": "key_luma",
+			"from_port": "image",
+			"to": "key_despill",
+			"to_port": "image"
+		},
+		{
+			"from": "key_plate",
+			"from_port": "image",
+			"to": "ch_extract",
+			"to_port": "image"
+		},
+		{
+			"from": "src_png",
+			"from_port": "image",
+			"to": "ch_combine",
+			"to_port": "r"
+		},
+		{
+			"from": "src_sheet",
+			"from_port": "image",
+			"to": "ch_combine",
+			"to_port": "g"
+		},
+		{
+			"from": "src_tex",
+			"from_port": "image",
+			"to": "ch_combine",
+			"to_port": "b"
+		},
+		{
+			"from": "key_clean",
+			"from_port": "image",
+			"to": "ch_combine",
+			"to_port": "a"
+		},
+		{
+			"from": "msk_rect",
+			"from_port": "image",
+			"to": "msk_feather",
+			"to_port": "image"
+		},
+		{
+			"from": "msk_feather",
+			"from_port": "image",
+			"to": "msk_bool",
+			"to_port": "a"
+		},
+		{
+			"from": "key_chroma",
+			"from_port": "image",
+			"to": "msk_bool",
+			"to_port": "b"
+		},
+		{
+			"from": "msk_bool",
+			"from_port": "image",
+			"to": "prev_msk_bool",
+			"to_port": "image"
+		},
+		{
+			"from": "ch_combine",
+			"from_port": "image",
+			"to": "prev_ch_combine",
+			"to_port": "image"
+		},
+		{
+			"from": "key_clean",
+			"from_port": "image",
+			"to": "prev_key_clean",
+			"to_port": "image"
+		},
+		{
+			"from": "src_png",
+			"from_port": "image",
+			"to": "dst_wave",
+			"to_port": "image"
+		},
+		{
+			"from": "dst_wave",
+			"from_port": "image",
+			"to": "dst_swirl",
+			"to_port": "image"
+		},
+		{
+			"from": "dst_swirl",
+			"from_port": "image",
+			"to": "dst_ripple",
+			"to_port": "image"
+		},
+		{
+			"from": "src_sheet",
+			"from_port": "image",
+			"to": "dst_pixelate",
+			"to_port": "image"
+		},
+		{
+			"from": "src_sheet",
+			"from_port": "image",
+			"to": "dst_mirror",
+			"to_port": "image"
+		},
+		{
+			"from": "dst_ripple",
+			"from_port": "image",
+			"to": "prev_dst_ripple",
+			"to_port": "image"
+		},
+		{
+			"from": "dst_mirror",
+			"from_port": "image",
+			"to": "prev_dst_mirror",
+			"to_port": "image"
+		},
+		{
+			"from": "sop_a_ring",
+			"from_port": "geo",
+			"to": "sop_a_copy",
+			"to_port": "points"
+		},
+		{
+			"from": "sop_a_petal",
+			"from_port": "geo",
+			"to": "sop_a_copy",
+			"to_port": "source"
+		},
+		{
+			"from": "sop_a_copy",
+			"from_port": "geo",
+			"to": "sop_a_render",
+			"to_port": "geo"
+		},
+		{
+			"from": "sop_a_render",
+			"from_port": "image",
+			"to": "prev_sop_a_render",
+			"to_port": "image"
+		},
+		{
+			"from": "sop_b_path",
+			"from_port": "geo",
+			"to": "sop_b_res",
+			"to_port": "geo"
+		},
+		{
+			"from": "sop_b_res",
+			"from_port": "geo",
+			"to": "sop_b_trail",
+			"to_port": "geo"
+		},
+		{
+			"from": "sop_b_trail",
+			"from_port": "geo",
+			"to": "sop_b_render",
+			"to_port": "geo"
+		},
+		{
+			"from": "sop_b_render",
+			"from_port": "image",
+			"to": "prev_sop_b_render",
+			"to_port": "image"
+		},
+		{
+			"from": "sop_c_spiral",
+			"from_port": "geo",
+			"to": "sop_c_sort",
+			"to_port": "geo"
+		},
+		{
+			"from": "sop_c_sort",
+			"from_port": "geo",
+			"to": "sop_c_grow",
+			"to_port": "geo"
+		},
+		{
+			"from": "sop_c_grow",
+			"from_port": "geo",
+			"to": "sop_c_render",
+			"to_port": "geo"
+		},
+		{
+			"from": "sop_c_render",
+			"from_port": "image",
+			"to": "prev_sop_c_render",
+			"to_port": "image"
+		},
+		{
+			"from": "sop_d_grid",
+			"from_port": "geo",
+			"to": "sop_d_noise",
+			"to_port": "geo"
+		},
+		{
+			"from": "sop_d_noise",
+			"from_port": "geo",
+			"to": "sop_d_render",
+			"to_port": "geo"
+		},
+		{
+			"from": "sop_d_render",
+			"from_port": "image",
+			"to": "prev_sop_d_render",
+			"to_port": "image"
+		},
+		{
+			"from": "src_png",
+			"from_port": "image",
+			"to": "sop_e_scatter",
+			"to_port": "mask"
+		},
+		{
+			"from": "sop_e_scatter",
+			"from_port": "geo",
+			"to": "sop_e_rand",
+			"to_port": "geo"
+		},
+		{
+			"from": "sop_e_rand",
+			"from_port": "geo",
+			"to": "sop_e_ramp",
+			"to_port": "geo"
+		},
+		{
+			"from": "sop_e_ramp",
+			"from_port": "geo",
+			"to": "sop_e_stamp",
+			"to_port": "geo"
+		},
+		{
+			"from": "src_tex",
+			"from_port": "image",
+			"to": "sop_e_stamp",
+			"to_port": "image"
+		},
+		{
+			"from": "sop_e_stamp",
+			"from_port": "image",
+			"to": "prev_sop_e_stamp",
+			"to_port": "image"
+		},
+		{
+			"from": "sop_f_ring",
+			"from_port": "geo",
+			"to": "sop_f_warp",
+			"to_port": "geo"
+		},
+		{
+			"from": "gen_noise",
+			"from_port": "image",
+			"to": "sop_f_warp",
+			"to_port": "image"
+		},
+		{
+			"from": "sop_f_warp",
+			"from_port": "geo",
+			"to": "sop_f_smooth",
+			"to_port": "geo"
+		},
+		{
+			"from": "sop_f_smooth",
+			"from_port": "geo",
+			"to": "sop_f_render",
+			"to_port": "geo"
+		},
+		{
+			"from": "sop_f_render",
+			"from_port": "image",
+			"to": "prev_sop_f_render",
+			"to_port": "image"
+		},
+		{
+			"from": "sop_g_line",
+			"from_port": "geo",
+			"to": "sop_g_merge",
+			"to_port": "geo_a"
+		},
+		{
+			"from": "sop_g_circle",
+			"from_port": "geo",
+			"to": "sop_g_merge",
+			"to_port": "geo_b"
+		},
+		{
+			"from": "sop_g_merge",
+			"from_port": "geo",
+			"to": "sop_g_cull",
+			"to_port": "geo"
+		},
+		{
+			"from": "sop_g_cull",
+			"from_port": "geo",
+			"to": "sop_g_attract",
+			"to_port": "geo"
+		},
+		{
+			"from": "sop_g_attract",
+			"from_port": "geo",
+			"to": "sop_g_xform",
+			"to_port": "geo"
+		},
+		{
+			"from": "sop_g_xform",
+			"from_port": "geo",
+			"to": "sop_g_dist",
+			"to_port": "geo"
+		},
+		{
+			"from": "sop_g_dist",
+			"from_port": "geo",
+			"to": "sop_g_render",
+			"to_port": "geo"
+		},
+		{
+			"from": "sop_g_render",
+			"from_port": "image",
+			"to": "prev_sop_g_render",
+			"to_port": "image"
+		},
+		{
+			"from": "sop_h_grid",
+			"from_port": "geo",
+			"to": "sop_h_read",
+			"to_port": "geo"
+		},
+		{
+			"from": "src_png",
+			"from_port": "image",
+			"to": "sop_h_read",
+			"to_port": "image"
+		},
+		{
+			"from": "sop_h_read",
+			"from_port": "geo",
+			"to": "sop_h_render",
+			"to_port": "geo"
+		},
+		{
+			"from": "sop_h_render",
+			"from_port": "image",
+			"to": "prev_sop_h_render",
+			"to_port": "image"
+		},
+		{
+			"from": "src_png",
+			"from_port": "image",
+			"to": "px_mosaic",
+			"to_port": "image"
+		},
+		{
+			"from": "px_mosaic",
+			"from_port": "image",
+			"to": "px_dither",
+			"to_port": "image"
+		},
+		{
+			"from": "px_dither",
+			"from_port": "image",
+			"to": "px_crt",
+			"to_port": "image"
+		},
+		{
+			"from": "px_crt",
+			"from_port": "image",
+			"to": "prev_px_crt",
+			"to_port": "image"
+		},
+		{
+			"from": "gen_shape",
+			"from_port": "image",
+			"to": "px_art_outline",
+			"to_port": "image"
+		},
+		{
+			"from": "px_mosaic",
+			"from_port": "image",
+			"to": "px_grid",
+			"to_port": "image"
+		},
+		{
+			"from": "gen_noise",
+			"from_port": "image",
+			"to": "px_sort",
+			"to_port": "image"
+		},
+		{
+			"from": "px_art_outline",
+			"from_port": "image",
+			"to": "prev_px_art_outline",
+			"to_port": "image"
+		},
+		{
+			"from": "px_grid",
+			"from_port": "image",
+			"to": "prev_px_grid",
+			"to_port": "image"
+		},
+		{
+			"from": "px_sort",
+			"from_port": "image",
+			"to": "prev_px_sort",
+			"to_port": "image"
+		},
+		{
+			"from": "src_png",
+			"from_port": "image",
+			"to": "pxo_palette",
+			"to_port": "image"
+		},
+		{
+			"from": "pxo_palette",
+			"from_port": "image",
+			"to": "pxo_flip",
+			"to_port": "image"
+		},
+		{
+			"from": "pxo_flip",
+			"from_port": "image",
+			"to": "pxo_scale",
+			"to_port": "image"
+		},
+		{
+			"from": "pxo_scale",
+			"from_port": "image",
+			"to": "pxo_stamp",
+			"to_port": "image"
+		},
+		{
+			"from": "src_tex",
+			"from_port": "image",
+			"to": "pxo_stamp",
+			"to_port": "brush"
+		},
+		{
+			"from": "pxo_stamp",
+			"from_port": "image",
+			"to": "prev_pxo_stamp",
+			"to_port": "image"
+		},
+		{
+			"from": "pxc_clouds",
+			"from_port": "image",
+			"to": "pxc_tile",
+			"to_port": "image"
+		},
+		{
+			"from": "pxc_tile",
+			"from_port": "image",
+			"to": "pxc_light",
+			"to_port": "image"
+		},
+		{
+			"from": "pxc_light",
+			"from_port": "image",
+			"to": "prev_pxc_light",
+			"to_port": "image"
+		},
+		{
+			"from": "en_plasma",
+			"from_port": "image",
+			"to": "prev_en_plasma",
+			"to_port": "image"
+		},
+		{
+			"from": "en_vortex",
+			"from_port": "image",
+			"to": "prev_en_vortex",
+			"to_port": "image"
+		},
+		{
+			"from": "en_sparkle",
+			"from_port": "image",
+			"to": "prev_en_sparkle",
+			"to_port": "image"
+		},
+		{
+			"from": "en_smoke",
+			"from_port": "image",
+			"to": "prev_en_smoke",
+			"to_port": "image"
+		},
+		{
+			"from": "en_beam",
+			"from_port": "image",
+			"to": "prev_en_beam",
+			"to_port": "image"
+		},
+		{
+			"from": "en_orbit",
+			"from_port": "image",
+			"to": "prev_en_orbit",
+			"to_port": "image"
+		},
+		{
+			"from": "src_png",
+			"from_port": "image",
+			"to": "atm_glow",
+			"to_port": "image"
+		},
+		{
+			"from": "atm_glow",
+			"from_port": "image",
+			"to": "atm_halo",
+			"to_port": "image"
+		},
+		{
+			"from": "src_png",
+			"from_port": "image",
+			"to": "atm_star",
+			"to_port": "image"
+		},
+		{
+			"from": "atm_halo",
+			"from_port": "image",
+			"to": "prev_atm_halo",
+			"to_port": "image"
+		},
+		{
+			"from": "atm_star",
+			"from_port": "image",
+			"to": "prev_atm_star",
+			"to_port": "image"
+		},
+		{
+			"from": "gen_stars",
+			"from_port": "image",
+			"to": "atm_rays",
+			"to_port": "image"
+		},
+		{
+			"from": "atm_rays",
+			"from_port": "image",
+			"to": "atm_flare",
+			"to_port": "image"
+		},
+		{
+			"from": "src_png",
+			"from_port": "image",
+			"to": "atm_fringe",
+			"to_port": "image"
+		},
+		{
+			"from": "atm_flare",
+			"from_port": "image",
+			"to": "prev_atm_flare",
+			"to_port": "image"
+		},
+		{
+			"from": "atm_fringe",
+			"from_port": "image",
+			"to": "prev_atm_fringe",
+			"to_port": "image"
+		},
+		{
+			"from": "src_png",
+			"from_port": "image",
+			"to": "post_bloom",
+			"to_port": "image"
+		},
+		{
+			"from": "post_bloom",
+			"from_port": "image",
+			"to": "post_chroma",
+			"to_port": "image"
+		},
+		{
+			"from": "post_chroma",
+			"from_port": "image",
+			"to": "post_vignette",
+			"to_port": "image"
+		},
+		{
+			"from": "post_vignette",
+			"from_port": "image",
+			"to": "prev_post_vignette",
+			"to_port": "image"
+		},
+		{
+			"from": "src_png",
+			"from_port": "image",
+			"to": "post_soft",
+			"to_port": "image"
+		},
+		{
+			"from": "post_soft",
+			"from_port": "image",
+			"to": "post_grain",
+			"to_port": "image"
+		},
+		{
+			"from": "post_grain",
+			"from_port": "image",
+			"to": "post_leak",
+			"to_port": "image"
+		},
+		{
+			"from": "post_leak",
+			"from_port": "image",
+			"to": "prev_post_leak",
+			"to_port": "image"
+		},
+		{
+			"from": "src_png",
+			"from_port": "image",
+			"to": "post_lens",
+			"to_port": "image"
+		},
+		{
+			"from": "post_lens",
+			"from_port": "image",
+			"to": "prev_post_lens",
+			"to_port": "image"
+		},
+		{
+			"from": "src_png",
+			"from_port": "image",
+			"to": "post_sharpen",
+			"to_port": "image"
+		},
+		{
+			"from": "post_sharpen",
+			"from_port": "image",
+			"to": "prev_post_sharpen",
+			"to_port": "image"
+		},
+		{
+			"from": "src_png",
+			"from_port": "image",
+			"to": "post_scan",
+			"to_port": "image"
+		},
+		{
+			"from": "post_scan",
+			"from_port": "image",
+			"to": "prev_post_scan",
+			"to_port": "image"
+		},
+		{
+			"from": "src_png",
+			"from_port": "image",
+			"to": "gl_block",
+			"to_port": "image"
+		},
+		{
+			"from": "gl_block",
+			"from_port": "image",
+			"to": "prev_gl_block",
+			"to_port": "image"
+		},
+		{
+			"from": "src_png",
+			"from_port": "image",
+			"to": "gl_split",
+			"to_port": "image"
+		},
+		{
+			"from": "gl_split",
+			"from_port": "image",
+			"to": "prev_gl_split",
+			"to_port": "image"
+		},
+		{
+			"from": "src_png",
+			"from_port": "image",
+			"to": "gl_tear",
+			"to_port": "image"
+		},
+		{
+			"from": "gl_tear",
+			"from_port": "image",
+			"to": "prev_gl_tear",
+			"to_port": "image"
+		},
+		{
+			"from": "src_png",
+			"from_port": "image",
+			"to": "gl_mosh",
+			"to_port": "image"
+		},
+		{
+			"from": "gl_mosh",
+			"from_port": "image",
+			"to": "prev_gl_mosh",
+			"to_port": "image"
+		},
+		{
+			"from": "src_png",
+			"from_port": "image",
+			"to": "gl_vhs",
+			"to_port": "image"
+		},
+		{
+			"from": "gl_vhs",
+			"from_port": "image",
+			"to": "prev_gl_vhs",
+			"to_port": "image"
+		},
+		{
+			"from": "drv_src",
+			"from_port": "image",
+			"to": "drv_move",
+			"to_port": "image"
+		},
+		{
+			"from": "drv_orbit",
+			"from_port": "vec",
+			"to": "drv_move",
+			"to_port": "offset"
+		},
+		{
+			"from": "drv_move",
+			"from_port": "image",
+			"to": "drv_move2",
+			"to_port": "image"
+		},
+		{
+			"from": "drv_path",
+			"from_port": "vec",
+			"to": "drv_move2",
+			"to_port": "offset"
+		},
+		{
+			"from": "drv_move2",
+			"from_port": "image",
+			"to": "drv_move3",
+			"to_port": "image"
+		},
+		{
+			"from": "drv_spring",
+			"from_port": "vec",
+			"to": "drv_move3",
+			"to_port": "offset"
+		},
+		{
+			"from": "drv_move3",
+			"from_port": "image",
+			"to": "prev_drv_move3",
+			"to_port": "image"
+		},
+		{
+			"from": "drv_osc",
+			"from_port": "value",
+			"to": "drv_hue",
+			"to_port": "value"
+		},
+		{
+			"from": "drv_hue",
+			"from_port": "value",
+			"to": "col_hue",
+			"to_port": "hue"
+		},
+		{
+			"from": "drv_pulse",
+			"from_port": "value",
+			"to": "drv_radius",
+			"to_port": "a"
+		},
+		{
+			"from": "drv_radius",
+			"from_port": "number",
+			"to": "flt_blur",
+			"to_port": "radius"
+		},
+		{
+			"from": "drv_steps",
+			"from_port": "value",
+			"to": "flt_tint",
+			"to_port": "amount"
+		},
+		{
+			"from": "drv_ease",
+			"from_port": "value",
+			"to": "gen_grad",
+			"to_port": "softness"
+		},
+		{
+			"from": "drv_noise",
+			"from_port": "value",
+			"to": "drv_noise_amp",
+			"to_port": "a"
+		},
+		{
+			"from": "drv_noise_amp",
+			"from_port": "number",
+			"to": "dst_wave",
+			"to_port": "amplitude"
+		},
+		{
+			"from": "drv_canvas",
+			"from_port": "width",
+			"to": "drv_block",
+			"to_port": "a"
+		},
+		{
+			"from": "drv_block",
+			"from_port": "number",
+			"to": "flt_bloom",
+			"to_port": "radius"
+		},
+		{
+			"from": "drv_timeline",
+			"from_port": "progress",
+			"to": "drv_ripple",
+			"to_port": "value"
+		},
+		{
+			"from": "drv_ripple",
+			"from_port": "value",
+			"to": "flt_glow",
+			"to_port": "radius"
+		},
+		{
+			"from": "drv_osc",
+			"from_port": "value",
+			"to": "drv_vec",
+			"to_port": "x"
+		},
+		{
+			"from": "drv_pulse",
+			"from_port": "value",
+			"to": "drv_vec",
+			"to_port": "y"
+		},
+		{
+			"from": "drv_vec",
+			"from_port": "vec",
+			"to": "flt_mask_src",
+			"to_port": "center"
+		},
+		{
+			"from": "drv_osc",
+			"from_port": "value",
+			"to": "drv_cmp",
+			"to_port": "a"
+		},
+		{
+			"from": "drv_cmp",
+			"from_port": "result",
+			"to": "drv_bool",
+			"to_port": "a"
+		},
+		{
+			"from": "drv_shake",
+			"from_port": "vec",
+			"to": "flt_shadow",
+			"to_port": "offset"
+		},
+		{
+			"from": "drv_cmp",
+			"from_port": "result",
+			"to": "fl_branch",
+			"to_port": "condition"
+		},
+		{
+			"from": "fl_branch",
+			"from_port": "true",
+			"to": "fl_seq",
+			"to_port": "exec"
+		},
+		{
+			"from": "fl_loop",
+			"from_port": "body",
+			"to": "fl_acc",
+			"to_port": "exec"
+		},
+		{
+			"from": "gen_shape",
+			"from_port": "image",
+			"to": "fl_acc",
+			"to_port": "image"
+		},
+		{
+			"from": "src_png",
+			"from_port": "image",
+			"to": "io_png",
+			"to_port": "image"
+		},
+		{
+			"from": "fl_acc",
+			"from_port": "image",
+			"to": "prev_fl_acc",
+			"to_port": "image"
+		},
+		{
+			"from": "drv_radius",
+			"from_port": "number",
+			"to": "sub_ring",
+			"to_port": "sub_intensity"
+		},
+		{
+			"from": "sub_ring",
+			"from_port": "sub_progress_out",
+			"to": "flt_bloom",
+			"to_port": "amount"
+		},
+		{
+			"from": "sub_ring",
+			"from_port": "image",
+			"to": "prev_sub_ring",
+			"to_port": "image"
+		},
+		{
+			"from": "gen_sky",
+			"from_port": "image",
+			"to": "comp",
+			"to_port": "background"
+		},
+		{
+			"from": "flt_bloom",
+			"from_port": "image",
+			"to": "comp",
+			"to_port": "layer_0"
+		},
+		{
+			"from": "pose_2d",
+			"from_port": "image",
+			"to": "comp",
+			"to_port": "layer_1"
+		},
+		{
+			"from": "pose_3d_near",
+			"from_port": "image",
+			"to": "comp",
+			"to_port": "layer_2"
+		},
+		{
+			"from": "pose_3d_tilt",
+			"from_port": "image",
+			"to": "comp",
+			"to_port": "layer_3"
+		},
+		{
+			"from": "sub_ring",
+			"from_port": "image",
+			"to": "comp",
+			"to_port": "layer_4"
+		},
+		{
+			"from": "src_text",
+			"from_port": "image",
+			"to": "comp",
+			"to_port": "layer_5"
+		},
+		{
+			"from": "cam_main",
+			"from_port": "camera",
+			"to": "comp",
+			"to_port": "camera"
+		},
+		{
+			"from": "src_sheet",
+			"from_port": "image",
+			"to": "tour_image_stage3d",
+			"to_port": "layer1"
+		},
+		{
+			"from": "src_tex",
+			"from_port": "image",
+			"to": "tour_image_stage3d",
+			"to_port": "layer2"
+		},
+		{
+			"from": "src_tex",
+			"from_port": "image",
+			"to": "tour_image_resize",
+			"to_port": "image"
+		},
+		{
+			"from": "src_tex",
+			"from_port": "image",
+			"to": "tour_graph_output",
+			"to_port": "value"
+		},
+		{
+			"from": "src_png",
+			"from_port": "image",
+			"to": "tour_image_object",
+			"to_port": "image"
+		},
+		{
+			"from": "src_sheet",
+			"from_port": "image",
+			"to": "tour_image_info",
+			"to_port": "object"
+		},
+		{
+			"from": "src_tex",
+			"from_port": "image",
+			"to": "tour_image_pixel",
+			"to_port": "object"
+		},
+		{
+			"from": "src_png",
+			"from_port": "image",
+			"to": "tour_shader_image",
+			"to_port": "image"
+		},
+		{
+			"from": "src_sheet",
+			"from_port": "image",
+			"to": "tour_channel_mixer",
+			"to_port": "image"
+		},
+		{
+			"from": "src_tex",
+			"from_port": "image",
+			"to": "tour_channel_set_alpha",
+			"to_port": "image"
+		},
+		{
+			"from": "src_png",
+			"from_port": "image",
+			"to": "tour_channel_set_alpha",
+			"to_port": "source"
+		},
+		{
+			"from": "src_png",
+			"from_port": "image",
+			"to": "tour_channel_shift",
+			"to_port": "image"
+		},
+		{
+			"from": "src_sheet",
+			"from_port": "image",
+			"to": "tour_channel_swap",
+			"to_port": "image"
+		},
+		{
+			"from": "src_tex",
+			"from_port": "image",
+			"to": "tour_image_chroma_key",
+			"to_port": "image"
+		},
+		{
+			"from": "src_png",
+			"from_port": "image",
+			"to": "tour_key_diff",
+			"to_port": "image"
+		},
+		{
+			"from": "src_sheet",
+			"from_port": "image",
+			"to": "tour_key_diff",
+			"to_port": "background"
+		},
+		{
+			"from": "src_sheet",
+			"from_port": "image",
+			"to": "tour_mask_from_luma",
+			"to_port": "image"
+		},
+		{
+			"from": "src_sheet",
+			"from_port": "image",
+			"to": "tour_pc_kaleido",
+			"to_port": "image"
+		},
+		{
+			"from": "src_tex",
+			"from_port": "image",
+			"to": "tour_pc_polar",
+			"to_port": "image"
+		},
+		{
+			"from": "src_png",
+			"from_port": "image",
+			"to": "tour_pc_displace",
+			"to_port": "image"
+		},
+		{
+			"from": "src_sheet",
+			"from_port": "image",
+			"to": "tour_pc_displace",
+			"to_port": "map"
+		},
+		{
+			"from": "src_sheet",
+			"from_port": "image",
+			"to": "tour_pc_bend",
+			"to_port": "image"
+		},
+		{
+			"from": "src_tex",
+			"from_port": "image",
+			"to": "tour_pc_warp4",
+			"to_port": "image"
+		},
+		{
+			"from": "src_png",
+			"from_port": "image",
+			"to": "tour_pc_flow",
+			"to_port": "image"
+		},
+		{
+			"from": "src_png",
+			"from_port": "image",
+			"to": "tour_px_dot",
+			"to_port": "image"
+		},
+		{
+			"from": "src_sheet",
+			"from_port": "image",
+			"to": "tour_px_line",
+			"to_port": "image"
+		},
+		{
+			"from": "src_tex",
+			"from_port": "image",
+			"to": "tour_px_rect",
+			"to_port": "image"
+		},
+		{
+			"from": "src_png",
+			"from_port": "image",
+			"to": "tour_px_fill",
+			"to_port": "image"
+		},
+		{
+			"from": "src_sheet",
+			"from_port": "image",
+			"to": "tour_px_rotate90",
+			"to_port": "image"
+		},
+		{
+			"from": "src_tex",
+			"from_port": "image",
+			"to": "tour_px_crop",
+			"to_port": "image"
+		},
+		{
+			"from": "src_png",
+			"from_port": "image",
+			"to": "tour_px_shift",
+			"to_port": "image"
+		},
+		{
+			"from": "src_sheet",
+			"from_port": "image",
+			"to": "tour_px_swap",
+			"to_port": "image"
+		},
+		{
+			"from": "src_tex",
+			"from_port": "image",
+			"to": "tour_px_cycle",
+			"to_port": "image"
+		},
+		{
+			"from": "src_png",
+			"from_port": "image",
+			"to": "tour_px_boil",
+			"to_port": "image"
+		},
+		{
+			"from": "src_sheet",
+			"from_port": "image",
+			"to": "tour_px_blink",
+			"to_port": "image"
+		},
+		{
+			"from": "src_sheet",
+			"from_port": "image",
+			"to": "tour_tone_posterize_pro",
+			"to_port": "image"
+		}
+	],
+	"format": "phantom.graph",
+	"frames": [
+		{
+			"id": "sec_0",
+			"nodes": [
+				"src_sheet",
+				"src_tex",
+				"src_png",
+				"src_pixelfx",
+				"src_pfx2",
+				"src_recipe",
+				"src_solid",
+				"src_text",
+				"prev_src_sheet",
+				"prev_src_png"
+			],
+			"rect": [
+				-1400.0,
+				-100.0,
+				1680.0,
+				832.0
+			],
+			"title": "① 素材与来源"
+		},
+		{
+			"id": "sec_1",
+			"nodes": [
+				"pose_2d",
+				"pose_scale",
+				"pose_3d_near",
+				"pose_3d_tilt",
+				"cam_main",
+				"prev_pose_2d"
+			],
+			"rect": [
+				-1400.0,
+				700.0,
+				1680.0,
+				676.0
+			],
+			"title": "② 图层位姿（控制柄测试台）"
+		},
+		{
+			"id": "sec_2",
+			"nodes": [
+				"gen_grad",
+				"gen_stars",
+				"gen_noise",
+				"gen_shape",
+				"gen_ramp",
+				"gen_sky",
+				"prev_gen_sky",
+				"prev_gen_shape",
+				"prev_gen_ramp"
+			],
+			"rect": [
+				100.0,
+				-100.0,
+				1428.0,
+				520.0
+			],
+			"title": "③ 生成器：无输入的图从哪来"
+		},
+		{
+			"id": "sec_3",
+			"nodes": [
+				"flt_blur",
+				"flt_invert",
+				"flt_levels",
+				"flt_thresh",
+				"flt_tint",
+				"flt_bloom",
+				"flt_glow",
+				"flt_outline",
+				"flt_shadow",
+				"flt_mask_src",
+				"flt_masked",
+				"flt_mix",
+				"prev_flt_mix"
+			],
+			"rect": [
+				100.0,
+				700.0,
+				1764.0,
+				624.0
+			],
+			"title": "④ 滤镜与合成"
+		},
+		{
+			"id": "sec_4",
+			"nodes": [
+				"col_hue",
+				"col_duo",
+				"col_poster",
+				"ton_curves",
+				"ton_levels",
+				"ton_temp",
+				"ton_split",
+				"ton_palette",
+				"sty_cartoon",
+				"sty_edges",
+				"sty_halftone",
+				"sty_emboss",
+				"sty_grain",
+				"prev_sty_grain"
+			],
+			"rect": [
+				100.0,
+				1500.0,
+				1890.0,
+				676.0
+			],
+			"title": "⑤ 调色与风格化"
+		},
+		{
+			"id": "sec_5",
+			"nodes": [
+				"key_green",
+				"key_subject",
+				"key_plate",
+				"key_chroma",
+				"key_range",
+				"key_luma",
+				"key_despill",
+				"key_clean",
+				"ch_extract",
+				"ch_combine",
+				"msk_rect",
+				"msk_feather",
+				"msk_bool",
+				"prev_msk_bool",
+				"prev_ch_combine",
+				"prev_key_clean"
+			],
+			"rect": [
+				100.0,
+				2300.0,
+				1890.0,
+				676.0
+			],
+			"title": "⑥ 抠像与通道"
+		},
+		{
+			"id": "sec_6",
+			"nodes": [
+				"dst_wave",
+				"dst_swirl",
+				"dst_ripple",
+				"dst_pixelate",
+				"dst_mirror",
+				"prev_dst_ripple",
+				"prev_dst_mirror"
+			],
+			"rect": [
+				100.0,
+				3100.0,
+				1344.0,
+				520.0
+			],
+			"title": "⑦ 变形（fx.distort）"
+		},
+		{
+			"id": "sec_7",
+			"nodes": [
+				"sop_a_ring",
+				"sop_a_petal",
+				"sop_a_copy",
+				"sop_a_render",
+				"prev_sop_a_render",
+				"sop_b_path",
+				"sop_b_res",
+				"sop_b_trail",
+				"sop_b_render",
+				"prev_sop_b_render",
+				"sop_c_spiral",
+				"sop_c_sort",
+				"sop_c_grow",
+				"sop_c_render",
+				"prev_sop_c_render",
+				"sop_d_grid",
+				"sop_d_noise",
+				"sop_d_render",
+				"prev_sop_d_render",
+				"sop_e_scatter",
+				"sop_e_rand",
+				"sop_e_ramp",
+				"sop_e_stamp",
+				"prev_sop_e_stamp",
+				"sop_f_ring",
+				"sop_f_warp",
+				"sop_f_smooth",
+				"sop_f_render",
+				"prev_sop_f_render",
+				"sop_g_line",
+				"sop_g_circle",
+				"sop_g_merge",
+				"sop_g_cull",
+				"sop_g_attract",
+				"sop_g_xform",
+				"sop_g_dist",
+				"sop_g_render",
+				"prev_sop_g_render",
+				"sop_h_grid",
+				"sop_h_read",
+				"sop_h_render",
+				"prev_sop_h_render"
+			],
+			"rect": [
+				1400.0,
+				700.0,
+				2352.0,
+				1404.0
+			],
+			"title": "⑧ 程序化几何（SOP，25 节点）"
+		},
+		{
+			"id": "sec_8",
+			"nodes": [
+				"px_mosaic",
+				"px_dither",
+				"px_crt",
+				"prev_px_crt",
+				"px_art_outline",
+				"px_grid",
+				"px_sort",
+				"prev_px_art_outline",
+				"prev_px_grid",
+				"prev_px_sort",
+				"pxo_palette",
+				"pxo_flip",
+				"pxo_scale",
+				"pxo_stamp",
+				"pxo_snap_num",
+				"prev_pxo_stamp",
+				"pxc_clouds",
+				"pxc_tile",
+				"pxc_light",
+				"prev_pxc_light"
+			],
+			"rect": [
+				1400.0,
+				2100.0,
+				2352.0,
+				936.0
+			],
+			"title": "⑨ 像素族（像素画 / 像素操作 / 像素合成）"
+		},
+		{
+			"id": "sec_9",
+			"nodes": [
+				"en_plasma",
+				"prev_en_plasma",
+				"en_vortex",
+				"prev_en_vortex",
+				"en_sparkle",
+				"prev_en_sparkle",
+				"en_smoke",
+				"prev_en_smoke",
+				"en_beam",
+				"prev_en_beam",
+				"en_orbit",
+				"prev_en_orbit"
+			],
+			"rect": [
+				1400.0,
+				3200.0,
+				1512.0,
+				572.0
+			],
+			"title": "⑩ 能量族（fx.energy，6 节点）"
+		},
+		{
+			"id": "sec_10",
+			"nodes": [
+				"atm_glow",
+				"atm_halo",
+				"atm_star",
+				"prev_atm_halo",
+				"prev_atm_star",
+				"atm_rays",
+				"atm_flare",
+				"atm_fringe",
+				"prev_atm_flare",
+				"prev_atm_fringe",
+				"post_bloom",
+				"post_chroma",
+				"post_vignette",
+				"prev_post_vignette",
+				"post_soft",
+				"post_grain",
+				"post_leak",
+				"prev_post_leak",
+				"post_lens",
+				"prev_post_lens",
+				"post_sharpen",
+				"prev_post_sharpen",
+				"post_scan",
+				"prev_post_scan",
+				"gl_block",
+				"prev_gl_block",
+				"gl_split",
+				"prev_gl_split",
+				"gl_tear",
+				"prev_gl_tear",
+				"gl_mosh",
+				"prev_gl_mosh",
+				"gl_vhs",
+				"prev_gl_vhs"
+			],
+			"rect": [
+				2900.0,
+				700.0,
+				1932.0,
+				1092.0
+			],
+			"title": "⑪ 氛围 / 后期 / 故障"
+		},
+		{
+			"id": "sec_11",
+			"nodes": [
+				"drv_osc",
+				"drv_hue",
+				"drv_pulse",
+				"drv_radius",
+				"drv_steps",
+				"drv_ease",
+				"drv_orbit",
+				"drv_noise",
+				"drv_noise_amp",
+				"drv_canvas",
+				"drv_block",
+				"drv_timeline",
+				"drv_ripple",
+				"drv_vec",
+				"drv_cmp",
+				"drv_bool",
+				"drv_shake",
+				"drv_path",
+				"drv_spring",
+				"drv_src",
+				"drv_move",
+				"drv_move2",
+				"drv_move3",
+				"prev_drv_move3"
+			],
+			"rect": [
+				2900.0,
+				2300.0,
+				1932.0,
+				884.0
+			],
+			"title": "⑫ 驱动与动画（anim / math / logic / graph）"
+		},
+		{
+			"id": "sec_12",
+			"nodes": [
+				"fl_branch",
+				"fl_seq",
+				"fl_loop",
+				"fl_acc",
+				"fl_index",
+				"io_png",
+				"io_sheet",
+				"io_seq",
+				"io_godot",
+				"io_save",
+				"prev_fl_acc"
+			],
+			"rect": [
+				2900.0,
+				3300.0,
+				1932.0,
+				624.0
+			],
+			"title": "⑬ 流程与导出（run 全关）"
+		},
+		{
+			"id": "sec_13",
+			"nodes": [
+				"sub_ring",
+				"prev_sub_ring"
+			],
+			"rect": [
+				2900.0,
+				4000.0,
+				1260.0,
+				468.0
+			],
+			"title": "⑭ 子图（边界：进强度 / 出进度）"
+		},
+		{
+			"id": "sec_14",
+			"nodes": [
+				"comp"
+			],
+			"rect": [
+				4000.0,
+				700.0,
+				1260.0,
+				624.0
+			],
+			"title": "主干：合成输出（打开工程看到的就是它）"
+		},
+		{
+			"id": "sec_15",
+			"nodes": [
+				"tour_camera_orbit",
+				"tour_image_stage3d",
+				"tour_image_resize",
+				"tour_graph_param",
+				"tour_graph_input",
+				"tour_graph_output",
+				"tour_image_object",
+				"tour_image_info",
+				"tour_image_pixel",
+				"tour_shader_image",
+				"tour_channel_mixer",
+				"tour_channel_set_alpha",
+				"tour_channel_shift",
+				"tour_channel_swap",
+				"tour_image_chroma_key",
+				"tour_key_diff",
+				"tour_mask_from_luma",
+				"tour_mask_vignette",
+				"tour_pc_marble",
+				"tour_pc_wood",
+				"tour_pc_brick",
+				"tour_pc_truchet",
+				"tour_pc_kaleido",
+				"tour_pc_polar",
+				"tour_pc_displace",
+				"tour_pc_bend",
+				"tour_pc_warp4",
+				"tour_pc_flow",
+				"tour_pc_shape_pro",
+				"tour_pc_particles",
+				"tour_px_dot",
+				"tour_px_line",
+				"tour_px_rect",
+				"tour_px_fill",
+				"tour_px_rotate90",
+				"tour_px_crop",
+				"tour_px_shift",
+				"tour_px_swap",
+				"tour_px_cycle",
+				"tour_px_boil",
+				"tour_px_blink",
+				"tour_px_index",
+				"tour_px_snap_vec",
+				"tour_tone_posterize_pro",
+				"tour_image_shockwave",
+				"tour_image_flame",
+				"tour_image_lightning",
+				"tour_image_sparks",
+				"tour_image_rays"
+			],
+			"rect": [
+				4000.0,
+				1900.0,
+				2604.0,
+				1820.0
+			],
+			"title": "⑮ 巡展补齐（只保证类型齐，不挂预览）"
+		}
+	],
+	"meta": {
+		"author": "幻像工坊 · 随包测试工程",
+		"canvas": {
+			"background": "#00000000",
+			"height": 108,
+			"width": 192
+		},
+		"name": "测试工程 · 分板块验收",
+		"note": "每个插件族一块测试板块：各自出图、各自挂预览，坏哪块看哪块。",
+		"seed": 1,
+		"timeline": {
+			"duration": 2.0,
+			"fps": 30,
+			"loop": true
+		}
+	},
+	"nodes": [
+		{
+			"collapsed": false,
+			"id": "src_sheet",
+			"params": {
+				"columns": 4,
+				"fit": "contain",
+				"fps": 14.0,
+				"loop": true,
+				"mode": "grid",
+				"path": "res://examples/demo/assets/spark_sheet.png",
+				"rows": 4,
+				"scale": 0.72
+			},
+			"pos": [
+				-1360.0,
+				-40.0
+			],
+			"type": "image.sheet"
+		},
+		{
+			"collapsed": false,
+			"id": "src_tex",
+			"params": {
+				"fit": "contain",
+				"path": "res://examples/demo/assets/orb_ring.png",
+				"scale": 0.8
+			},
+			"pos": [
+				-1360.0,
+				180.0
+			],
+			"type": "image.texture"
+		},
+		{
+			"collapsed": false,
+			"id": "src_png",
+			"params": {
+				"background": "#00000000",
+				"fit": "contain",
+				"path": "res://examples/demo/assets/checker_plate.png"
+			},
+			"pos": [
+				-1360.0,
+				360.0
+			],
+			"type": "image.file"
+		},
+		{
+			"collapsed": false,
+			"id": "src_pixelfx",
+			"params": {
+				"alpha": 0.95,
+				"asset": "fire/campfire",
+				"fps": 24,
+				"offset": [
+					0,
+					16
+				],
+				"scale": 0.9
+			},
+			"pos": [
+				-1000.0,
+				-40.0
+			],
+			"type": "image.pixelfx"
+		},
+		{
+			"collapsed": false,
+			"id": "src_pfx2",
+			"params": {
+				"effect": "fire/campfire",
+				"seed": 4,
+				"speed": 1.0
+			},
+			"pos": [
+				-1000.0,
+				180.0
+			],
+			"type": "pixelfx.effect"
+		},
+		{
+			"collapsed": false,
+			"id": "src_recipe",
+			"params": {
+				"fit": "contain",
+				"recipe": "{\"duration\":1.2,\"height\":72,\"layers\":[{\"color_from\":1.0,\"color_to\":3.0,\"glow\":1.0,\"period\":0.7,\"pulses\":2.0,\"radius\":30.0,\"type\":\"aura\",\"width\":1.2},{\"color_from\":2.0,\"color_to\":4.0,\"count\":36.0,\"flatten\":0.6,\"glow\":1.0,\"omega\":[40.0,160.0],\"radius\":[16.0,34.0],\"type\":\"orbit\"},{\"color_from\":2.0,\"color_to\":4.0,\"glow\":1.2,\"life\":0.8,\"radius\":[6.0,54.0],\"t0\":0.0,\"type\":\"ring\",\"width\":1.4},{\"color_to\":4.0,\"glow\":1.6,\"life\":0.22,\"radius\":[2.0,22.0],\"t0\":0.0,\"type\":\"flash\"}],\"loop\":true,\"name\":\"能量环\",\"origin\":[0.5,0.5],\"palette\":[\"#05070f\",\"#1b2a6b\",\"#2f6dff\",\"#66e0ff\",\"#eaffff\"],\"post\":{\"amount\":0.35,\"mode\":\"chromatic\",\"offset\":2.0},\"ramp_size\":9.0,\"seed\":21.0,\"width\":128}",
+				"seed": 3
+			},
+			"pos": [
+				-1000.0,
+				360.0
+			],
+			"type": "image.recipe"
+		},
+		{
+			"collapsed": false,
+			"id": "src_solid",
+			"params": {
+				"color": "#0d1424"
+			},
+			"pos": [
+				-640.0,
+				-40.0
+			],
+			"type": "image.solid"
+		},
+		{
+			"collapsed": false,
+			"id": "src_text",
+			"params": {
+				"align": "center",
+				"color": "#ffffff",
+				"offset": [
+					0,
+					-18
+				],
+				"size": 20,
+				"text": "幻像工坊"
+			},
+			"pos": [
+				-640.0,
+				180.0
+			],
+			"type": "image.text"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_src_sheet",
+			"params": {
+				"note": "精灵表：4×4 / 14 fps 循环"
+			},
+			"pos": [
+				-640.0,
+				360.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_src_png",
+			"params": {
+				"note": "参照图：棋盘 + 渐变 + 冷暖块"
+			},
+			"pos": [
+				-300.0,
+				360.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "pose_2d",
+			"params": {
+				"cell": 12,
+				"color_a": "#123055",
+				"color_b": "#e0b24a",
+				"layer_position": [
+					34.0,
+					-20.0,
+					0.0
+				],
+				"layer_rotation": [
+					0.0,
+					0.0,
+					12.0
+				],
+				"layer_scale": [
+					0.62,
+					0.62,
+					1.0
+				]
+			},
+			"pos": [
+				-1360.0,
+				760.0
+			],
+			"type": "image.checker"
+		},
+		{
+			"collapsed": false,
+			"id": "pose_scale",
+			"params": {
+				"angle": 0.0,
+				"color_a": "#1b3b6f",
+				"color_b": "#8ad4ff",
+				"frequency": 9.0,
+				"layer_anchor": [
+					0.0,
+					0.0,
+					0.0
+				],
+				"layer_anchor_preset": "top_left",
+				"layer_position": [
+					-24.0,
+					18.0,
+					0.0
+				],
+				"layer_scale": [
+					0.5,
+					0.5,
+					1.0
+				]
+			},
+			"pos": [
+				-1360.0,
+				940.0
+			],
+			"type": "image.stripes"
+		},
+		{
+			"collapsed": false,
+			"id": "pose_3d_near",
+			"params": {
+				"center": [
+					0.5,
+					0.5
+				],
+				"color_a": "#1b1140",
+				"color_b": "#ff9a3c",
+				"layer_3d": true,
+				"layer_position": [
+					0.0,
+					0.0,
+					42.0
+				],
+				"mode": "radial",
+				"scale": 0.9,
+				"softness": 0.4
+			},
+			"pos": [
+				-1000.0,
+				760.0
+			],
+			"type": "image.gradient"
+		},
+		{
+			"collapsed": false,
+			"id": "pose_3d_tilt",
+			"params": {
+				"cells": 9,
+				"color_a": "#0b1020",
+				"color_b": "#7ee787",
+				"jitter": 0.8,
+				"layer_3d": true,
+				"layer_position": [
+					12.0,
+					6.0,
+					18.0
+				],
+				"layer_rotation": [
+					26.0,
+					0.0,
+					-18.0
+				],
+				"layer_scale": [
+					0.8,
+					0.8,
+					1.0
+				],
+				"seed": 6
+			},
+			"pos": [
+				-1000.0,
+				940.0
+			],
+			"type": "image.voronoi"
+		},
+		{
+			"collapsed": false,
+			"id": "cam_main",
+			"params": {},
+			"pos": [
+				-640.0,
+				760.0
+			],
+			"type": "camera.free"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_pose_2d",
+			"params": {
+				"note": "2D 位移 + 旋转 + 缩放"
+			},
+			"pos": [
+				-640.0,
+				940.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "gen_grad",
+			"params": {
+				"angle": 90.0,
+				"color_a": "#04060e",
+				"color_b": "#5a3fae",
+				"mode": "linear"
+			},
+			"pos": [
+				140.0,
+				-40.0
+			],
+			"type": "image.gradient"
+		},
+		{
+			"collapsed": false,
+			"id": "gen_stars",
+			"params": {
+				"color": "#cfe6ff",
+				"count": 80,
+				"glow": 1.6,
+				"seed": 5,
+				"size": 1.0
+			},
+			"pos": [
+				140.0,
+				140.0
+			],
+			"type": "image.starfield"
+		},
+		{
+			"collapsed": false,
+			"id": "gen_noise",
+			"params": {
+				"cell": 5,
+				"color_a": "#0a1120",
+				"color_b": "#3a2a6e",
+				"density": 0.5,
+				"seed": 9
+			},
+			"pos": [
+				480.0,
+				-40.0
+			],
+			"type": "image.noise"
+		},
+		{
+			"collapsed": false,
+			"id": "gen_shape",
+			"params": {
+				"color": "#ffd479",
+				"feather": 0.12,
+				"shape": "circle",
+				"size": 0.55
+			},
+			"pos": [
+				480.0,
+				140.0
+			],
+			"type": "image.shape"
+		},
+		{
+			"collapsed": false,
+			"id": "gen_ramp",
+			"params": {
+				"amount": 0.7,
+				"highlight": "#5a3fae",
+				"mid": "#1d1740",
+				"midpoint": 0.55,
+				"shadow": "#05080f"
+			},
+			"pos": [
+				820.0,
+				-40.0
+			],
+			"type": "image.ramp"
+		},
+		{
+			"collapsed": false,
+			"id": "gen_sky",
+			"params": {
+				"mode": "screen",
+				"opacity": 0.65
+			},
+			"pos": [
+				1160.0,
+				-40.0
+			],
+			"type": "image.blend2"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_gen_sky",
+			"params": {
+				"note": "渐变 + 星野（screen）"
+			},
+			"pos": [
+				1160.0,
+				140.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_gen_shape",
+			"params": {
+				"note": "圆形（尺寸/羽化）"
+			},
+			"pos": [
+				820.0,
+				140.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_gen_ramp",
+			"params": {
+				"note": "噪声 → 三色斜坡"
+			},
+			"pos": [
+				1160.0,
+				-190.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "flt_blur",
+			"params": {
+				"radius": 3
+			},
+			"pos": [
+				140.0,
+				760.0
+			],
+			"type": "image.blur"
+		},
+		{
+			"collapsed": false,
+			"id": "flt_invert",
+			"params": {},
+			"pos": [
+				480.0,
+				760.0
+			],
+			"type": "image.invert"
+		},
+		{
+			"collapsed": false,
+			"id": "flt_levels",
+			"params": {
+				"brightness": 0.04,
+				"contrast": 1.15,
+				"gamma": 0.95
+			},
+			"pos": [
+				820.0,
+				760.0
+			],
+			"type": "image.levels"
+		},
+		{
+			"collapsed": false,
+			"id": "flt_thresh",
+			"params": {
+				"cutoff": 0.45,
+				"softness": 0.04
+			},
+			"pos": [
+				1160.0,
+				760.0
+			],
+			"type": "image.threshold"
+		},
+		{
+			"collapsed": false,
+			"id": "flt_tint",
+			"params": {
+				"amount": 0.35,
+				"color": "#bfe4ff",
+				"preserve_luma": true
+			},
+			"pos": [
+				1500.0,
+				760.0
+			],
+			"type": "image.tint"
+		},
+		{
+			"collapsed": false,
+			"id": "flt_bloom",
+			"params": {
+				"amount": 0.85,
+				"radius": 5,
+				"threshold": 0.45
+			},
+			"pos": [
+				140.0,
+				940.0
+			],
+			"type": "image.bloom"
+		},
+		{
+			"collapsed": false,
+			"id": "flt_glow",
+			"params": {
+				"amount": 0.85,
+				"radius": 7
+			},
+			"pos": [
+				480.0,
+				940.0
+			],
+			"type": "image.glow"
+		},
+		{
+			"collapsed": false,
+			"id": "flt_outline",
+			"params": {
+				"color": "#241046",
+				"mode": "outside",
+				"thickness": 2,
+				"threshold": 0.1
+			},
+			"pos": [
+				820.0,
+				940.0
+			],
+			"type": "image.outline"
+		},
+		{
+			"collapsed": false,
+			"id": "flt_shadow",
+			"params": {
+				"blur": 3,
+				"color": "#000000",
+				"offset": [
+					4,
+					4
+				],
+				"opacity": 0.6
+			},
+			"pos": [
+				1160.0,
+				940.0
+			],
+			"type": "image.shadow"
+		},
+		{
+			"collapsed": false,
+			"id": "flt_mask_src",
+			"params": {
+				"center": [
+					0.5,
+					0.5
+				],
+				"feather": 0.25,
+				"radius": [
+					0.36,
+					0.36
+				]
+			},
+			"pos": [
+				140.0,
+				1120.0
+			],
+			"type": "mask.ellipse"
+		},
+		{
+			"collapsed": false,
+			"id": "flt_masked",
+			"params": {},
+			"pos": [
+				1500.0,
+				940.0
+			],
+			"type": "image.mask"
+		},
+		{
+			"collapsed": false,
+			"id": "flt_mix",
+			"params": {
+				"amount": 0.8,
+				"mode": "add"
+			},
+			"pos": [
+				1500.0,
+				1120.0
+			],
+			"type": "image.mix"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_flt_mix",
+			"params": {
+				"note": "模糊→反相→色阶→阈值→染色 / 泛光链"
+			},
+			"pos": [
+				1840.0,
+				940.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "col_hue",
+			"params": {
+				"hue": 18.0,
+				"saturation": 0.2
+			},
+			"pos": [
+				140.0,
+				1560.0
+			],
+			"type": "image.hue"
+		},
+		{
+			"collapsed": false,
+			"id": "col_duo",
+			"params": {
+				"amount": 0.8,
+				"dark": "#12203c",
+				"light": "#ffd9a0"
+			},
+			"pos": [
+				480.0,
+				1560.0
+			],
+			"type": "image.duotone"
+		},
+		{
+			"collapsed": false,
+			"id": "col_poster",
+			"params": {
+				"levels": 5
+			},
+			"pos": [
+				820.0,
+				1560.0
+			],
+			"type": "image.posterize"
+		},
+		{
+			"collapsed": false,
+			"id": "ton_curves",
+			"params": {},
+			"pos": [
+				1160.0,
+				1560.0
+			],
+			"type": "tone.curves"
+		},
+		{
+			"collapsed": false,
+			"id": "ton_levels",
+			"params": {},
+			"pos": [
+				1500.0,
+				1560.0
+			],
+			"type": "tone.levels_pro"
+		},
+		{
+			"collapsed": false,
+			"id": "ton_temp",
+			"params": {
+				"temperature": 0.35
+			},
+			"pos": [
+				1840.0,
+				1560.0
+			],
+			"type": "tone.temperature"
+		},
+		{
+			"collapsed": false,
+			"id": "ton_split",
+			"params": {
+				"amount": 0.5,
+				"highlight": "#ffb066",
+				"shadow": "#2b3f6b"
+			},
+			"pos": [
+				140.0,
+				1740.0
+			],
+			"type": "tone.split_tone"
+		},
+		{
+			"collapsed": false,
+			"id": "ton_palette",
+			"params": {},
+			"pos": [
+				480.0,
+				1740.0
+			],
+			"type": "tone.palette"
+		},
+		{
+			"collapsed": false,
+			"id": "sty_cartoon",
+			"params": {},
+			"pos": [
+				820.0,
+				1740.0
+			],
+			"type": "style.cartoon"
+		},
+		{
+			"collapsed": false,
+			"id": "sty_edges",
+			"params": {},
+			"pos": [
+				1160.0,
+				1740.0
+			],
+			"type": "style.find_edges"
+		},
+		{
+			"collapsed": false,
+			"id": "sty_halftone",
+			"params": {},
+			"pos": [
+				1500.0,
+				1740.0
+			],
+			"type": "style.halftone"
+		},
+		{
+			"collapsed": false,
+			"id": "sty_emboss",
+			"params": {},
+			"pos": [
+				1840.0,
+				1740.0
+			],
+			"type": "style.emboss"
+		},
+		{
+			"collapsed": false,
+			"id": "sty_grain",
+			"params": {},
+			"pos": [
+				2180.0,
+				1740.0
+			],
+			"type": "style.grain"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_sty_grain",
+			"params": {
+				"note": "调色链 → 风格化链（13 段）"
+			},
+			"pos": [
+				2520.0,
+				1740.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "key_green",
+			"params": {
+				"color": "#00b140"
+			},
+			"pos": [
+				140.0,
+				2360.0
+			],
+			"type": "image.solid"
+		},
+		{
+			"collapsed": false,
+			"id": "key_subject",
+			"params": {
+				"color": "#ffe6b8",
+				"feather": 0.05,
+				"shape": "circle",
+				"size": 0.42
+			},
+			"pos": [
+				140.0,
+				2540.0
+			],
+			"type": "image.shape"
+		},
+		{
+			"collapsed": false,
+			"id": "key_plate",
+			"params": {
+				"amount": 1.0,
+				"mode": "normal"
+			},
+			"pos": [
+				480.0,
+				2440.0
+			],
+			"type": "image.mix"
+		},
+		{
+			"collapsed": false,
+			"id": "key_chroma",
+			"params": {
+				"screen": "#00b140"
+			},
+			"pos": [
+				820.0,
+				2360.0
+			],
+			"type": "key.chroma_pro"
+		},
+		{
+			"collapsed": false,
+			"id": "key_range",
+			"params": {
+				"target": "#00b140"
+			},
+			"pos": [
+				1160.0,
+				2360.0
+			],
+			"type": "key.color_range"
+		},
+		{
+			"collapsed": false,
+			"id": "key_luma",
+			"params": {
+				"black": 0.35,
+				"white": 0.65
+			},
+			"pos": [
+				820.0,
+				2540.0
+			],
+			"type": "key.luma"
+		},
+		{
+			"collapsed": false,
+			"id": "key_despill",
+			"params": {
+				"strength": 0.7
+			},
+			"pos": [
+				1160.0,
+				2540.0
+			],
+			"type": "key.despill"
+		},
+		{
+			"collapsed": false,
+			"id": "key_clean",
+			"params": {
+				"feather": 1,
+				"shrink": 1
+			},
+			"pos": [
+				1500.0,
+				2360.0
+			],
+			"type": "key.matte_clean"
+		},
+		{
+			"collapsed": false,
+			"id": "ch_extract",
+			"params": {
+				"channel": "luma"
+			},
+			"pos": [
+				1500.0,
+				2540.0
+			],
+			"type": "channel.extract"
+		},
+		{
+			"collapsed": false,
+			"id": "ch_combine",
+			"params": {},
+			"pos": [
+				1840.0,
+				2540.0
+			],
+			"type": "channel.combine"
+		},
+		{
+			"collapsed": false,
+			"id": "msk_rect",
+			"params": {
+				"feather": 4.0,
+				"position": [
+					6,
+					6
+				],
+				"size": [
+					116,
+					66
+				]
+			},
+			"pos": [
+				1500.0,
+				2720.0
+			],
+			"type": "mask.rect"
+		},
+		{
+			"collapsed": false,
+			"id": "msk_feather",
+			"params": {
+				"radius": 3
+			},
+			"pos": [
+				1840.0,
+				2720.0
+			],
+			"type": "mask.feather"
+		},
+		{
+			"collapsed": false,
+			"id": "msk_bool",
+			"params": {
+				"mode": "subtract"
+			},
+			"pos": [
+				2180.0,
+				2720.0
+			],
+			"type": "mask.boolean"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_msk_bool",
+			"params": {
+				"note": "抠像（chroma/range/luma）→ 遮罩布尔"
+			},
+			"pos": [
+				2520.0,
+				2720.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_ch_combine",
+			"params": {
+				"note": "通道合并（r/g/b/a 四路）"
+			},
+			"pos": [
+				2520.0,
+				2900.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_key_clean",
+			"params": {
+				"note": "抠像 + 遮罩清理"
+			},
+			"pos": [
+				1840.0,
+				2360.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "dst_wave",
+			"params": {
+				"amplitude": 6.0,
+				"axis": "y",
+				"frequency": 0.06,
+				"speed": 1.2
+			},
+			"pos": [
+				140.0,
+				3160.0
+			],
+			"type": "image.wave"
+		},
+		{
+			"collapsed": false,
+			"id": "dst_swirl",
+			"params": {
+				"radius": 0.6,
+				"strength": 1.2
+			},
+			"pos": [
+				480.0,
+				3160.0
+			],
+			"type": "image.swirl"
+		},
+		{
+			"collapsed": false,
+			"id": "dst_ripple",
+			"params": {
+				"amplitude": 0.02,
+				"frequency": 18.0,
+				"speed": 1.0
+			},
+			"pos": [
+				820.0,
+				3160.0
+			],
+			"type": "image.ripple"
+		},
+		{
+			"collapsed": false,
+			"id": "dst_pixelate",
+			"params": {
+				"block": 6
+			},
+			"pos": [
+				140.0,
+				3340.0
+			],
+			"type": "image.pixelate"
+		},
+		{
+			"collapsed": false,
+			"id": "dst_mirror",
+			"params": {
+				"axis": "x"
+			},
+			"pos": [
+				480.0,
+				3340.0
+			],
+			"type": "image.mirror"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_dst_ripple",
+			"params": {
+				"note": "波浪 → 漩涡 → 涟漪"
+			},
+			"pos": [
+				1160.0,
+				3160.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_dst_mirror",
+			"params": {
+				"note": "镜像"
+			},
+			"pos": [
+				820.0,
+				3340.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "sop_a_ring",
+			"params": {
+				"mode": "ring",
+				"radius": 34,
+				"segments": 12,
+				"size": 1.0
+			},
+			"pos": [
+				1440.0,
+				760.0
+			],
+			"type": "sop.circle"
+		},
+		{
+			"collapsed": false,
+			"id": "sop_a_petal",
+			"params": {
+				"inner": 0.45,
+				"radius": 7,
+				"rotate": 90,
+				"sides": 5
+			},
+			"pos": [
+				1440.0,
+				910.0
+			],
+			"type": "sop.polygon"
+		},
+		{
+			"collapsed": false,
+			"id": "sop_a_copy",
+			"params": {
+				"color": "multiply",
+				"inherit_rot": true
+			},
+			"pos": [
+				1690.0,
+				760.0
+			],
+			"type": "sop.copy_to_points"
+		},
+		{
+			"collapsed": false,
+			"id": "sop_a_render",
+			"params": {
+				"blend": "add",
+				"color_mode": "point",
+				"glow": 0.7,
+				"glow_radius": 8,
+				"style": "all",
+				"width": 1.6
+			},
+			"pos": [
+				1940.0,
+				760.0
+			],
+			"type": "sop.render"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_sop_a_render",
+			"params": {
+				"note": "SOP-A 花瓣阵列"
+			},
+			"pos": [
+				2190.0,
+				760.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "sop_b_path",
+			"params": {
+				"samples": 80
+			},
+			"pos": [
+				1440.0,
+				970.0
+			],
+			"type": "sop.path"
+		},
+		{
+			"collapsed": false,
+			"id": "sop_b_res",
+			"params": {
+				"mode": "spacing",
+				"spacing": 3
+			},
+			"pos": [
+				1690.0,
+				970.0
+			],
+			"type": "sop.resample"
+		},
+		{
+			"collapsed": false,
+			"id": "sop_b_trail",
+			"params": {
+				"count": 6,
+				"fade": 0.85,
+				"shrink": 0.6,
+				"spacing": 3.5
+			},
+			"pos": [
+				1940.0,
+				970.0
+			],
+			"type": "sop.trail"
+		},
+		{
+			"collapsed": false,
+			"id": "sop_b_render",
+			"params": {
+				"blend": "add",
+				"color_mode": "ramp",
+				"glow": 1.0,
+				"glow_radius": 14,
+				"style": "lines",
+				"width": 2.2
+			},
+			"pos": [
+				2190.0,
+				970.0
+			],
+			"type": "sop.render"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_sop_b_render",
+			"params": {
+				"note": "SOP-B 光带（路径 + 拖尾）"
+			},
+			"pos": [
+				2440.0,
+				970.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "sop_c_spiral",
+			"params": {
+				"per_turn": 40,
+				"radius": 40,
+				"turns": 3
+			},
+			"pos": [
+				1440.0,
+				1180.0
+			],
+			"type": "sop.spiral"
+		},
+		{
+			"collapsed": false,
+			"id": "sop_c_sort",
+			"params": {
+				"key": "value",
+				"normalize": true
+			},
+			"pos": [
+				1690.0,
+				1180.0
+			],
+			"type": "sop.sort"
+		},
+		{
+			"collapsed": false,
+			"id": "sop_c_grow",
+			"params": {
+				"delay": 0.7,
+				"duration": 1.6,
+				"ease": "smooth",
+				"mode": "value"
+			},
+			"pos": [
+				1940.0,
+				1180.0
+			],
+			"type": "sop.grow"
+		},
+		{
+			"collapsed": false,
+			"id": "sop_c_render",
+			"params": {
+				"color_mode": "point",
+				"glow": 0.8,
+				"glow_radius": 11,
+				"style": "lines",
+				"width": 2.4
+			},
+			"pos": [
+				2190.0,
+				1180.0
+			],
+			"type": "sop.render"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_sop_c_render",
+			"params": {
+				"note": "SOP-C 生长（播放可见）"
+			},
+			"pos": [
+				2440.0,
+				1180.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "sop_d_grid",
+			"params": {
+				"cols": 8,
+				"jitter": 0.15,
+				"rows": 5,
+				"spacing": [
+					18,
+					16
+				]
+			},
+			"pos": [
+				1440.0,
+				1390.0
+			],
+			"type": "sop.grid"
+		},
+		{
+			"collapsed": false,
+			"id": "sop_d_noise",
+			"params": {
+				"amount": [
+					7,
+					7
+				],
+				"frequency": 0.04,
+				"mode": "curl",
+				"size_amount": 0.6,
+				"speed": 0.5
+			},
+			"pos": [
+				1690.0,
+				1390.0
+			],
+			"type": "sop.attr_noise"
+		},
+		{
+			"collapsed": false,
+			"id": "sop_d_render",
+			"params": {
+				"blend": "add",
+				"color_mode": "ramp",
+				"glow": 0.5,
+				"glow_radius": 9,
+				"style": "dots",
+				"width": 4
+			},
+			"pos": [
+				1940.0,
+				1390.0
+			],
+			"type": "sop.render"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_sop_d_render",
+			"params": {
+				"note": "SOP-D 网格波（curl 流场）"
+			},
+			"pos": [
+				2190.0,
+				1390.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "sop_e_scatter",
+			"params": {
+				"channel": "alpha",
+				"count": 110,
+				"jitter": 0.8,
+				"seed": 11,
+				"threshold": 0.05
+			},
+			"pos": [
+				1440.0,
+				1600.0
+			],
+			"type": "sop.scatter"
+		},
+		{
+			"collapsed": false,
+			"id": "sop_e_rand",
+			"params": {
+				"rot": [
+					-180,
+					180
+				],
+				"size": [
+					0.5,
+					1.7
+				],
+				"value": [
+					0,
+					1
+				]
+			},
+			"pos": [
+				1690.0,
+				1600.0
+			],
+			"type": "sop.attr_random"
+		},
+		{
+			"collapsed": false,
+			"id": "sop_e_ramp",
+			"params": {
+				"size": [
+					0.6,
+					1.6
+				],
+				"source": "value",
+				"target": "both"
+			},
+			"pos": [
+				1940.0,
+				1600.0
+			],
+			"type": "sop.attr_ramp"
+		},
+		{
+			"collapsed": false,
+			"id": "sop_e_stamp",
+			"params": {
+				"alpha": 0.85,
+				"blend": "add",
+				"size": [
+					11,
+					11
+				],
+				"tint_mix": 0.35
+			},
+			"pos": [
+				2190.0,
+				1600.0
+			],
+			"type": "sop.stamp"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_sop_e_stamp",
+			"params": {
+				"note": "SOP-E 散布 + 图章"
+			},
+			"pos": [
+				2440.0,
+				1600.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "sop_f_ring",
+			"params": {
+				"mode": "ring",
+				"radius": 38,
+				"segments": 72
+			},
+			"pos": [
+				1440.0,
+				1810.0
+			],
+			"type": "sop.circle"
+		},
+		{
+			"collapsed": false,
+			"id": "sop_f_warp",
+			"params": {
+				"mode": "gradient",
+				"strength": 18
+			},
+			"pos": [
+				1690.0,
+				1810.0
+			],
+			"type": "sop.warp_by_image"
+		},
+		{
+			"collapsed": false,
+			"id": "sop_f_smooth",
+			"params": {
+				"iterations": 3,
+				"strength": 0.8
+			},
+			"pos": [
+				1940.0,
+				1810.0
+			],
+			"type": "sop.smooth"
+		},
+		{
+			"collapsed": false,
+			"id": "sop_f_render",
+			"params": {
+				"blend": "add",
+				"color_mode": "point",
+				"glow": 0.8,
+				"glow_radius": 12,
+				"style": "lines",
+				"width": 2.6
+			},
+			"pos": [
+				2190.0,
+				1810.0
+			],
+			"type": "sop.render"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_sop_f_render",
+			"params": {
+				"note": "SOP-F 随图变形"
+			},
+			"pos": [
+				2440.0,
+				1810.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "sop_g_line",
+			"params": {
+				"count": 24,
+				"length": 90
+			},
+			"pos": [
+				1440.0,
+				2020.0
+			],
+			"type": "sop.line"
+		},
+		{
+			"collapsed": false,
+			"id": "sop_g_circle",
+			"params": {
+				"radius": 26,
+				"segments": 40
+			},
+			"pos": [
+				1440.0,
+				2170.0
+			],
+			"type": "sop.circle"
+		},
+		{
+			"collapsed": false,
+			"id": "sop_g_merge",
+			"params": {},
+			"pos": [
+				1690.0,
+				2020.0
+			],
+			"type": "sop.merge"
+		},
+		{
+			"collapsed": false,
+			"id": "sop_g_cull",
+			"params": {
+				"above": false,
+				"field": "distance",
+				"threshold": 40.0
+			},
+			"pos": [
+				1940.0,
+				2020.0
+			],
+			"type": "sop.cull"
+		},
+		{
+			"collapsed": false,
+			"id": "sop_g_attract",
+			"params": {
+				"mode": "attract",
+				"radius": 60.0,
+				"strength": 6.0,
+				"swirl": 14.0
+			},
+			"pos": [
+				2190.0,
+				2020.0
+			],
+			"type": "sop.attract"
+		},
+		{
+			"collapsed": false,
+			"id": "sop_g_xform",
+			"params": {
+				"rotate": 18.0,
+				"scale": [
+					1.1,
+					1.1
+				]
+			},
+			"pos": [
+				2440.0,
+				2020.0
+			],
+			"type": "sop.transform"
+		},
+		{
+			"collapsed": false,
+			"id": "sop_g_dist",
+			"params": {
+				"count": 52
+			},
+			"pos": [
+				2690.0,
+				2020.0
+			],
+			"type": "sop.distribute"
+		},
+		{
+			"collapsed": false,
+			"id": "sop_g_render",
+			"params": {
+				"blend": "add",
+				"color_mode": "ramp",
+				"glow": 0.5,
+				"glow_radius": 8,
+				"style": "dots",
+				"width": 3.6
+			},
+			"pos": [
+				2940.0,
+				2020.0
+			],
+			"type": "sop.render"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_sop_g_render",
+			"params": {
+				"note": "SOP-G 合并/筛选/吸引/分布"
+			},
+			"pos": [
+				3190.0,
+				2020.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "sop_h_grid",
+			"params": {
+				"cols": 10,
+				"rows": 6,
+				"spacing": [
+					16,
+					14
+				]
+			},
+			"pos": [
+				1440.0,
+				2230.0
+			],
+			"type": "sop.grid"
+		},
+		{
+			"collapsed": false,
+			"id": "sop_h_read",
+			"params": {
+				"channel": "rgb",
+				"gain": 1.2,
+				"mode": "color"
+			},
+			"pos": [
+				1690.0,
+				2230.0
+			],
+			"type": "sop.attr_from_image"
+		},
+		{
+			"collapsed": false,
+			"id": "sop_h_render",
+			"params": {
+				"blend": "normal",
+				"color_mode": "point",
+				"style": "dots",
+				"width": 5
+			},
+			"pos": [
+				1940.0,
+				2230.0
+			],
+			"type": "sop.render"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_sop_h_render",
+			"params": {
+				"note": "SOP-H 读图取色"
+			},
+			"pos": [
+				2190.0,
+				2230.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "px_mosaic",
+			"params": {
+				"block": 6,
+				"mode": "average"
+			},
+			"pos": [
+				1440.0,
+				2160.0
+			],
+			"type": "pixel.mosaic"
+		},
+		{
+			"collapsed": false,
+			"id": "px_dither",
+			"params": {
+				"amount": 0.85,
+				"levels": 4,
+				"mode": "bayer4"
+			},
+			"pos": [
+				1720.0,
+				2160.0
+			],
+			"type": "pixel.dither"
+		},
+		{
+			"collapsed": false,
+			"id": "px_crt",
+			"params": {
+				"curvature": 0.18,
+				"mask": 0.3,
+				"scanline": 0.4,
+				"vignette": 0.35
+			},
+			"pos": [
+				2000.0,
+				2160.0
+			],
+			"type": "pixel.crt"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_px_crt",
+			"params": {
+				"note": "像素画：马赛克→抖动→CRT"
+			},
+			"pos": [
+				2280.0,
+				2160.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "px_art_outline",
+			"params": {
+				"color": "#101018",
+				"thickness": 2
+			},
+			"pos": [
+				1440.0,
+				2340.0
+			],
+			"type": "pixel.outline"
+		},
+		{
+			"collapsed": false,
+			"id": "px_grid",
+			"params": {
+				"cell": 6,
+				"strength": 0.35
+			},
+			"pos": [
+				1720.0,
+				2340.0
+			],
+			"type": "pixel.grid"
+		},
+		{
+			"collapsed": false,
+			"id": "px_sort",
+			"params": {
+				"axis": "x",
+				"key": "luma",
+				"threshold": 0.2
+			},
+			"pos": [
+				2000.0,
+				2340.0
+			],
+			"type": "pixel.sort"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_px_art_outline",
+			"params": {
+				"note": "像素描边（透明边缘）"
+			},
+			"pos": [
+				2280.0,
+				2340.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_px_grid",
+			"params": {
+				"note": "像素网格"
+			},
+			"pos": [
+				2280.0,
+				2460.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_px_sort",
+			"params": {
+				"note": "像素排序（拉丝）"
+			},
+			"pos": [
+				2280.0,
+				2580.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "pxo_palette",
+			"params": {
+				"dither": false,
+				"mode": "nearest"
+			},
+			"pos": [
+				1440.0,
+				2720.0
+			],
+			"type": "px.palette"
+		},
+		{
+			"collapsed": false,
+			"id": "pxo_flip",
+			"params": {},
+			"pos": [
+				1720.0,
+				2720.0
+			],
+			"type": "px.flip"
+		},
+		{
+			"collapsed": false,
+			"id": "pxo_scale",
+			"params": {},
+			"pos": [
+				2000.0,
+				2720.0
+			],
+			"type": "px.scale"
+		},
+		{
+			"collapsed": false,
+			"id": "pxo_stamp",
+			"params": {},
+			"pos": [
+				2280.0,
+				2720.0
+			],
+			"type": "px.stamp"
+		},
+		{
+			"collapsed": false,
+			"id": "pxo_snap_num",
+			"params": {},
+			"pos": [
+				2560.0,
+				2720.0
+			],
+			"type": "px.snap"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_pxo_stamp",
+			"params": {
+				"note": "像素操作：调色板→翻转→缩放→图章"
+			},
+			"pos": [
+				2560.0,
+				2860.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "pxc_clouds",
+			"params": {
+				"contrast": 1.2,
+				"octaves": 3,
+				"scale": 3.0,
+				"seed": 5
+			},
+			"pos": [
+				1440.0,
+				2900.0
+			],
+			"type": "pc.clouds"
+		},
+		{
+			"collapsed": false,
+			"id": "pxc_tile",
+			"params": {
+				"repeat_x": 3,
+				"repeat_y": 3
+			},
+			"pos": [
+				1720.0,
+				2900.0
+			],
+			"type": "pc.tile"
+		},
+		{
+			"collapsed": false,
+			"id": "pxc_light",
+			"params": {
+				"angle": 135.0,
+				"depth": 0.6,
+				"elevation": 45.0
+			},
+			"pos": [
+				2000.0,
+				2900.0
+			],
+			"type": "pc.normal_light"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_pxc_light",
+			"params": {
+				"note": "像素合成：云→铺砖→法线打光"
+			},
+			"pos": [
+				2280.0,
+				2900.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "en_plasma",
+			"params": {
+				"color_a": "#1b1140",
+				"color_b": "#ff9a3c",
+				"radius": 0.6,
+				"seed": 3,
+				"speed": 0.8,
+				"turbulence": 1.2
+			},
+			"pos": [
+				1440.0,
+				3260.0
+			],
+			"type": "energy.plasma"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_en_plasma",
+			"params": {
+				"note": "能量：等离子"
+			},
+			"pos": [
+				1680.0,
+				3260.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "en_vortex",
+			"params": {},
+			"pos": [
+				1920.0,
+				3260.0
+			],
+			"type": "energy.vortex"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_en_vortex",
+			"params": {
+				"note": "能量：漩涡"
+			},
+			"pos": [
+				2160.0,
+				3260.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "en_sparkle",
+			"params": {},
+			"pos": [
+				1440.0,
+				3440.0
+			],
+			"type": "energy.sparkle"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_en_sparkle",
+			"params": {
+				"note": "能量：火花"
+			},
+			"pos": [
+				1680.0,
+				3440.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "en_smoke",
+			"params": {},
+			"pos": [
+				1920.0,
+				3440.0
+			],
+			"type": "energy.smoke"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_en_smoke",
+			"params": {
+				"note": "能量：烟雾"
+			},
+			"pos": [
+				2160.0,
+				3440.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "en_beam",
+			"params": {
+				"color": "#9fe8ff",
+				"width": 0.18
+			},
+			"pos": [
+				1440.0,
+				3620.0
+			],
+			"type": "energy.beam"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_en_beam",
+			"params": {
+				"note": "能量：光束"
+			},
+			"pos": [
+				1680.0,
+				3620.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "en_orbit",
+			"params": {},
+			"pos": [
+				1920.0,
+				3620.0
+			],
+			"type": "energy.orbitals"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_en_orbit",
+			"params": {
+				"note": "能量：轨道"
+			},
+			"pos": [
+				2160.0,
+				3620.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "atm_glow",
+			"params": {
+				"intensity": 1.5,
+				"radius": 14,
+				"threshold": 0.5,
+				"tint": "#ffe6b8"
+			},
+			"pos": [
+				2940.0,
+				760.0
+			],
+			"type": "atmos.glow"
+		},
+		{
+			"collapsed": false,
+			"id": "atm_halo",
+			"params": {
+				"intensity": 1.2,
+				"radius": 30.0,
+				"source": [
+					0.5,
+					0.18
+				],
+				"stretch": 4.0,
+				"tint": "#fff0d0"
+			},
+			"pos": [
+				3220.0,
+				760.0
+			],
+			"type": "atmos.halo"
+		},
+		{
+			"collapsed": false,
+			"id": "atm_star",
+			"params": {
+				"intensity": 1.1,
+				"length": 46.0,
+				"points": 4,
+				"source": [
+					0.5,
+					0.18
+				],
+				"thickness": 2.0
+			},
+			"pos": [
+				3500.0,
+				760.0
+			],
+			"type": "atmos.starburst"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_atm_halo",
+			"params": {
+				"note": "氛围：柔光 → 变形光晕"
+			},
+			"pos": [
+				3780.0,
+				760.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_atm_star",
+			"params": {
+				"note": "星芒（暗背景上才有尖刺）"
+			},
+			"pos": [
+				3780.0,
+				890.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "atm_rays",
+			"params": {
+				"decay": 0.965,
+				"density": 0.8,
+				"intensity": 1.3,
+				"length": 150.0,
+				"rays": 14,
+				"source": [
+					-0.1,
+					-0.05
+				],
+				"tint": "#fff4d0"
+			},
+			"pos": [
+				2940.0,
+				1060.0
+			],
+			"type": "atmos.rays"
+		},
+		{
+			"collapsed": false,
+			"id": "atm_flare",
+			"params": {
+				"count": 6,
+				"intensity": 1.0,
+				"size": 12.0,
+				"source": [
+					0.12,
+					0.1
+				],
+				"spread": 0.75
+			},
+			"pos": [
+				3220.0,
+				1060.0
+			],
+			"type": "atmos.flare"
+		},
+		{
+			"collapsed": false,
+			"id": "atm_fringe",
+			"params": {
+				"amount": 2.2,
+				"edge": 0.8,
+				"intensity": 1.0,
+				"radius": 7
+			},
+			"pos": [
+				3500.0,
+				1060.0
+			],
+			"type": "atmos.fringe"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_atm_flare",
+			"params": {
+				"note": "氛围：体积光 → 镜头光斑"
+			},
+			"pos": [
+				3780.0,
+				1060.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_atm_fringe",
+			"params": {
+				"note": "彩色边缘（只在画面外围）"
+			},
+			"pos": [
+				3780.0,
+				1190.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "post_bloom",
+			"params": {
+				"intensity": 1.4,
+				"radius": 10,
+				"threshold": 0.55,
+				"tint": "#9be8ff"
+			},
+			"pos": [
+				2940.0,
+				1360.0
+			],
+			"type": "post.bloom"
+		},
+		{
+			"collapsed": false,
+			"id": "post_chroma",
+			"params": {
+				"amount": 4.0
+			},
+			"pos": [
+				3220.0,
+				1360.0
+			],
+			"type": "post.chromatic"
+		},
+		{
+			"collapsed": false,
+			"id": "post_vignette",
+			"params": {
+				"amount": 0.7,
+				"start": 0.55
+			},
+			"pos": [
+				3500.0,
+				1360.0
+			],
+			"type": "post.vignette"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_post_vignette",
+			"params": {
+				"note": "后期：辉光→色差→暗角"
+			},
+			"pos": [
+				3780.0,
+				1360.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "post_soft",
+			"params": {
+				"amount": 0.7,
+				"glow": 0.5,
+				"radius": 8
+			},
+			"pos": [
+				2940.0,
+				1540.0
+			],
+			"type": "post.soft_focus"
+		},
+		{
+			"collapsed": false,
+			"id": "post_grain",
+			"params": {
+				"amount": 0.16,
+				"size": 2
+			},
+			"pos": [
+				3220.0,
+				1540.0
+			],
+			"type": "post.grain"
+		},
+		{
+			"collapsed": false,
+			"id": "post_leak",
+			"params": {
+				"angle": 25.0,
+				"color": "#ff8a4c",
+				"speed": 0.4,
+				"strength": 0.7
+			},
+			"pos": [
+				3500.0,
+				1540.0
+			],
+			"type": "post.light_leak"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_post_leak",
+			"params": {
+				"note": "后期：柔焦→颗粒→漏光"
+			},
+			"pos": [
+				3780.0,
+				1540.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "post_lens",
+			"params": {
+				"distort": 0.35
+			},
+			"pos": [
+				2940.0,
+				1720.0
+			],
+			"type": "post.lens"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_post_lens",
+			"params": {
+				"note": "镜头畸变"
+			},
+			"pos": [
+				3220.0,
+				1720.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "post_sharpen",
+			"params": {
+				"amount": 1.4,
+				"radius": 1
+			},
+			"pos": [
+				3500.0,
+				1720.0
+			],
+			"type": "post.sharpen"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_post_sharpen",
+			"params": {
+				"note": "锐化"
+			},
+			"pos": [
+				3780.0,
+				1720.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "post_scan",
+			"params": {
+				"rgb_mask": true,
+				"spacing": 3,
+				"strength": 0.4
+			},
+			"pos": [
+				4060.0,
+				1720.0
+			],
+			"type": "post.scanline"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_post_scan",
+			"params": {
+				"note": "扫描线（三色荧光）"
+			},
+			"pos": [
+				4340.0,
+				1720.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "gl_block",
+			"params": {
+				"amount": 0.3,
+				"shift": 16,
+				"size": 20
+			},
+			"pos": [
+				2940.0,
+				1920.0
+			],
+			"type": "glitch.block"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_gl_block",
+			"params": {
+				"note": "故障：块位移"
+			},
+			"pos": [
+				3220.0,
+				1920.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "gl_split",
+			"params": {
+				"amount": 6.0,
+				"jitter": 0.7
+			},
+			"pos": [
+				3500.0,
+				1920.0
+			],
+			"type": "glitch.rgb_split"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_gl_split",
+			"params": {
+				"note": "RGB 分离"
+			},
+			"pos": [
+				3780.0,
+				1920.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "gl_tear",
+			"params": {
+				"band": 3,
+				"rows": 0.22,
+				"strength": 20.0
+			},
+			"pos": [
+				4060.0,
+				1920.0
+			],
+			"type": "glitch.tear"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_gl_tear",
+			"params": {
+				"note": "行撕裂"
+			},
+			"pos": [
+				4340.0,
+				1920.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "gl_mosh",
+			"params": {
+				"amount": 0.28,
+				"size": 18
+			},
+			"pos": [
+				2940.0,
+				2100.0
+			],
+			"type": "glitch.datamosh"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_gl_mosh",
+			"params": {
+				"note": "数据损坏"
+			},
+			"pos": [
+				3220.0,
+				2100.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "gl_vhs",
+			"params": {
+				"chroma": 4.0,
+				"noise": 0.18,
+				"scanline": 0.3,
+				"wobble": 3.0
+			},
+			"pos": [
+				3500.0,
+				2100.0
+			],
+			"type": "glitch.vhs"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_gl_vhs",
+			"params": {
+				"note": "VHS 录像带"
+			},
+			"pos": [
+				3780.0,
+				2100.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "drv_osc",
+			"params": {
+				"amplitude": 0.5,
+				"frequency": 0.35,
+				"offset": 0.5,
+				"wave": "sine"
+			},
+			"pos": [
+				2940.0,
+				2360.0
+			],
+			"type": "anim.oscillator"
+		},
+		{
+			"collapsed": false,
+			"id": "drv_hue",
+			"params": {
+				"clamp": true,
+				"in_max": 1.0,
+				"in_min": 0.0,
+				"out_max": 28.0,
+				"out_min": -28.0
+			},
+			"pos": [
+				3200.0,
+				2360.0
+			],
+			"type": "anim.remap"
+		},
+		{
+			"collapsed": false,
+			"id": "drv_pulse",
+			"params": {
+				"amplitude": 1.0,
+				"attack": 0.15,
+				"hold": 0.2,
+				"period": 1.6,
+				"release": 0.35
+			},
+			"pos": [
+				2940.0,
+				2520.0
+			],
+			"type": "anim.pulse"
+		},
+		{
+			"collapsed": false,
+			"id": "drv_radius",
+			"params": {
+				"a": 0.0,
+				"b": 10.0,
+				"op": "multiply"
+			},
+			"pos": [
+				3200.0,
+				2520.0
+			],
+			"type": "math.number"
+		},
+		{
+			"collapsed": false,
+			"id": "drv_steps",
+			"params": {
+				"duration": 2.0,
+				"interp": "linear",
+				"loop": true,
+				"values": "0.15,0.45,0.8"
+			},
+			"pos": [
+				2940.0,
+				2680.0
+			],
+			"type": "anim.steps"
+		},
+		{
+			"collapsed": false,
+			"id": "drv_ease",
+			"params": {
+				"curve": "quad_inout",
+				"duration": 2.0,
+				"from": 0.12,
+				"loop": true,
+				"to": 0.58
+			},
+			"pos": [
+				2940.0,
+				2840.0
+			],
+			"type": "anim.ease"
+		},
+		{
+			"collapsed": false,
+			"id": "drv_orbit",
+			"params": {
+				"center": [
+					0,
+					0
+				],
+				"phase": 0.0,
+				"radius": [
+					28,
+					16
+				],
+				"speed": 0.5,
+				"tilt": 0.0
+			},
+			"pos": [
+				2940.0,
+				3000.0
+			],
+			"type": "anim.orbit"
+		},
+		{
+			"collapsed": false,
+			"id": "drv_noise",
+			"params": {
+				"amplitude": 1.0,
+				"frequency": 0.6,
+				"octaves": 2,
+				"offset": 0.5,
+				"seed": 21
+			},
+			"pos": [
+				3460.0,
+				2360.0
+			],
+			"type": "anim.noise1d"
+		},
+		{
+			"collapsed": false,
+			"id": "drv_noise_amp",
+			"params": {
+				"a": 0.0,
+				"b": 9.0,
+				"op": "multiply"
+			},
+			"pos": [
+				3720.0,
+				2360.0
+			],
+			"type": "math.number"
+		},
+		{
+			"collapsed": false,
+			"id": "drv_canvas",
+			"params": {},
+			"pos": [
+				3460.0,
+				2520.0
+			],
+			"type": "graph.canvas"
+		},
+		{
+			"collapsed": false,
+			"id": "drv_block",
+			"params": {
+				"a": 0.0,
+				"b": 32.0,
+				"op": "divide"
+			},
+			"pos": [
+				3720.0,
+				2520.0
+			],
+			"type": "math.number"
+		},
+		{
+			"collapsed": false,
+			"id": "drv_timeline",
+			"params": {},
+			"pos": [
+				3460.0,
+				2680.0
+			],
+			"type": "graph.timeline"
+		},
+		{
+			"collapsed": false,
+			"id": "drv_ripple",
+			"params": {
+				"clamp": true,
+				"in_max": 1.0,
+				"in_min": 0.0,
+				"out_max": 10.0,
+				"out_min": 2.0
+			},
+			"pos": [
+				3720.0,
+				2680.0
+			],
+			"type": "anim.remap"
+		},
+		{
+			"collapsed": false,
+			"id": "drv_vec",
+			"params": {},
+			"pos": [
+				3460.0,
+				2840.0
+			],
+			"type": "math.vec2"
+		},
+		{
+			"collapsed": false,
+			"id": "drv_cmp",
+			"params": {
+				"a": 0.0,
+				"b": 0.45,
+				"op": "greater"
+			},
+			"pos": [
+				3460.0,
+				3000.0
+			],
+			"type": "logic.compare"
+		},
+		{
+			"collapsed": false,
+			"id": "drv_bool",
+			"params": {
+				"a": false,
+				"b": true,
+				"op": "and"
+			},
+			"pos": [
+				3720.0,
+				3000.0
+			],
+			"type": "logic.bool"
+		},
+		{
+			"collapsed": false,
+			"id": "drv_shake",
+			"params": {
+				"amplitude": [
+					9,
+					6
+				],
+				"decay": 1.4,
+				"frequency": 9.0,
+				"seed": 17
+			},
+			"pos": [
+				2940.0,
+				3160.0
+			],
+			"type": "anim.shake"
+		},
+		{
+			"collapsed": false,
+			"id": "drv_path",
+			"params": {
+				"duration": 2.0,
+				"loop": true,
+				"points": "0,0;26,16;0,30;-26,16",
+				"smooth": true
+			},
+			"pos": [
+				3200.0,
+				3160.0
+			],
+			"type": "anim.path"
+		},
+		{
+			"collapsed": false,
+			"id": "drv_spring",
+			"params": {
+				"damping": 9.0,
+				"duration": 1.4,
+				"stiffness": 90.0,
+				"target": 26.0
+			},
+			"pos": [
+				3460.0,
+				3160.0
+			],
+			"type": "anim.spring"
+		},
+		{
+			"collapsed": false,
+			"id": "drv_src",
+			"params": {
+				"cell": 8,
+				"color_a": "#1b2a4a",
+				"color_b": "#7ee787"
+			},
+			"pos": [
+				3720.0,
+				3160.0
+			],
+			"type": "image.checker"
+		},
+		{
+			"collapsed": false,
+			"id": "drv_move",
+			"params": {
+				"scale": [
+					0.4,
+					0.4
+				]
+			},
+			"pos": [
+				3980.0,
+				3160.0
+			],
+			"type": "image.transform"
+		},
+		{
+			"collapsed": false,
+			"id": "drv_move2",
+			"params": {
+				"scale": [
+					0.5,
+					0.5
+				]
+			},
+			"pos": [
+				4240.0,
+				3160.0
+			],
+			"type": "image.transform"
+		},
+		{
+			"collapsed": false,
+			"id": "drv_move3",
+			"params": {
+				"scale": [
+					0.6,
+					0.6
+				]
+			},
+			"pos": [
+				4500.0,
+				3160.0
+			],
+			"type": "image.transform"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_drv_move3",
+			"params": {
+				"note": "运动算子：环绕 → 路径 → 弹簧"
+			},
+			"pos": [
+				4760.0,
+				3160.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "fl_branch",
+			"params": {
+				"condition": true
+			},
+			"pos": [
+				2940.0,
+				3360.0
+			],
+			"type": "flow.branch"
+		},
+		{
+			"collapsed": false,
+			"id": "fl_seq",
+			"params": {
+				"steps": 2
+			},
+			"pos": [
+				3220.0,
+				3360.0
+			],
+			"type": "flow.sequence"
+		},
+		{
+			"collapsed": false,
+			"id": "fl_loop",
+			"params": {
+				"first": 0,
+				"last": 3,
+				"max_iterations": 64,
+				"step": 1
+			},
+			"pos": [
+				2940.0,
+				3540.0
+			],
+			"type": "flow.for"
+		},
+		{
+			"collapsed": false,
+			"id": "fl_acc",
+			"params": {
+				"mode": "add",
+				"opacity": 0.35,
+				"reset": true
+			},
+			"pos": [
+				3220.0,
+				3540.0
+			],
+			"type": "image.accumulate"
+		},
+		{
+			"collapsed": false,
+			"id": "fl_index",
+			"params": {},
+			"pos": [
+				3500.0,
+				3540.0
+			],
+			"type": "flow.index"
+		},
+		{
+			"collapsed": false,
+			"id": "io_png",
+			"params": {
+				"path": "user://exports/bench_frame.png",
+				"run": false
+			},
+			"pos": [
+				2940.0,
+				3720.0
+			],
+			"type": "io.export_image"
+		},
+		{
+			"collapsed": false,
+			"id": "io_sheet",
+			"params": {
+				"path": "user://exports/bench_sheet.png",
+				"run": false
+			},
+			"pos": [
+				3220.0,
+				3720.0
+			],
+			"type": "io.export_sheet"
+		},
+		{
+			"collapsed": false,
+			"id": "io_seq",
+			"params": {
+				"dir": "user://exports/bench_sequence",
+				"run": false
+			},
+			"pos": [
+				3500.0,
+				3720.0
+			],
+			"type": "io.export_sequence"
+		},
+		{
+			"collapsed": false,
+			"id": "io_godot",
+			"params": {
+				"amount": 48,
+				"path": "user://exports/bench_emitter.tscn",
+				"run": false,
+				"source": "sheet"
+			},
+			"pos": [
+				3780.0,
+				3720.0
+			],
+			"type": "io.export_godot"
+		},
+		{
+			"collapsed": false,
+			"id": "io_save",
+			"params": {
+				"path": "user://exports/bench.fxgraph",
+				"run": false
+			},
+			"pos": [
+				4060.0,
+				3720.0
+			],
+			"type": "io.save_doc"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_fl_acc",
+			"params": {
+				"note": "循环 + 图像累积（索引 fl_index）"
+			},
+			"pos": [
+				3500.0,
+				3540.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "sub_ring",
+			"params": {
+				"alpha": 0.95,
+				"fit": "contain",
+				"path": "res://examples/demo/测试工程_子图.fxgraph",
+				"scale": 1.0,
+				"time_scale": {
+					"interp": "ease",
+					"track": [
+						[
+							0.0,
+							0.6
+						],
+						[
+							1.0,
+							1.4
+						],
+						[
+							2.0,
+							0.6
+						]
+					]
+				}
+			},
+			"pos": [
+				2940.0,
+				4060.0
+			],
+			"type": "graph.subgraph"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_sub_ring",
+			"params": {
+				"note": "子图：内层 shockwave 由外层驱动"
+			},
+			"pos": [
+				3360.0,
+				4060.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "comp",
+			"params": {
+				"background_color": "#05070f",
+				"layers": [
+					{
+						"blend": "screen",
+						"name": "纹理",
+						"offset": [
+							0,
+							0
+						],
+						"opacity": 0.45,
+						"visible": true
+					},
+					{
+						"blend": "add",
+						"name": "位姿 2D",
+						"offset": [
+							0,
+							0
+						],
+						"opacity": 0.9,
+						"visible": true
+					},
+					{
+						"blend": "screen",
+						"name": "位姿 3D 近",
+						"offset": [
+							0,
+							0
+						],
+						"opacity": 0.55,
+						"visible": true
+					},
+					{
+						"blend": "add",
+						"name": "位姿 3D 斜",
+						"offset": [
+							0,
+							0
+						],
+						"opacity": 0.6,
+						"visible": true
+					},
+					{
+						"blend": "screen",
+						"name": "能量环（子图）",
+						"offset": [
+							0,
+							0
+						],
+						"opacity": 0.3,
+						"visible": true
+					},
+					{
+						"blend": "normal",
+						"name": "标题",
+						"offset": {
+							"interp": "ease",
+							"track": [
+								[
+									0.0,
+									[
+										0,
+										4
+									]
+								],
+								[
+									1.0,
+									[
+										0,
+										-4
+									]
+								],
+								[
+									2.0,
+									[
+										0,
+										4
+									]
+								]
+							]
+						},
+						"opacity": 1.0,
+						"visible": true
+					}
+				]
+			},
+			"pos": [
+				4040.0,
+				760.0
+			],
+			"type": "output.final"
+		},
+		{
+			"collapsed": false,
+			"id": "tour_camera_orbit",
+			"params": {},
+			"pos": [
+				4040.0,
+				1960.0
+			],
+			"type": "camera.orbit"
+		},
+		{
+			"collapsed": false,
+			"id": "tour_image_stage3d",
+			"params": {},
+			"pos": [
+				4300.0,
+				1960.0
+			],
+			"type": "image.stage3d"
+		},
+		{
+			"collapsed": false,
+			"id": "tour_image_resize",
+			"params": {},
+			"pos": [
+				4560.0,
+				1960.0
+			],
+			"type": "image.resize"
+		},
+		{
+			"collapsed": false,
+			"id": "tour_graph_param",
+			"params": {},
+			"pos": [
+				4820.0,
+				1960.0
+			],
+			"type": "graph.param"
+		},
+		{
+			"collapsed": false,
+			"id": "tour_graph_input",
+			"params": {},
+			"pos": [
+				5080.0,
+				1960.0
+			],
+			"type": "graph.input"
+		},
+		{
+			"collapsed": false,
+			"id": "tour_graph_output",
+			"params": {},
+			"pos": [
+				5340.0,
+				1960.0
+			],
+			"type": "graph.output"
+		},
+		{
+			"collapsed": false,
+			"id": "tour_image_object",
+			"params": {},
+			"pos": [
+				4040.0,
+				2140.0
+			],
+			"type": "image.object"
+		},
+		{
+			"collapsed": false,
+			"id": "tour_image_info",
+			"params": {},
+			"pos": [
+				4300.0,
+				2140.0
+			],
+			"type": "image.info"
+		},
+		{
+			"collapsed": false,
+			"id": "tour_image_pixel",
+			"params": {},
+			"pos": [
+				4560.0,
+				2140.0
+			],
+			"type": "image.pixel"
+		},
+		{
+			"collapsed": false,
+			"id": "tour_shader_image",
+			"params": {},
+			"pos": [
+				4820.0,
+				2140.0
+			],
+			"type": "shader.image"
+		},
+		{
+			"collapsed": false,
+			"id": "tour_channel_mixer",
+			"params": {},
+			"pos": [
+				5080.0,
+				2140.0
+			],
+			"type": "channel.mixer"
+		},
+		{
+			"collapsed": false,
+			"id": "tour_channel_set_alpha",
+			"params": {},
+			"pos": [
+				5340.0,
+				2140.0
+			],
+			"type": "channel.set_alpha"
+		},
+		{
+			"collapsed": false,
+			"id": "tour_channel_shift",
+			"params": {},
+			"pos": [
+				4040.0,
+				2320.0
+			],
+			"type": "channel.shift"
+		},
+		{
+			"collapsed": false,
+			"id": "tour_channel_swap",
+			"params": {},
+			"pos": [
+				4300.0,
+				2320.0
+			],
+			"type": "channel.swap"
+		},
+		{
+			"collapsed": false,
+			"id": "tour_image_chroma_key",
+			"params": {},
+			"pos": [
+				4560.0,
+				2320.0
+			],
+			"type": "image.chroma_key"
+		},
+		{
+			"collapsed": false,
+			"id": "tour_key_diff",
+			"params": {},
+			"pos": [
+				4820.0,
+				2320.0
+			],
+			"type": "key.diff"
+		},
+		{
+			"collapsed": false,
+			"id": "tour_mask_from_luma",
+			"params": {},
+			"pos": [
+				5080.0,
+				2320.0
+			],
+			"type": "mask.from_luma"
+		},
+		{
+			"collapsed": false,
+			"id": "tour_mask_vignette",
+			"params": {},
+			"pos": [
+				5340.0,
+				2320.0
+			],
+			"type": "mask.vignette"
+		},
+		{
+			"collapsed": false,
+			"id": "tour_pc_marble",
+			"params": {},
+			"pos": [
+				4040.0,
+				2500.0
+			],
+			"type": "pc.marble"
+		},
+		{
+			"collapsed": false,
+			"id": "tour_pc_wood",
+			"params": {},
+			"pos": [
+				4300.0,
+				2500.0
+			],
+			"type": "pc.wood"
+		},
+		{
+			"collapsed": false,
+			"id": "tour_pc_brick",
+			"params": {},
+			"pos": [
+				4560.0,
+				2500.0
+			],
+			"type": "pc.brick"
+		},
+		{
+			"collapsed": false,
+			"id": "tour_pc_truchet",
+			"params": {},
+			"pos": [
+				4820.0,
+				2500.0
+			],
+			"type": "pc.truchet"
+		},
+		{
+			"collapsed": false,
+			"id": "tour_pc_kaleido",
+			"params": {},
+			"pos": [
+				5080.0,
+				2500.0
+			],
+			"type": "pc.kaleido"
+		},
+		{
+			"collapsed": false,
+			"id": "tour_pc_polar",
+			"params": {},
+			"pos": [
+				5340.0,
+				2500.0
+			],
+			"type": "pc.polar"
+		},
+		{
+			"collapsed": false,
+			"id": "tour_pc_displace",
+			"params": {},
+			"pos": [
+				4040.0,
+				2680.0
+			],
+			"type": "pc.displace"
+		},
+		{
+			"collapsed": false,
+			"id": "tour_pc_bend",
+			"params": {},
+			"pos": [
+				4300.0,
+				2680.0
+			],
+			"type": "pc.bend"
+		},
+		{
+			"collapsed": false,
+			"id": "tour_pc_warp4",
+			"params": {},
+			"pos": [
+				4560.0,
+				2680.0
+			],
+			"type": "pc.warp4"
+		},
+		{
+			"collapsed": false,
+			"id": "tour_pc_flow",
+			"params": {},
+			"pos": [
+				4820.0,
+				2680.0
+			],
+			"type": "pc.flow"
+		},
+		{
+			"collapsed": false,
+			"id": "tour_pc_shape_pro",
+			"params": {},
+			"pos": [
+				5080.0,
+				2680.0
+			],
+			"type": "pc.shape_pro"
+		},
+		{
+			"collapsed": false,
+			"id": "tour_pc_particles",
+			"params": {},
+			"pos": [
+				5340.0,
+				2680.0
+			],
+			"type": "pc.particles"
+		},
+		{
+			"collapsed": false,
+			"id": "tour_px_dot",
+			"params": {},
+			"pos": [
+				4040.0,
+				2860.0
+			],
+			"type": "px.dot"
+		},
+		{
+			"collapsed": false,
+			"id": "tour_px_line",
+			"params": {},
+			"pos": [
+				4300.0,
+				2860.0
+			],
+			"type": "px.line"
+		},
+		{
+			"collapsed": false,
+			"id": "tour_px_rect",
+			"params": {},
+			"pos": [
+				4560.0,
+				2860.0
+			],
+			"type": "px.rect"
+		},
+		{
+			"collapsed": false,
+			"id": "tour_px_fill",
+			"params": {},
+			"pos": [
+				4820.0,
+				2860.0
+			],
+			"type": "px.fill"
+		},
+		{
+			"collapsed": false,
+			"id": "tour_px_rotate90",
+			"params": {},
+			"pos": [
+				5080.0,
+				2860.0
+			],
+			"type": "px.rotate90"
+		},
+		{
+			"collapsed": false,
+			"id": "tour_px_crop",
+			"params": {},
+			"pos": [
+				5340.0,
+				2860.0
+			],
+			"type": "px.crop"
+		},
+		{
+			"collapsed": false,
+			"id": "tour_px_shift",
+			"params": {},
+			"pos": [
+				4040.0,
+				3040.0
+			],
+			"type": "px.shift"
+		},
+		{
+			"collapsed": false,
+			"id": "tour_px_swap",
+			"params": {},
+			"pos": [
+				4300.0,
+				3040.0
+			],
+			"type": "px.swap"
+		},
+		{
+			"collapsed": false,
+			"id": "tour_px_cycle",
+			"params": {},
+			"pos": [
+				4560.0,
+				3040.0
+			],
+			"type": "px.cycle"
+		},
+		{
+			"collapsed": false,
+			"id": "tour_px_boil",
+			"params": {},
+			"pos": [
+				4820.0,
+				3040.0
+			],
+			"type": "px.boil"
+		},
+		{
+			"collapsed": false,
+			"id": "tour_px_blink",
+			"params": {},
+			"pos": [
+				5080.0,
+				3040.0
+			],
+			"type": "px.blink"
+		},
+		{
+			"collapsed": false,
+			"id": "tour_px_index",
+			"params": {},
+			"pos": [
+				5340.0,
+				3040.0
+			],
+			"type": "px.index"
+		},
+		{
+			"collapsed": false,
+			"id": "tour_px_snap_vec",
+			"params": {},
+			"pos": [
+				4040.0,
+				3220.0
+			],
+			"type": "px.snap_vec"
+		},
+		{
+			"collapsed": false,
+			"id": "tour_tone_posterize_pro",
+			"params": {},
+			"pos": [
+				4300.0,
+				3220.0
+			],
+			"type": "tone.posterize_pro"
+		},
+		{
+			"collapsed": false,
+			"id": "tour_image_shockwave",
+			"params": {},
+			"pos": [
+				4560.0,
+				3220.0
+			],
+			"type": "image.shockwave"
+		},
+		{
+			"collapsed": false,
+			"id": "tour_image_flame",
+			"params": {},
+			"pos": [
+				4820.0,
+				3220.0
+			],
+			"type": "image.flame"
+		},
+		{
+			"collapsed": false,
+			"id": "tour_image_lightning",
+			"params": {},
+			"pos": [
+				5080.0,
+				3220.0
+			],
+			"type": "image.lightning"
+		},
+		{
+			"collapsed": false,
+			"id": "tour_image_sparks",
+			"params": {},
+			"pos": [
+				5340.0,
+				3220.0
+			],
+			"type": "image.sparks"
+		},
+		{
+			"collapsed": false,
+			"id": "tour_image_rays",
+			"params": {},
+			"pos": [
+				4040.0,
+				3400.0
+			],
+			"type": "image.rays"
+		}
+	],
+	"output": "comp",
+	"version": 1
+}

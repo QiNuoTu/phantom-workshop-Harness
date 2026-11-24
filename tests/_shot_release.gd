@@ -3,7 +3,7 @@ extends SceneTree
 ## 存进 docs/screenshots/。必须是带显示的运行（要真实渲染）：
 ##   godot --path . --script res://tests/_shot_release.gd --resolution 1600x900
 
-const PROJECT := "res://examples/demo/示范工程.fxproj"
+const PROJECT := "res://examples/demo/测试工程.fxproj"
 const OUT := "res://docs/screenshots/"
 
 var shell: FxShell = null

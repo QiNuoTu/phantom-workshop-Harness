@@ -44,6 +44,25 @@ var _segment_hits: int = 0
 ## 跨帧缓存：时间无关的子图只算一次。失效判定按**每节点签名**（见 `_node_sig`），
 ## 不再靠「整份文档签名变了就全清」—— 那是差量失效的反面。
 var static_cache_enabled: bool = true
+## 图层图集采集袋：开启后，每个节点的「算子输出（未做图层变换）」会被
+## `core.layer` 的钩子记进这里（键 = 节点 id，值是引用，不复制像素）。
+##
+## 关闭时完全零开销（`_begin` 里一次布尔判断）。只在「换机位重投影」的准备帧里开。
+## 注意**不能靠「袋子非空」来判断是否采集**：采集本来就是为了把空袋子填满，
+## 用内容当开关等于永远不采集。
+var plate_bag: Dictionary = {}
+var plate_capture: bool = false
+## 「全局帧盐」：所有节点共享的隐式输入（当前只有场景相机）。
+##
+## 为什么必须有：跨帧缓存按「节点内容 + 上游签名」判命中，相机**不是**任何节点的
+## 上游 —— 它接在输出节点的 camera 口上。于是改机位时每一层都命中旧缓存，
+## 画面「改了完全没反应」，而日志干净得像没发生。把相机折进签名，
+## 机位一动，全部层的签名跟着变，缓存自然失配、重算。
+##
+## 由能力键 `graph.frame_salt` 提供（`core.camera` 注册）；没有 provider 时恒为空串，
+## 不改变任何既有工程的行为，也不多付一次文档遍历。
+var _frame_salt: String = ""
+var _node_sigs_salt: String = "\u001Finit"
 ## 0 = 交互预览（模糊等中间算子可走快速路径）；1 = 精确（导出默认）。
 ## 注意：输出链与配方渲染不读它做降采样，播放中的大图始终是全分辨率。
 var quality: int = 1
@@ -124,6 +143,15 @@ var _eval_scale: Dictionary = {}
 ## 整张图继承的档位：子图被外层降档时，内层执行器靠它一起降。
 ## 顶层恒 1.0；子图算子在调用前把它设成父级的相对档位。
 var base_scale: float = 1.0
+## 预览根（用户展开的旁支）的求值档位。
+##
+## `0` = 自动：按「预览小图最多 preview_limit 像素」反推，画布长边 320、上限 128
+## 时是 0.4。理由很直接 —— 预览本来就要缩到 128，先按 320 算完再缩是把 6 倍工作
+## 白做掉；用户展开 7 个节点，整帧就从 60 ms 涨到 300 ms，全是这一笔。
+##
+## 只作用于**不在主干上的**预览根：与输出/汇点共用的上游仍然按 1.0 算
+## （见 `_build_scales` 的 core_need），否则降档会顺着共享边悄悄拉低交付画面的精度。
+var preview_root_scale: float = 0.0
 ## 供诊断/测试读：本帧真正生效的倍率（只列 < 1 的节点）与像素预算比。
 var scale_report: Dictionary = {}
 ## 跳过汇点（`evaluate_always` 那批：输出预览 / 导出）。
@@ -132,12 +160,71 @@ var scale_report: Dictionary = {}
 ## 而草稿是一件「随时可能被丢弃」的东西 —— 拿它去触发导出，
 ## 就是让一次预览把磁盘写满。精确趟与导出永远保持关闭。
 var skip_sinks: bool = false
+## 逐阶段耗时开关（默认关）。打开后把一帧的「非算子」开销拆成四桶：
+##   resolve  = 端口解析（连线查找、端口表、类型转换）
+##   params   = 参数解析（关键帧采样、端口回填、范围夹取）
+##   op       = 算子本体（与 ctx.timings 同源，用来对齐）
+##   cache    = 缓存命中判定与恢复（签名、读数恢复）
+##
+## 为什么需要它：`整帧 − Σ算子` 只能告诉你「有一笔钱不知花在哪」，回答不了
+## 「这是求值循环的锅还是像素拷贝的锅」。`diag.project` 的「内核/调度」一栏
+## 就靠这四桶再拆一层，否则永远只能写「求值循环、缓存、像素拷贝」这种笼统话。
+var profile_frame: bool = false
+var profile_us: Dictionary = {}
+## 递归深度：`_eval` 会嵌套（拉取式求值一路向上游），不设深度就会把
+## 「子节点花的钱」重复算进父节点的「端口解析」里 —— 实测能算出 422 ms 的假读数。
+var _profile_depth: int = 0
 
 
 ## 执行一帧。t 为秒；循环图会按 duration 取模。
 ## 返回 {image, previews, stats, warnings}。
 func run(p_doc: Dictionary, t: float, signature: int = -1) -> Dictionary:
 	_begin(p_doc, t, signature)
+	return _finish()
+
+
+## 开启图层图集采集（下一帧的每个图层节点都会把「算子输出」记进 `bag`）。
+func begin_plate_capture(bag: Dictionary) -> void:
+	plate_bag = bag
+	plate_capture = true
+
+
+func end_plate_capture() -> void:
+	plate_capture = false
+	plate_bag = {}
+
+
+## 用**预置结果**跑一帧：`seeded` 里的节点直接拿给定结果，不再求值它的上游。
+##
+## 用途只有一个（但很值钱）：换机位重投影。上一帧采到的「每个图层的未投影图」
+## 在这一帧只需要重新采样一次，上游那两百多个算子一个都不用重跑。
+##
+## 为什么是「预置节点结果」而不是「另一条重合成管线」：这样求值路径、合成顺序、
+## 混合模式、轨道采样全都还是原来那条 —— 只有被放进 `seeded` 的节点换了来源。
+## 另写一条合成路径必然会在某个特性上走偏（槽位顺序、不透明度、端口命名），
+## 而这种走偏只在「换机位」时暴露，极难归因。
+func run_seeded(p_doc: Dictionary, t: float, seeded: Dictionary,
+		signature: int = -1) -> Dictionary:
+	_begin(p_doc, t, signature)
+	ctx.seeded = seeded
+	return _finish()
+
+
+## 预置结果 + 「建好上下文之后、求值之前」的回调。
+##
+## 回调里能拿到 `ctx`，于是调用方可以先用**这一帧的相机**把图层图重投影一次，
+## 再把结果塞进 `ctx.seeded` —— 相机解析（`ctx.options["camera_override"]`）与
+## 正式求值走的是同一份上下文，不会出现「投影用 A 机位、合成用 B 机位」。
+func run_prepared(p_doc: Dictionary, t: float, prepare: Callable,
+		signature: int = -1) -> Dictionary:
+	_begin(p_doc, t, signature)
+	if prepare.is_valid():
+		prepare.call(ctx)
+	return _finish()
+
+
+## `run` 的后半段：跑执行流入口、求输出、补跑汇点与预览根。
+func _finish() -> Dictionary:
 	_exec_entries()
 	var output := String(FxGraphDoc.output_id(doc))
 	var final_image: Image = null
@@ -277,11 +364,25 @@ func invalidate_downstream(ids: Array) -> Dictionary:
 ## 每节点内容签名：自身类型/参数/分辨率档 + 全部上游的签名。
 ## 布局键（pos / collapsed）**不算内容**：拖动节点不该让缓存失配。
 func _node_sig(node_id: String) -> int:
-	if _node_sigs_stamp != _doc_signature:
-		# 文档内容身份变了才重算整表；同一版文档内跨帧复用。
+	if _node_sigs_stamp != _doc_signature or _node_sigs_salt != _frame_salt:
+		# 文档内容身份变了（或机位变了）才重算整表；同一版文档内跨帧复用。
 		_node_sigs.clear()
 		_node_sigs_stamp = _doc_signature
+		_node_sigs_salt = _frame_salt
 	return _sig_walk(node_id)
+
+
+## 向能力键收「这一帧的全局隐式输入」。拼成一条字符串，直接进每节点签名。
+func _collect_frame_salt(ctx: FxEvalContext) -> String:
+	var parts: PackedStringArray = PackedStringArray()
+	for entry in FxCapabilities.providers("graph.frame_salt"):
+		var handler: Callable = (entry as Dictionary).get("apply", Callable())
+		if not handler.is_valid():
+			continue
+		var piece: Variant = handler.call(ctx)
+		if piece is String and not (piece as String).is_empty():
+			parts.append(String(piece))
+	return "|".join(parts)
 
 
 func _sig_walk(node_id: String) -> int:
@@ -304,6 +405,9 @@ func _sig_walk(node_id: String) -> int:
 	# 而这种错在纯色图上看起来「没问题」—— 直到换成有细节的素材才暴露。
 	acc = int(hash("|".join(PackedStringArray(parts)))) * 31 + acc
 	acc = int(hash("%d|%.4f" % [acc, _scale_of(node_id)])) * 31 + acc
+	# 全局隐式输入（相机）也进签名：否则「改机位 → 全部命中旧缓存 → 画面不动」。
+	if not _frame_salt.is_empty():
+		acc = int(hash("%d|%s" % [acc, _frame_salt])) * 31 + acc
 	_node_sigs[node_id] = acc
 	return acc
 
@@ -334,6 +438,11 @@ func _begin(p_doc: Dictionary, t: float, signature: int = -1) -> void:
 	ctx.quality = quality
 	ctx.operator_quality = operator_quality
 	ctx.options = options.duplicate(true)
+	# 采集袋在**拷贝之后**挂上去：Dictionary 直接放进 options 会被
+	# `duplicate(true)` 深拷贝成副本，采回来的东西调用方拿不到。
+	# 这里是赋值给副本的一个键，是引用语义。
+	if plate_capture:
+		ctx.options["plate_bag"] = plate_bag
 	ctx.capture_previews = capture_previews
 	ctx.preview_limit = maxi(16, preview_limit)
 	ctx.flow = Callable(self, "_follow")
@@ -345,9 +454,12 @@ func _begin(p_doc: Dictionary, t: float, signature: int = -1) -> void:
 		ctx.subgraph_stack.append(String(entry))
 	ctx.subgraph_runners = _sub_runners
 	_cache_hits = 0
+	if profile_frame:
+		profile_us = {"resolve": 0, "params": 0, "op": 0, "cache": 0, "capture": 0}
 	_sig_misses = 0
 	_scale_misses = 0
 	_build_index()
+	_frame_salt = _collect_frame_salt(ctx)
 	# 签名可以由调用方给（文档修订号）：省掉每帧 hash 整份文档。
 	_doc_signature = signature if signature >= 0 else _signature_of(doc)
 	# 易变/时间相关两张表只取决于结构与参数，不取决于时间：
@@ -499,7 +611,22 @@ func _scales_key_of() -> int:
 	for raw in preview_roots:
 		roots.append(String(raw))
 	roots.sort()
-	return int(hash("%s|%.4f" % [",".join(PackedStringArray(roots)), base_scale]))
+	# 画布、预览上限、自动档开关都会改变「预览根该在哪一档」，
+	# 漏了它们就会出现「改了画布尺寸，预览还是旧档位算的」这类静默错误。
+	var canvas := FxGraphDoc.canvas(doc)
+	return int(hash("%s|%.4f|%dx%d|%d|%.4f" % [",".join(PackedStringArray(roots)),
+		base_scale, canvas.x, canvas.y, preview_limit, preview_root_scale]))
+
+
+## 预览根这一轮该按哪一档求值。显式设了就用设的，否则按预览上限反推。
+func _preview_scale_wanted() -> float:
+	if preview_root_scale > 0.0:
+		return clampf(preview_root_scale, 0.125, 1.0)
+	var canvas := FxGraphDoc.canvas(doc)
+	var longest := float(maxi(canvas.x, canvas.y))
+	if longest <= 0.0:
+		return 1.0
+	return clampf(float(preview_limit) / longest, 0.125, 1.0)
 
 
 func _build_scales() -> void:
@@ -534,28 +661,62 @@ func _build_scales() -> void:
 	# 拒绝的信息要留住：它是「为什么我设了没生效」的唯一答案，不能因为
 	# 「没有生效的声明」就把它一起丢了（测试当场抓到过这一点）。
 	scale_report["refused"] = refused
-	if declared.is_empty():
-		for item in nodes:
-			_eval_scale[String((item as Dictionary).get("id", ""))] = 1.0
-		return
-	# 2. 全分辨率需求：从输出 / 汇点 / 预览根向上游传播，遇声明者就停。
+	# 注意这里**不能**因为 `declared` 为空就整体返回：预览根降档是一条独立的
+	# 隐式声明（见 preview_root_scale），最常见的工程恰好一个 res_scale 都没写。
+	# 2. 全分辨率需求：从输出 / 汇点向上游传播，遇声明者就停。
 	#    这一步是「共享上游不能被我拖下水」的关键：同一个节点如果还被一条
 	#    全分辨率路径消费，它必须按 1.0 算，降档由消费方自己在边界缩放。
 	#    少了这一步，一条旁支的降档会悄悄拉低主干精度 —— 那是最难查的一类画质问题。
+	#
+	#    预览根**不在这里**：它是「用户正看着的一块小图」，按预览上限降档即可。
+	#    真正需要保护的是「与它共用上游的主干」—— 那就是下面 core_need 的用途。
 	var needed := {}
+	var core_need := {}
 	var full_roots: Array[String] = []
 	if not output.is_empty():
 		full_roots.append(output)
 	for item in nodes:
 		var node_data: Dictionary = item
-		var id := String(node_data.get("id", ""))
-		if _is_sink_node(node_data):
-			full_roots.append(id)
-	for raw_root in preview_roots:
-		full_roots.append(String(raw_root))
+		if _is_sink_node(node_data) and not _is_preview_sink(node_data):
+			full_roots.append(String(node_data.get("id", "")))
 	for root in full_roots:
 		_propagate_scale(root, 1.0, pred, declared, needed)
-	# 3. 降档需求：声明者自己按声明的档位（别人要 1.0 也不改它，它的输出就该是缩的，
+		_collect_upstream(root, pred, core_need)
+	# 3. 预览根降档：只降「主干用不到、自己也没声明档位」的那些根。
+	#
+	#    两类根都收：① 用户展开/选中的节点；② `preview_sink` 汇点（输出预览节点）。
+	#    第二类是重点 —— 它天生就是「给人看的小图」，接在旁支上却会把整条上游
+	#    按全分辨率重跑一遍。示范工程接 2 个就够，接 7 个原本要 300 ms，全是白算。
+	var preview_scale := _preview_scale_wanted()
+	var preview_declared := {}
+	var preview_scaled := {}
+	var preview_targets: Array[String] = []
+	for item in nodes:
+		var node_data: Dictionary = item
+		if _is_preview_sink(node_data):
+			preview_targets.append(String(node_data.get("id", "")))
+	for raw_root in preview_roots:
+		var root_id := String(raw_root)
+		if not root_id.is_empty() and not preview_targets.has(root_id):
+			preview_targets.append(root_id)
+	for root_id in preview_targets:
+		if root_id == output or core_need.has(root_id):
+			continue
+		var root_data: Dictionary = _index_nodes.get(root_id, {})
+		if root_data.is_empty():
+			continue
+		# 导出汇点（不是预览汇点）拒绝降档：那会把交付文件变小。
+		if _is_sink_node(root_data) and not _is_preview_sink(root_data):
+			continue
+		# 用户在这个节点上显式写了档位，就以用户为准：不接受第二次隐式降档。
+		if FxGraphDoc.has_res_scale(root_data):
+			continue
+		if preview_scale >= 0.999:
+			continue
+		declared[root_id] = preview_scale
+		preview_declared[root_id] = preview_scale
+		preview_scaled[root_id] = preview_scale
+	# 4. 降档需求：声明者自己按声明的档位（别人要 1.0 也不改它，它的输出就该是缩的，
 	#    由下游放大），再往上传播到它的区段。
 	for id in declared.keys():
 		var want := float(declared[id])
@@ -569,10 +730,28 @@ func _build_scales() -> void:
 		if value < 0.999:
 			effective[id] = value
 	scale_report = {
-		"declared": declared.size(),
+		"declared": declared.size() - preview_declared.size(),
 		"refused": refused,
 		"effective": effective,
+		"preview_scale": preview_scale,
+		"preview_roots": preview_scaled,
 	}
+
+
+## 从某节点向上游走一遍，收集「主干要用的节点」。
+## 与 `_propagate_scale` 不同：不记需求值，也不在声明者处停 —— 这里只回答
+## 「这颗节点是不是主干的一部分」，与档位无关。
+func _collect_upstream(start: String, pred: Dictionary, out: Dictionary) -> void:
+	var stack: Array[String] = [start]
+	out[start] = true
+	while not stack.is_empty():
+		var cur: String = stack.pop_back()
+		for raw_up in pred.get(cur, []):
+			var up := String(raw_up)
+			if out.has(up):
+				continue
+			out[up] = true
+			stack.append(up)
 
 
 ## 把一个「档位需求」沿上游传播。声明者是硬边界：不改它、也不越过它，
@@ -599,6 +778,13 @@ func _propagate_scale(start: String, want: float, pred: Dictionary,
 static func _is_sink_node(node_data: Dictionary) -> bool:
 	var def := FxCatalog.def(node_data.get("type", ""))
 	return def != null and def.evaluate_always
+
+
+## 预览汇点：声明了 `preview_sink` 的 `evaluate_always` 节点。
+## 与导出汇点的区别只有一条 —— 它的产物是给人看的小图，不是交付文件。
+static func _is_preview_sink(node_data: Dictionary) -> bool:
+	var def := FxCatalog.def(node_data.get("type", ""))
+	return def != null and def.evaluate_always and def.preview_sink
 
 
 ## 某节点本帧的求值倍率（未声明 = 1.0）。
@@ -806,6 +992,17 @@ func _eval(node_id: String) -> Dictionary:
 	# 有执行入口的节点只能由执行流驱动；拉取时返回它最近一次的结果。
 	if def.has_exec_in:
 		return ctx.outputs.get(node_id, {}) as Dictionary
+	# 预置结果（换机位重投影用）：**无条件命中**。
+	#
+	# 不能走下面的 `use_cache`：那一支要求节点「不 volatile、不 time_dependent」，
+	# 而播放期的图层几乎全是有轨道的 time_dependent 节点 —— 走了缓存判定就永远
+	# 命中不了，预置等于白填。语义上也该无条件：调用方说「这一帧它就是这张图」，
+	# 执行器不该再用自己的缓存策略覆盖它。
+	if ctx.seeded.has(node_id):
+		var given: Variant = ctx.seeded[node_id]
+		if given is Dictionary:
+			ctx.outputs[node_id] = given
+			return given as Dictionary
 	var use_cache := not ctx.volatile.has(node_id) and not ctx.time_dependent.has(node_id)
 	if use_cache and ctx.outputs.has(node_id):
 		return ctx.outputs[node_id] as Dictionary
@@ -840,6 +1037,7 @@ func _eval(node_id: String) -> Dictionary:
 		else:
 			hit = entry
 	if not hit.is_empty():
+		var cache_start := Time.get_ticks_usec() if profile_frame else 0
 		if _trace_node != "" and _trace_node == node_id:
 			print("[node] %s 命中缓存 sig=%d out_img=%s" % [node_id,
 				_node_sig(node_id), str((hit.get("out", {}) as Dictionary).get("image"))])
@@ -863,6 +1061,9 @@ func _eval(node_id: String) -> Dictionary:
 		_cache_hits += 1
 		if plan_relaxed and not use_cache:
 			_segment_hits += 1
+		if profile_frame and _profile_depth <= 1:
+			profile_us["cache"] = int(profile_us.get("cache", 0)) \
+				+ int(Time.get_ticks_usec() - cache_start)
 		return cached_out
 	if _trace_node != "" and _trace_node == node_id:
 		print("[node] %s 未命中 → 重算 sig=%s cached=%s static_cacheable=%s" % [
@@ -887,8 +1088,17 @@ func _eval(node_id: String) -> Dictionary:
 	# 算子读它来换算像素单位的参数（模糊半径、描边宽度…）。
 	# 只在真的降档时暴露 < 1 的值，全分辨率下与旧行为逐字节一致。
 	ctx.eval_scale = clampf(scale * base_scale, 0.0625, 1.0)
+	_profile_depth += 1
+	var resolve_start := Time.get_ticks_usec() if profile_frame else 0
 	var inputs := _resolve_inputs(node_data, def, scale)
+	if profile_frame and _profile_depth <= 1:
+		profile_us["resolve"] = int(profile_us.get("resolve", 0)) \
+			+ int(Time.get_ticks_usec() - resolve_start)
+	var params_start := Time.get_ticks_usec() if profile_frame else 0
 	var params := _resolve_params(node_data, def, inputs)
+	if profile_frame and _profile_depth <= 1:
+		profile_us["params"] = int(profile_us.get("params", 0)) \
+			+ int(Time.get_ticks_usec() - params_start)
 	ctx.node_params[node_id] = params
 	var op := FxOpRegistry.get_op(def.op)
 	var out: Dictionary = {}
@@ -896,6 +1106,8 @@ func _eval(node_id: String) -> Dictionary:
 		var op_start := Time.get_ticks_usec()
 		var result: Variant = op.call(ctx, node_data, def, inputs, params)
 		var elapsed := float(Time.get_ticks_usec() - op_start) / 1000.0
+		if profile_frame and _profile_depth <= 1:
+			profile_us["op"] = int(profile_us.get("op", 0)) + int(elapsed * 1000.0)
 		ctx.timings[node_id] = snappedf(elapsed, 0.01)
 		ctx.timing_totals[node_id] = float(ctx.timing_totals.get(node_id, 0.0)) + elapsed
 		ctx.op_calls[node_id] = int(ctx.op_calls.get(node_id, 0)) + 1
@@ -909,7 +1121,12 @@ func _eval(node_id: String) -> Dictionary:
 	ctx.eval_scale = saved_eval_scale
 	ctx.evaluating.erase(node_id)
 	ctx.outputs[node_id] = out
+	var capture_start := Time.get_ticks_usec() if profile_frame else 0
 	_capture_preview(node_id, def, out)
+	_profile_depth = maxi(0, _profile_depth - 1)
+	if profile_frame and _profile_depth <= 1:
+		profile_us["capture"] = int(profile_us.get("capture", 0)) \
+			+ int(Time.get_ticks_usec() - capture_start)
 	if static_cacheable:
 		# 读数可能为空（纯图像节点），也可能是 Array；统一深拷贝一份存进来。
 		var cached_samples: Array = []
@@ -1038,6 +1255,14 @@ static func _scale_px_param(value: Variant, scale: float, kind: String) -> Varia
 			if value is Array and (value as Array).size() >= 2:
 				return Vector2(float((value as Array)[0]) * scale,
 					float((value as Array)[1]) * scale)
+			return value
+		"vec3":
+			if value is Vector3:
+				return (value as Vector3) * scale
+			if value is Array and (value as Array).size() >= 3:
+				return Vector3(float((value as Array)[0]) * scale,
+					float((value as Array)[1]) * scale,
+					float((value as Array)[2]) * scale)
 			return value
 	return float(value) * scale
 

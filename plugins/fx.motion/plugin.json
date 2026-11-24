@@ -1,0 +1,18 @@
+{
+	"id": "fx.motion",
+	"name": "动画",
+	"version": "0.1.1",
+	"contract": ">=0.1.12 <0.2.0",
+	"description": "一键动画：淡入 / 淡出 / 呼吸 / 漂浮 / 弹入 / 闪烁，点一下就把关键帧写到选中节点",
+	"icon": "◐",
+	"color": "#f783ac",
+	"category": "功能插件",
+	"inject": [
+		"kernel.graph",
+		"core.shell"
+	],
+	"provide": {
+		"plugin.fx.motion": "1.0"
+	},
+	"script": "plugin.gd"
+}

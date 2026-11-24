@@ -182,10 +182,14 @@ static func transform(_ctx: FxEvalContext, _node: Dictionary, _def: FxNodeDef,
 	var angle := deg_to_rad(FxPortType.as_number(params.get("rotation", 0.0), 0.0))
 	var anchor := FxPortType.as_vec2(params.get("anchor", [0.5, 0.5]), Vector2(0.5, 0.5))
 	var wrap := FxPortType.as_string(params.get("wrap", "transparent"), "transparent")
+	# 采样方法：像素画放大要最近邻，实拍素材缩小要双三次/Lanczos。
+	# 它只影响"源坐标落在哪"，不改变几何 —— 所以四种模式共用同一段变换数学。
+	var sampling := FxFrame.sampling_id(params.get("sampling", "nearest"))
+	var sampling_idx := FxFrame.sampling_index(sampling)
 	# 原生快速路径：0 = 越界透明、1 = repeat、2 = clamp。
-	var native := FxNativeBridge.affine(source, offset, scale,
+	var native := FxNativeBridge.affine_sampled(source, offset, scale,
 		FxPortType.as_number(params.get("rotation", 0.0), 0.0), anchor,
-		1 if wrap == "repeat" else (2 if wrap == "clamp" else 0))
+		1 if wrap == "repeat" else (2 if wrap == "clamp" else 0), sampling_idx)
 	if native != null:
 		return {"image": native}
 	var width := source.get_width()
@@ -210,26 +214,63 @@ static func transform(_ctx: FxEvalContext, _node: Dictionary, _def: FxNodeDef,
 		for x in range(width):
 			var px: float = float(x) + 0.5 - cx - offset.x
 			# Vector2.rotated(-angle)：x' = px*cos + py*sin，y' = -px*sin + py*cos
-			var sx := int(floor((px * cs + py * sn) * inv_sx + cx))
-			var sy := int(floor((-px * sn + py * cs) * inv_sy + cy))
-			if repeat:
-				sx = posmod(sx, width)
-				sy = posmod(sy, height)
-			elif clamp_edge:
-				sx = clampi(sx, 0, width - 1)
-				sy = clampi(sy, 0, height - 1)
-			elif sx < 0 or sy < 0 or sx >= width or sy >= height:
+			var u: float = (px * cs + py * sn) * inv_sx + cx
+			var v: float = (-px * sn + py * cs) * inv_sy + cy
+			if sampling == "nearest":
+				# 最近邻保持旧公式（不 -0.5）：旧工程逐字节不变。
+				var sx := int(floor(u))
+				var sy := int(floor(v))
+				if repeat:
+					sx = posmod(sx, width)
+					sy = posmod(sy, height)
+				elif clamp_edge:
+					sx = clampi(sx, 0, width - 1)
+					sy = clampi(sy, 0, height - 1)
+				elif sx < 0 or sy < 0 or sx >= width or sy >= height:
+					index += 4
+					continue
+				var si: int = (sy * width + sx) * 4
+				if src[si + 3] > 0:
+					dst[index] = src[si]
+					dst[index + 1] = src[si + 1]
+					dst[index + 2] = src[si + 2]
+					dst[index + 3] = src[si + 3]
 				index += 4
 				continue
-			var si: int = (sy * width + sx) * 4
-			if src[si + 3] > 0:
-				dst[index] = src[si]
-				dst[index + 1] = src[si + 1]
-				dst[index + 2] = src[si + 2]
-				dst[index + 3] = src[si + 3]
+			# 脚本回落只在原生库缺席时走：双线性（双三次/Lanczos 需要 16/36 个采样点，
+			# 在 GDScript 里做没有意义 —— 那种场合应该把库编出来，而不是硬扛）。
+			var bu := u - 0.5
+			var bv := v - 0.5
+			var x0 := int(floor(bu))
+			var y0 := int(floor(bv))
+			var fx := clampf(bu - float(x0), 0.0, 1.0)
+			var fy := clampf(bv - float(y0), 0.0, 1.0)
+			var c00 := _sample_wrapped(src, width, height, x0, y0, repeat, clamp_edge)
+			var c10 := _sample_wrapped(src, width, height, x0 + 1, y0, repeat, clamp_edge)
+			var c01 := _sample_wrapped(src, width, height, x0, y0 + 1, repeat, clamp_edge)
+			var c11 := _sample_wrapped(src, width, height, x0 + 1, y0 + 1, repeat, clamp_edge)
+			for ch in range(4):
+				var top_v: float = lerpf(float(c00[ch]), float(c10[ch]), fx)
+				var bot_v: float = lerpf(float(c01[ch]), float(c11[ch]), fx)
+				dst[index + ch] = int(round(lerpf(top_v, bot_v, fy)))
 			index += 4
 	var out := Image.create_from_data(width, height, false, Image.FORMAT_RGBA8, dst)
 	return {"image": out}
+
+
+## 取一个源字节四元组，越界按 wrap 处理。只给脚本回落的双线性用。
+static func _sample_wrapped(src: PackedByteArray, width: int, height: int,
+		x: int, y: int, repeat: bool, clamp_edge: bool) -> PackedByteArray:
+	if repeat:
+		x = posmod(x, width)
+		y = posmod(y, height)
+	elif clamp_edge:
+		x = clampi(x, 0, width - 1)
+		y = clampi(y, 0, height - 1)
+	elif x < 0 or y < 0 or x >= width or y >= height:
+		return PackedByteArray([0, 0, 0, 0])
+	var i: int = (y * width + x) * 4
+	return PackedByteArray([src[i], src[i + 1], src[i + 2], src[i + 3]])
 
 
 static func _sample(source: Image, x: int, y: int, wrap: String) -> Color:
@@ -354,6 +395,9 @@ static func output_final(ctx: FxEvalContext, _node: Dictionary, _def: FxNodeDef,
 	var layers: Variant = params.get("layers", [])
 	if not layers is Array:
 		layers = []
+	var node_id := String(_node.get("id", ""))
+	var entries: Array[Dictionary] = []
+	var ports: Array = []
 	for i in range((layers as Array).size()):
 		var layer: Variant = (layers as Array)[i]
 		if not layer is Dictionary:
@@ -365,16 +409,48 @@ static func output_final(ctx: FxEvalContext, _node: Dictionary, _def: FxNodeDef,
 		var image: Variant = inputs.get("layer_%s" % layer_id)
 		if not image is Image:
 			continue
+		entries.append({"data": layer_data, "image": image})
+		ports.append("layer_%s" % layer_id)
+	# **3D 层按深度排序**（2D 层原地不动），顺序由 `core.layer` 的能力键给出。
+	#
+	# 没有这一步，`output.final` 只是一张「按图层列表顺序叠的 2D 合成」：
+	# 给层设了 Z、接了机位、每层都被正确投影了，可远层照样盖住近层 ——
+	# 使用者看到的仍然是「平的」，于是结论必然是「根本没在 3D 空间里」。
+	for slot in _stack_order(ctx, node_id, ports):
+		var entry: Dictionary = entries[int(slot)]
+		var layer_data: Dictionary = entry["data"]
 		var offset := FxPortType.as_vec2(layer_data.get("offset", [0, 0]), Vector2.ZERO)
 		var mode := FxPortType.as_string(layer_data.get("blend", "normal"), "normal")
 		var opacity := clampf(FxPortType.as_number(layer_data.get("opacity", 1.0), 1.0), 0.0, 1.0)
-		FxImageUtil.blend_image(canvas, _scaled((image as Image), work), offset, mode, opacity)
+		FxImageUtil.blend_image(canvas, _scaled(entry["image"] as Image, work,
+			FxFrame.sampling_id(params.get("sampling", "bilinear"))), offset, mode, opacity)
 	return {"image": canvas}
 
 
-static func _scaled(image: Image, target: Vector2i) -> Image:
+## 向 `core.layer` 要「叠放顺序的槽位下标」（从底到顶）。
+##
+## 排序规则（3D 按 z、2D 原地不动）**只写在 core.layer 里**，与 `image.stage3d`
+## 共用同一条 —— 两处合成各排一套是这类图最常见的口径分裂（一个按槽位、一个整体排）。
+## 能力键缺席（core.layer 被停用）时退化成「按端口顺序」，不报错。
+static func _stack_order(ctx: FxEvalContext, node_id: String, ports: Array) -> Array:
+	var identity: Array = []
+	for i in range(ports.size()):
+		identity.append(i)
+	if ports.size() < 2:
+		return identity
+	for probe in FxCapabilities.providers("layer.sort"):
+		var handler: Callable = (probe as Dictionary).get("apply", Callable())
+		if not handler.is_valid():
+			continue
+		var got: Variant = handler.call(ctx, node_id, ports)
+		if got is Array and (got as Array).size() == ports.size():
+			return got
+	return identity
+
+
+static func _scaled(image: Image, target: Vector2i, sampling: String = "bilinear") -> Image:
 	if image.get_width() == target.x and image.get_height() == target.y:
 		return image
 	var copy: Image = image.duplicate()
-	copy.resize(target.x, target.y, Image.INTERPOLATE_BILINEAR)
+	copy.resize(target.x, target.y, FxFrame.interpolate_of(sampling))
 	return copy

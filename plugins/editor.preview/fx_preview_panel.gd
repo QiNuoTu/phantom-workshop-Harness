@@ -11,9 +11,108 @@ var render: FxRenderService
 var preview_rect: TextureRect
 
 var _info: Label
+var _zoom_label: Label
+var _stage: Control
 var _texture: ImageTexture
 var _fit_button: Button
 var _pixel_button: Button
+## 底部播放条（AE 查看器底栏的位置关系）：首帧 / 上一帧 / 播放 / 下一帧 / 尾帧 + 帧号。
+## 这些命令本来就在时间轴插件里，这里只做入口 —— 不复制一份播放逻辑。
+var _transport_play: Button
+var _transport_frame: Label
+var _transport_clock: Label
+var _transport_tick: float = 0.0
+## 图层控制柄：只在选中「能产出图像」的节点时出现。
+var gizmo: FxPreviewGizmo
+
+## 视图状态。`_view_fit` 为真时倍率由「视口 ÷ 画布」算、平移归零；
+## 一旦滚轮缩放或中键拖动就切到自由视图（AE 查看器的行为）。
+## 单位统一是**画布像素 → 视口像素**：1.0 就是 1:1，与显示降采样无关。
+var _view_fit: bool = true
+var _view_zoom: float = 1.0
+var _view_pan := Vector2.ZERO
+var _panning: bool = false
+## 画布尺寸每次渲染都可能变（用户改画布宽高），视图要跟着重算一次。
+var _last_canvas := Vector2i.ZERO
+const ZOOM_MIN := 0.02
+const ZOOM_MAX := 16.0
+const ZOOM_STEP := 1.15
+
+# ================= 3D 视角（预览专用机位） =================
+#
+# 为什么需要它：3D 图层「有没有在 3D 里」在正交视角下几乎看不出来 ——
+# 位置 Z 是往镜头方向推，近了只是变大一点，画面又常常铺满整张画布。
+# 于是「改了 Z 没反应」成了最常被误判的 bug。这里给一台**只属于查看器**的
+# 环绕机位：绕着合成转一圈，哪一层远、哪一层近、倾斜了多少，一眼就看出来。
+#
+# 铁律：这台机位**不进文档**、**不进帧缓存**、**不进导出**。
+# 它只经由 `render_once(..., options_extra)` 这条一次性求值通道生效，
+# 所以左下角的耗时数字会涨，但导出的像素一个都不会变。
+var _view3d_on: bool = false
+var _view3d_yaw: float = 22.0
+var _view3d_pitch: float = 16.0
+## 0 = 自动（与画布 1:1 的机位距离，和默认相机一致）。
+var _view3d_distance: float = 0.0
+var _view3d_button: Button
+var _view3d_hud: PanelContainer
+var _view3d_label: Label
+var _orbiting: bool = false
+## 角度变了、还没求值。拖动中按「上一次实测耗时」合并成一次，松手再出精确帧。
+var _orbit_pending: bool = false
+var _orbit_wait: float = 0.0
+## 常规通道刚推来一张平坦帧：3D 视角下要在 `_process` 里换成同机位的重投影。
+var _flat_frame_pending: bool = false
+## 上一次 3D 求值花了多久：视角越转越贵时自动降频，别把界面卡死。
+var _view3d_ms: float = 0.0
+## 播放期间的 3D 重投影节流（按**墙钟**，不按帧数）。
+##
+## 为什么不用帧计数：播放器一帧的真实耗时从 2ms（缓存命中）到 130ms（现场求值）
+## 不等，按帧数节流会让「本来很快的播放」被塞进过多的重投影。
+## 按墙钟 + 实测成本算间隔，才能保证「重投影最多占掉一半时间」。
+var _play_3d_next_ms: int = 0
+var _play_3d_interval: float = 0.25
+## 播放期 3D 重投影的帧率（= 1 / 计划间隔；HUD 上显示，让用户知道画面为什么跳）。
+var _play_3d_hz: float = 0.0
+## 播放期一共重投影了几次（诊断与测试读它）。
+var _play_3d_runs: int = 0
+## 图层图集：上一张 3D 帧里每个图层节点的「未投影原图」。
+##
+## 只在「同一时刻、同一份文档」内有效 —— 换时间就要重采集，因为图画内容变了。
+## 所以它加速的是**转视角**（t 不动、只有相机变），不是播放（t 每帧在变）。
+var _bag: Dictionary = {}
+## 采集时的身份（内容指纹 + 时刻）。与当前值不符就不能用这张图集。
+var _bag_stamp: String = ""
+## ================= 多帧图集（LRU） =================
+##
+## 单帧图集只对「转视角」有用：来回拖时间轴、循环播放时，每换一个时刻
+## 就得整条上游链重算一遍（实测 27~48 ms vs 165~190 ms）。
+##
+## 改成按**帧号**存几份之后：来回拖时间轴时刚算过的那几帧还在，
+## 拖回去就能命中 —— 这正是「来回拖时间轴」的常见手势。
+##
+## 为什么键是**帧号**而不是时刻字符串：帧号是整数（离散、天然有序），
+## 而时刻是浮点 —— 拖时间轴时时刻千变万化，每个新时刻都是一条新键，
+## LRU 根本存不住。帧号则只在整帧边界上变。
+##
+## 什么时候作废：**内容变了**（改参数）→ 全部作废，因为图集描述的是旧画面；
+## 只是帧号变了 → 其它帧照旧可用。
+##
+## 内存上限：每份图集引着一百多张图（每张是画布尺寸的 RGBA）。
+## 上限按**份数**算，并按实际字节数记账 —— 到上限时淘汰最久没用的那份。
+var _bags: Dictionary = {}
+## 帧号 → 袋（Dictionary）。与 `_bags` 同义，单独留着是为了「按帧号取」快一步。
+var _bags_order: Array[int] = []
+## 内容身份。内容一变，_bags 整体作废。
+var _bags_content: int = -1
+## 最多留几份。
+const BAG_FRAMES_MAX := 4
+## 一份图集的字节预算（按引用张数 × 画布字节估算）。超了就淘汰。
+const BAG_BYTES_MAX := 96 * 1024 * 1024
+## 走普通渲染通道来的平坦帧。3D 视角开着时它只做备份 ——
+## 否则「改了参数」会把画面悄悄换成没用 3D 机位的那一张。
+var _flat_image: Image = null
+## 屏幕上真正显示的那张（诊断/探针读它，比读纹理可靠：纹理的 get_image() 不保证跟手）。
+var _shown: Image = null
 
 
 static func create(ctx: Dictionary) -> Control:
@@ -37,6 +136,29 @@ func setup(ctx: Dictionary) -> void:
 			_on_rendered(render.last_image(), render.last_stats())
 	elif store != null and store.doc.get("nodes", []).is_empty():
 		pass
+	# 内容一变，图集立刻作废（不等渲染回来）。
+	#
+	# 为什么不等渲染回来：3D 视角开着时，平坦帧**不上屏**，
+	# 于是「改参数 → 等渲染 → 收到结果 → 才作废」这条链可能迟迟不来
+	# （实测旧帧的图集在改完参数后仍然留着）。
+	# 而留着旧图集的后果很具体：用户改完参数转视角，画面用的是**旧内容**的图集 ——
+	# 表现为「改了参数但转视角看不到变化」。
+	if store != null and not store.changed.is_connected(_on_store_changed):
+		store.changed.connect(_on_store_changed)
+
+
+## 文档变了：内容身份变了吗？变了就作废全部图集。
+##
+## 只看**内容**变了没有 —— 推进时间轴、拖节点、缩放视图都不算
+## （它们不影响任何一帧的像素，见 CLAUDE.md 不变量 5）。
+func _on_store_changed(_keys: Array) -> void:
+	if store == null:
+		return
+	if _bags_content != store.content_key():
+		_bag.clear()
+		_bag_stamp = ""
+		_clear_bags()
+		_bags_content = store.content_key()
 
 
 func _build() -> void:
@@ -52,34 +174,53 @@ func _build() -> void:
 	root.add_theme_constant_override("separation", 6)
 	margin.add_child(root)
 
+	# 顶部：名字 + 视图操作。名字用弱化的小字，和停靠标签区分开 ——
+	# 面板标题栏里再放一个粗体大标题，会出现两层标题抢注意力。
 	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 4)
 	root.add_child(header)
-	var title := FxUiKit.strong("输出预览", 12)
+	var title := FxUiKit.label("合成", 11, FxUiKit.MUTED)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title)
-	_fit_button = FxUiKit.flat_button("适应", "缩放显示整张图", 10)
+	_zoom_label = FxUiKit.label("", 10, FxUiKit.MUTED)
+	_zoom_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_zoom_label.custom_minimum_size = Vector2(74, 0)
+	_zoom_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	header.add_child(_zoom_label)
+	_fit_button = FxUiKit.flat_button("适应", "缩放显示整张图（滚轮可自由缩放）", 10)
 	_fit_button.toggle_mode = true
 	_fit_button.set_pressed_no_signal(true)
 	header.add_child(_fit_button)
-	_pixel_button = FxUiKit.flat_button("1:1", "按像素显示（可裁切）", 10)
+	_pixel_button = FxUiKit.flat_button("1:1", "画布 1 像素 = 屏幕 1 像素（滚轮可自由缩放）", 10)
 	_pixel_button.toggle_mode = true
 	header.add_child(_pixel_button)
+	# 3D 视角：只加一颗按钮（不新开一行）—— 顶栏已经很挤，多一行就是净损失。
+	# 开着的时候画面与选框一起换成环绕机位，文档里的相机不动一个字节。
+	_view3d_button = FxUiKit.flat_button("3D", "3D 视角：右键拖动绕合成转一圈，Shift+右键推拉距离（只影响查看器，不改文档、不影响导出）", 10)
+	_view3d_button.toggle_mode = true
+	header.add_child(_view3d_button)
+	# 两颗按钮是**视图的快捷方式**，不是互斥的模式开关：滚轮缩放会把两者都弹起，
+	# 此时倍率显示百分比即可。所以这里只「设置视图」，按下状态由 _sync_view_buttons 统一回写。
 	_fit_button.toggled.connect(func(pressed: bool) -> void:
 		if pressed:
-			_pixel_button.set_pressed_no_signal(false)
-			preview_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			set_fit_view()
 	)
 	_pixel_button.toggled.connect(func(pressed: bool) -> void:
 		if pressed:
-			_fit_button.set_pressed_no_signal(false)
-			preview_rect.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+			set_pixel_view()
+	)
+	_view3d_button.toggled.connect(func(pressed: bool) -> void:
+		set_view3d(pressed)
 	)
 
 	var stage := Control.new()
+	_stage = stage
 	stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	stage.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	stage.custom_minimum_size = Vector2(0, 220)
 	stage.clip_contents = true
+	stage.resized.connect(func() -> void: _apply_view())
+	stage.gui_input.connect(_on_stage_input)
 	root.add_child(stage)
 
 	var checker := TextureRect.new()
@@ -91,16 +232,784 @@ func _build() -> void:
 	stage.add_child(checker)
 
 	preview_rect = TextureRect.new()
-	preview_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	# 位置与尺寸完全由视图状态算：缩小/放大/平移都是同一个公式，
+	# 不再靠 stretch_mode 的「适应/1:1」两档（那样没法自由缩放，也没法平移）。
+	preview_rect.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	preview_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	preview_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	preview_rect.stretch_mode = TextureRect.STRETCH_SCALE
 	preview_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	preview_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stage.add_child(preview_rect)
 
-	_info = FxUiKit.label("等待渲染…", 11, FxUiKit.MUTED)
-	_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	root.add_child(_info)
+	# 控制柄挂在**面板**上而不是图像区里：图像区开了 clip_contents（图片不溢出），
+	# 图层旋转后四角会跑出合成边界，手柄跟着被裁掉就拖不到了。
+	# 挂在面板层、每帧跟随图像区的矩形，选框可以画到边界外（与 AE 查看器一致）。
+	gizmo = FxPreviewGizmo.new()
+	add_child(gizmo)
+	gizmo.setup(shell, store, stage, self)
+	_apply_view()
+	_build_view3d_hud()
+
+	_build_transport(root)
+
+	# 底部信息条：贴着视口下沿，和 After Effects 的查看器底栏同一个位置关系。
+	# 它显示的是"这张图多大、多少帧、这一帧多久"，不是日志。
+	var info_bar := PanelContainer.new()
+	var info_style := StyleBoxFlat.new()
+	info_style.bg_color = FxUiKit.PANEL_ALT
+	info_style.border_color = FxUiKit.BORDER_SOFT
+	info_style.border_width_top = 1
+	info_style.content_margin_left = 8
+	info_style.content_margin_right = 8
+	info_style.content_margin_top = 3
+	info_style.content_margin_bottom = 3
+	info_bar.add_theme_stylebox_override("panel", info_style)
+	root.add_child(info_bar)
+	_info = FxUiKit.label("等待渲染…", 10, FxUiKit.MUTED)
+	_info.clip_text = true
+	_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info_bar.add_child(_info)
+
+
+# ================= 视图：缩放 / 平移 / 点选 =================
+#
+# 一个公式管三种操作：
+#   screen = (viewport - canvas·scale) / 2 + pan + canvas·scale
+# 「适应」只是 scale 由视口算、pan = 0；滚轮与中键把这两项改成自由值。
+# 控制柄与命中测试都必须走这里的映射，否则选框会和画面对不上。
+
+func _doc_canvas() -> Vector2i:
+	return FxGraphDoc.canvas(store.doc) if store != null else Vector2i.ZERO
+
+
+## 当前的画布 → 视口倍率。1:1 时是 1.0。
+func view_scale() -> float:
+	return _fit_scale() if _view_fit else _view_zoom
+
+
+## 适应倍率：留 8px 边距，图不会贴着视口边框。
+func _fit_scale() -> float:
+	var canvas := _doc_canvas()
+	if _stage == null or canvas.x <= 0 or canvas.y <= 0:
+		return 1.0
+	var box := _stage.size - Vector2(8, 8)
+	if box.x <= 1.0 or box.y <= 1.0:
+		return 1.0
+	return minf(box.x / float(canvas.x), box.y / float(canvas.y))
+
+
+func canvas_to_screen(p: Vector2) -> Vector2:
+	if _stage == null:
+		return p
+	var scale := view_scale()
+	return (_stage.size - Vector2(_doc_canvas()) * scale) * 0.5 + _view_pan + p * scale
+
+
+func screen_to_canvas(p: Vector2) -> Vector2:
+	var scale := maxf(1e-6, view_scale())
+	return (p - _view_pan - (_stage.size - Vector2(_doc_canvas()) * scale) * 0.5) / scale
+
+
+## 把视图状态落到图像矩形上。图像区开了裁剪，放大后超出的部分自然被裁掉。
+func _apply_view() -> void:
+	if _stage == null or preview_rect == null:
+		return
+	var canvas := _doc_canvas()
+	if canvas.x <= 0 or canvas.y <= 0:
+		return
+	_last_canvas = canvas
+	var scale := maxf(1e-6, view_scale())
+	var rect_size := Vector2(canvas) * scale
+	preview_rect.position = (_stage.size - rect_size) * 0.5 + _view_pan
+	preview_rect.size = rect_size
+	_refresh_zoom_label()
+	# 控制柄挂在面板层、不随图像自动移动：视图一变就得立刻对齐，
+	# 否则滚轮之后选框会停在旧位置（等下一次 _process 才追上，肉眼就是"抖一下"）。
+	_sync_gizmo_rect()
+	if gizmo != null:
+		gizmo.refresh()
+
+
+# ================= 3D 视角 =================
+
+## 开关 3D 视角。**只影响查看器**：文档、帧缓存、导出都不动。
+func set_view3d(on: bool) -> void:
+	if _view3d_on == on:
+		return
+	_view3d_on = on
+	if _view3d_button != null:
+		_view3d_button.set_pressed_no_signal(on)
+	if gizmo != null:
+		gizmo.view_camera = _view_camera() if on else {}
+	_play_3d_next_ms = 0
+	_play_3d_runs = 0
+	_play_3d_hz = 0.0
+	if not on:
+		# 关掉视角就放掉图集：它引着一百多张图，留着只是占内存。
+		_bag.clear()
+		_bag_stamp = ""
+		_clear_bags()
+	_sync_view3d_hud()
+	if on:
+		_publish_view_camera()
+		_request_view3d(true)
+	else:
+		# 关掉：把平坦帧请回来。缓存里就有，不用求值。
+		if _flat_image != null:
+			_show_image(_flat_image)
+			_update_info(_flat_image.get_size(), render.last_stats() if render != null else {})
+		elif render != null:
+			render.request_render()
+
+
+func view3d_active() -> bool:
+	return _view3d_on
+
+
+## 环绕机位：绕合成中心，镜头参数**与工程相机同一套口径**。
+##
+## 口径只有一份（`FxCamera.auto_distance`）：视角 45°、自动距离 = 焦距，
+## 于是 z=0 平面 1:1、z≠0 给出近大远小 —— 与 `camera.free` 的默认值一模一样。
+##
+## 为什么不能给查看器单配一支「长焦镜头」：那样这里看到的 3D 强度与导出不一致
+## （同一个 z 在这里显得更平），用户会以为「预览里是 3D、导出变平了」。
+## 想看得全就 Shift+右键把机位真的推远（画面会变小，这是相机后退的正确表现）。
+##
+## 坐标系与 `core.camera` 一致（x 右、y 下、z 朝观众），
+## 所以「俯仰为正」表示镜头抬到画面上方俯视 —— 与美工对「俯视」的直觉一致。
+func _view_camera() -> Dictionary:
+	var canvas := _doc_canvas()
+	var fov := FxCamera.DEFAULT_FOV
+	var dist := _view3d_distance
+	if dist <= 0.001:
+		dist = maxf(1.0, FxCamera.auto_distance(fov, canvas))
+	var yaw := deg_to_rad(_view3d_yaw)
+	var pitch := deg_to_rad(clampf(_view3d_pitch, -85.0, 85.0))
+	var cos_p := cos(pitch)
+	return {
+		"position": [sin(yaw) * cos_p * dist, -sin(pitch) * dist, cos(yaw) * cos_p * dist],
+		"target": [0.0, 0.0, 0.0],
+		"fov": fov,
+		"ortho": false,
+		"zoom": 1.0,
+	}
+
+
+## 绕 Z 轴环绕（水平拖动）／抬头低头（垂直拖动）。
+##
+## 这里**只改角度、不立刻求值**：鼠标事件一秒几十个，每次都同步算一帧
+## （示范工程上百毫秒）会让界面彻底卡住。真正的求值在 `_process` 里按实测耗时
+## 合并成一次 —— 拖动中看到的是「比手指慢半拍但连续」，松手后才出精确帧。
+func orbit_by(relative: Vector2, dolly: float = 0.0) -> void:
+	if not _view3d_on:
+		return
+	_view3d_yaw = fmod(_view3d_yaw + relative.x * 0.45, 360.0)
+	_view3d_pitch = clampf(_view3d_pitch - relative.y * 0.45, -85.0, 85.0)
+	if absf(dolly) > 0.0001:
+		var canvas := _doc_canvas()
+		var focal := maxf(1.0, FxCamera.auto_distance(FxCamera.DEFAULT_FOV, canvas))
+		var base := _view3d_distance
+		if base <= 0.001:
+			base = focal
+		# 推拉范围按焦距的倍数算：0.15×（贴脸）到 20×（看全整张图）。
+		_view3d_distance = clampf(base * (1.0 + dolly * 0.01), focal * 0.15, focal * 20.0)
+	_sync_view3d_hud()
+	_publish_view_camera()
+	_orbit_pending = true
+
+
+## 把机位同步给选框：否则 3D 视角下选框还按文档相机画，框和画面对不上。
+func _publish_view_camera() -> void:
+	if gizmo != null:
+		gizmo.view_camera = _view_camera() if _view3d_on else {}
+		gizmo.refresh()
+
+
+## 用一次性求值把「这台机位看到的画面」算出来。不写缓存、不发 rendered 信号。
+##
+## 这是**唯一**调用 `render_once` 的地方（静止、转视角、播放期都走它），
+## 于是「一张 3D 帧花多久」只有一个测量点，节流间隔也只在这里更新。
+## `exact=false` 走草稿档：播放期用它，因为那时画面本来就在跳帧，
+## 精确档只多花时间、不提升观感。
+func _run_view3d(exact: bool) -> int:
+	if render == null or not render.has_method("render_once"):
+		return -1
+	var started := Time.get_ticks_msec()
+	var camera := _view_camera()
+	var image: Variant = null
+	# **按帧号**取图集（多帧 LRU）：来回拖时间轴时，刚算过的那几帧还在，
+	# 拖回去就能命中 —— 不用把整条上游链重算一遍。
+	var frame := _frame_index()
+	var bag := _bag_for(frame)
+	if not bag.is_empty():
+		# 转视角：时刻与文档都没变，只有相机变了 —— 每层只需要重采样一次，
+		# 上游那两百多个算子一个都不用重跑（实测 27~48ms vs 165~190ms）。
+		image = render.call("recompose_once", bag, {"camera_override": camera}, exact)
+	if not image is Image:
+		# 没有可用图集（首次 / 刚改过内容 / 刚换过时刻）：全量算一张，顺手采集。
+		var fresh: Dictionary = {}
+		image = render.call("render_once", -1.0, false, exact,
+			{"camera_override": camera}, fresh)
+		_store_bag(frame, fresh)
+		_bag = fresh
+		_bag_stamp = _stamp_now()
+	var cost := Time.get_ticks_msec() - started
+	_view3d_ms = float(cost)
+	if image is Image:
+		_show_image(image as Image)
+		_update_info((image as Image).get_size(), render.last_stats())
+	return cost
+
+
+## 当前帧号。图集的键。
+##
+## 用**文档时间轴**算，不问渲染服务：
+## 渲染服务的 `frame_index()` 依赖帧缓存的桶，而桶在「内容稳定期结束前」还没建
+## （见渲染服务的 `_cache_ensure_fingerprint`），此时它恒返回 0 ——
+## 于是「按帧号存图集」在刚开始的那段时间里退化成「只存一份」。
+## 而时间轴是文档的一部分，一直都在。
+##
+## 拿不到就退 0 —— 退化成一个键，仍然可用。
+func _frame_index() -> int:
+	if store == null:
+		return 0
+	var tl := FxGraphDoc.timeline(store.doc)
+	var fps := maxi(int(tl.get("fps", 30)), 1)
+	var count := maxi(int(round(maxf(float(tl.get("duration", 1.0)), 0.0) * float(fps))), 1)
+	return clampi(int(round(float(store.current_time) * float(fps))), 0, count - 1)
+
+
+## ================= 多帧图集（LRU） =================
+
+## 取某一帧的图集。命中就把这一帧挪到「最近用过」的末尾。
+func _bag_for(frame: int) -> Dictionary:
+	if store == null:
+		return {}
+	# 内容变了 → 整体作废：图集描述的是旧画面，用它就是「画面静止而时间在走」。
+	var content := store.content_key()
+	if content != _bags_content:
+		_bags.clear()
+		_bags_order.clear()
+		_bags_content = content
+	if not _bags.has(frame):
+		return {}
+	_touch(frame)
+	return _bags[frame] as Dictionary
+
+
+## 存一份图集，并按上限淘汰。
+##
+## 两个上限，谁先到算谁：
+##   · 份数上限（`BAG_FRAMES_MAX`）—— 每份引着一百多张图，份数是主要成本；
+##   · 字节上限（`BAG_BYTES_MAX`）—— 按「引用张数 × 画布字节」估算，
+##     免得大画布下四份就把内存吃穿。
+func _store_bag(frame: int, bag: Dictionary) -> void:
+	if store == null or bag.is_empty():
+		return
+	var content := store.content_key()
+	if content != _bags_content:
+		_bags.clear()
+		_bags_order.clear()
+		_bags_content = content
+	_bags[frame] = bag
+	_touch(frame)
+	while _bags_order.size() > BAG_FRAMES_MAX or _bag_bytes() > BAG_BYTES_MAX:
+		if _bags_order.is_empty():
+			break
+		# 显式标类型：`pop_front()` 返回 Variant，`:=` 会推断成 Variant，
+		# 而本工程把「从 Variant 推断类型」这条警告当**错误** ——
+		# 一行类型标注不写，整个插件就加载失败（表现是一堆无关断言全红）。
+		var oldest: int = _bags_order.pop_front()
+		_bags.erase(oldest)
+
+
+## 把某一帧挪到「最近用过」的末尾（LRU 的 touch）。
+func _touch(frame: int) -> void:
+	_bags_order.erase(frame)
+	_bags_order.append(frame)
+
+
+## 清空多帧图集（内容变了 / 关掉视角 / 退出时）。
+##
+## 注意**不动 `_bags_content`**：清空是「这些帧的图集没了」，
+## 而 `_bags_content` 记的是「当前内容是谁」。两者分开，
+## 才不会因为「清了一次」而下一次又清一次。
+func _clear_bags() -> void:
+	_bags.clear()
+	_bags_order.clear()
+
+
+## 多帧图集的实况（诊断与测试读）。
+##
+## 「有几帧」「大约多少字节」「有没有命中」这三个数回答的是
+## 「来回拖时间轴到底有没有省下重算」—— 光看画面看不出来。
+func bag_stats() -> Dictionary:
+	return {
+		"frames": _bags_order.size(),
+		"bytes": _bag_bytes(),
+		"max_frames": BAG_FRAMES_MAX,
+		"max_bytes": BAG_BYTES_MAX,
+		"content": _bags_content,
+		"order": _bags_order.duplicate(),
+	}
+
+
+## 当前存着的图集大约占多少字节（估算）。
+##
+## 估算口径：每份图集里每个图层一张原图，尺寸 = 画布，格式 = RGBA8。
+## 不精确算（逐张 get_width 要遍历），但**量级对**就够 —— 上限要的是
+## 「别把内存吃穿」，不是精确到字节。
+func _bag_bytes() -> int:
+	if store == null:
+		return 0
+	var size := _doc_canvas()
+	var per_image := size.x * size.y * 4
+	if per_image <= 0:
+		per_image = 192 * 108 * 4
+	var total := 0
+	for frame in _bags_order:
+		var bag: Dictionary = _bags.get(frame, {}) as Dictionary
+		total += maxi(bag.size(), 1) * per_image
+	return total
+
+
+## 当前帧的图集是否命中（诊断与测试读）。
+##
+## 内容变了（改参数）图画就不一样；帧号变了（播放推进）动画就不一样 ——
+## 两种情况下旧图集都是「过去的画面」，复用它就是画面静止而时间在走。
+## 所以命中条件是「内容身份相同 **且** 这一帧存过」。
+func _bag_usable() -> bool:
+	if store == null:
+		return false
+	if _bags_content != store.content_key():
+		return false
+	return _bags.has(_frame_index())
+
+
+func _stamp_now() -> String:
+	if store == null:
+		return ""
+	return "%d|%.6f" % [store.content_key(), float(store.current_time)]
+
+
+## 立刻算一张（用户主动操作：开视角、转视角、改参数、停下播放）。
+## 播放期间一律降成草稿档，并把下一次自动重算推到「成本 × 2」之后。
+func _request_view3d(exact: bool) -> void:
+	if not _view3d_on:
+		return
+	var playing := render != null and render.playing
+	var cost := _run_view3d(exact and not playing)
+	if cost >= 0:
+		_play_3d_interval = _play_interval_for(cost)
+		_play_3d_next_ms = Time.get_ticks_msec() + int(_play_3d_interval * 1000.0)
+
+
+## 播放期的自动重投影。到点就算一张，间隔按实测成本定。
+##
+## 间隔 = `成本 × 2`（夹在 120ms ~ 1.2s）：重投影最多占掉一半时间，
+## 另一半留给播放本身。示范工程一次约 130ms → 约 260ms 一张（≈3.8Hz）；
+## 轻量工程 30ms → 120ms 一张（≈8Hz，上限）。
+func _tick_playback_3d() -> void:
+	if Time.get_ticks_msec() < _play_3d_next_ms:
+		return
+	var cost := _run_view3d(false)
+	if cost < 0:
+		return
+	_play_3d_runs += 1
+	_play_3d_interval = _play_interval_for(cost)
+	_play_3d_hz = 1.0 / _play_3d_interval
+	_play_3d_next_ms = Time.get_ticks_msec() + int(_play_3d_interval * 1000.0)
+	_sync_view3d_hud()
+
+
+func _play_interval_for(cost_ms: int) -> float:
+	# × 2.5：一次重投影占掉约 40% 的时间，其余留给播放本身。
+	# 实测（示范工程，单次约 190ms）：播放 2 秒实际推进 1.57 秒（78%），
+	# 3D 画面约 1.5Hz。取 ×2.0 会更快但画面更跳，×4.0 会把 3D 帧压到 1.3Hz 以下。
+	return clampf(float(maxi(1, cost_ms)) * 0.0025, 0.12, 1.2)
+
+
+func _sync_view3d_hud() -> void:
+	if _view3d_hud == null:
+		return
+	_view3d_hud.visible = _view3d_on
+	if _view3d_label == null:
+		return
+	var dist := _view3d_distance
+	var focal := maxf(1.0, FxCamera.auto_distance(FxCamera.DEFAULT_FOV, _doc_canvas()))
+	# 这一行是**固定成本**：它一长，右边的「复位」就被挤出面板（290px 的栏）。
+	# 所以只留两个角度，距离按「焦距的倍数」且只在非自动时才写出来。
+	var text := "3D %d°/%d°" % [int(round(_view3d_yaw)), int(round(_view3d_pitch))]
+	if dist > 0.001:
+		text += " · %.2f×" % (dist / focal)
+	if _view3d_ms > 1.0:
+		text += " · %.0fms" % _view3d_ms
+	# 播放期间给的是平坦帧（不重投影，否则播放会卡死）。不说这一句，
+	# 用户会以为「一播放 3D 就失效了」。
+	if render != null and render.playing:
+		# 播放期间重投影是低频的（最多占一半时间），画面会跳 —— 这是刻意的。
+		# 把实测帧率写出来，用户就知道「跳」不是卡死。
+		text += (" · 播放 %.1fHz" % _play_3d_hz) if _play_3d_hz > 0.0 else " · 播放中"
+	# 整张图没有一层开 3D 时，绕着转是**看不出任何变化**的（2D 图层与 AE 一致，
+	# 不受相机影响）。不说这一句，用户会以为视角功能坏了 —— 但完整的一句太长，
+	# 所以短标记放标签、解释放提示。
+	if not _doc_has_depth():
+		text += " · 无 3D 层"
+		_view3d_hud.tooltip_text = "当前没有任何图层打开「3D 图层」——绕合成转是看不出变化的。" \
+			+ "\n给某一层打开 3D 开关并设一个非零的位置 Z，它就会跟着机位动。"
+	else:
+		_view3d_hud.tooltip_text = "3D %d°/%d°\n右键拖动：环绕　·　Shift+右键：推拉距离\n拖动绿色 Z 手柄：改这一层的深度\n（播放期间显示平坦帧：逐帧重投影会把播放卡死）" \
+			% [int(round(_view3d_yaw)), int(round(_view3d_pitch))]
+	_view3d_label.text = text
+
+
+## 图里有没有任何一层打开了「3D 图层」。
+##
+## 判据只看开关：开关开着、z 与倾角都是 0 的层，**也会**跟着机位压扁
+## （它就是空间里的一张纸，只是没前后挪）—— 那正是「在 3D 里」的表现。
+## 真正转视角看不出任何变化的，只有开关关着的层。
+func _doc_has_depth() -> bool:
+	if store == null:
+		return false
+	for item in store.doc.get("nodes", []):
+		if not item is Dictionary:
+			continue
+		var params: Variant = (item as Dictionary).get("params", {})
+		if not params is Dictionary:
+			continue
+		if FxValue.as_bool((params as Dictionary).get("layer_3d", false), false):
+			return true
+	return false
+
+
+func reset_view3d() -> void:
+	_view3d_yaw = 22.0
+	_view3d_pitch = 16.0
+	_view3d_distance = 0.0
+	_sync_view3d_hud()
+	_publish_view_camera()
+	_request_view3d(true)
+
+
+func set_fit_view() -> void:
+	_view_fit = true
+	_view_pan = Vector2.ZERO
+	_sync_view_buttons()
+	_apply_view()
+
+
+func set_pixel_view() -> void:
+	_view_fit = false
+	_view_zoom = 1.0
+	_view_pan = Vector2.ZERO
+	_sync_view_buttons()
+	_apply_view()
+
+
+## 按钮是视图状态的**镜像**：滚轮缩放之后两者都该弹起，只剩百分比说话。
+func _sync_view_buttons() -> void:
+	if _fit_button != null:
+		_fit_button.set_pressed_no_signal(_view_fit)
+	if _pixel_button != null:
+		_pixel_button.set_pressed_no_signal(not _view_fit and absf(_view_zoom - 1.0) < 0.001)
+
+
+## 以光标为锚点缩放：光标下的那个画布点保持不动（AE / 所有看图工具的默认手感）。
+func zoom_at(local: Vector2, factor: float) -> void:
+	var canvas := _doc_canvas()
+	if _stage == null or canvas.x <= 0 or canvas.y <= 0:
+		return
+	var before := screen_to_canvas(local)
+	var target := clampf(view_scale() * factor, ZOOM_MIN, ZOOM_MAX)
+	if absf(target - view_scale()) < 1e-6:
+		return
+	_view_fit = false
+	_view_zoom = target
+	# pan' = local - center - (canvas点 - canvas/2)·target
+	_view_pan = local - _stage.size * 0.5 - (before - Vector2(canvas) * 0.5) * target
+	_sync_view_buttons()
+	_apply_view()
+
+
+## 点击选层：视口里最上面那一层被选中；点空处取消选中（与 AE 合成面板一致）。
+##
+## 同一个位置**连点会轮换**：整画布的层叠在一起时，「点一下换一层」是唯一
+## 能点到底层的手段（AE 的查看器也是这个行为）。换位置重新从最上层开始。
+func select_at(local: Vector2) -> void:
+	if store == null:
+		return
+	var hits: Array[String] = []
+	if gizmo != null:
+		hits = gizmo.hits_at(local)
+	var chosen := ""
+	if hits.is_empty():
+		chosen = ""
+	elif hits.size() == 1:
+		chosen = String(hits[0])
+	else:
+		var current := String(store.selected_id)
+		var index := hits.find(current)
+		chosen = String(hits[(index + 1) % hits.size()]) if index >= 0 else String(hits[0])
+	store.set_selection(chosen)
+	if gizmo != null:
+		gizmo.refresh()
+
+
+func _on_stage_input(event: InputEvent) -> void:
+	if handle_preview_input(event):
+		_stage.accept_event()
+
+
+## 预览视口的输入入口。stage 自己收到事件时调它；控制柄让路时也调它，
+## 于是「滚轮/中键/点选」只有一份实现，不会两边各写一套坐标换算。
+## 返回 true 表示消费了（调用方负责 accept_event）。
+func handle_preview_input(event: InputEvent) -> bool:
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		match mb.button_index:
+			MOUSE_BUTTON_WHEEL_UP:
+				if mb.pressed:
+					zoom_at(mb.position, ZOOM_STEP)
+				return true
+			MOUSE_BUTTON_WHEEL_DOWN:
+				if mb.pressed:
+					zoom_at(mb.position, 1.0 / ZOOM_STEP)
+				return true
+			MOUSE_BUTTON_RIGHT:
+				# 右键拖动 = 环绕（只在 3D 视角下）。选右键是因为左键已经被
+				# 「选框」和「点选」占着，中键是平移 —— 预览区里没有多余的键。
+				# 松手后的精确帧由 `_input` / `_process` 统一收尾，这里只改状态。
+				if not _view3d_on:
+					return false
+				_orbiting = mb.pressed
+				mouse_default_cursor_shape = Control.CURSOR_MOVE if _orbiting else Control.CURSOR_ARROW
+				return true
+			MOUSE_BUTTON_MIDDLE:
+				_panning = mb.pressed
+				if mb.pressed and _view_fit:
+					# 从「适应」切到自由视图：先把当前倍率钉住，画面才不会跳一下。
+					_view_zoom = _fit_scale()
+					_view_fit = false
+					_sync_view_buttons()
+				mouse_default_cursor_shape = Control.CURSOR_DRAG if _panning else Control.CURSOR_ARROW
+				return true
+			MOUSE_BUTTON_LEFT:
+				if mb.pressed:
+					select_at(mb.position)
+					return true
+				return false
+		return false
+	return false
+
+
+## 中键拖动用 `_input` 而不是 stage 的 gui_input：拖出预览区（甚至拖到别的面板上）
+## 仍然要跟手，否则手腕一动画面就停住，非常难用。右键环绕同理。
+func _input(event: InputEvent) -> void:
+	if _orbiting:
+		if event is InputEventMouseMotion:
+			var mm := event as InputEventMouseMotion
+			var dolly := mm.relative.y if Input.is_key_pressed(KEY_SHIFT) else 0.0
+			var orbit := Vector2(mm.relative.x, 0.0 if absf(dolly) > 0.001 else mm.relative.y)
+			orbit_by(orbit, dolly)
+			return
+		if event is InputEventMouseButton:
+			var rm := event as InputEventMouseButton
+			if rm.button_index == MOUSE_BUTTON_RIGHT and not rm.pressed:
+				_orbiting = false
+				mouse_default_cursor_shape = Control.CURSOR_ARROW
+				_request_view3d(true)
+		return
+	if not _panning:
+		return
+	if event is InputEventMouseMotion:
+		_view_pan += (event as InputEventMouseMotion).relative
+		_apply_view()
+		return
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_MIDDLE and not mb.pressed:
+			_panning = false
+			mouse_default_cursor_shape = Control.CURSOR_ARROW
+
+
+## 3D 视角的小浮条：贴在画面左上角（**叠在图上**，不占一行高度）。
+## 深色半透明底，图再亮也看得清；只在 3D 视角打开时出现。
+func _build_view3d_hud() -> void:
+	_view3d_hud = PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.05, 0.07, 0.1, 0.82)
+	style.border_color = FxUiKit.BORDER_SOFT
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(4)
+	style.content_margin_left = 7
+	style.content_margin_right = 5
+	style.content_margin_top = 3
+	style.content_margin_bottom = 3
+	_view3d_hud.add_theme_stylebox_override("panel", style)
+	_view3d_hud.mouse_filter = Control.MOUSE_FILTER_STOP
+	_view3d_hud.visible = false
+	# 挂在**面板**上、坐标每帧跟随图像区左上角：图像区开了裁剪，挂在里面会被裁掉。
+	add_child(_view3d_hud)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	_view3d_hud.add_child(row)
+	_view3d_label = FxUiKit.label("", 10, FxUiKit.TEXT)
+	_view3d_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(_view3d_label)
+	var reset := FxUiKit.flat_button("复位", "回到默认的斜上方 22° / 16°", 10)
+	reset.custom_minimum_size = Vector2(34, 20)
+	reset.pressed.connect(reset_view3d)
+	row.add_child(reset)
+	_sync_view3d_hud()
+
+
+## 播放条：按钮只发命令（playback.*），状态从 render / store 读回来。
+func _build_transport(root: VBoxContainer) -> void:
+	var bar := PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = FxUiKit.PANEL
+	style.border_color = FxUiKit.BORDER_SOFT
+	style.border_width_top = 1
+	style.content_margin_left = 8
+	style.content_margin_right = 8
+	style.content_margin_top = 2
+	style.content_margin_bottom = 2
+	bar.add_theme_stylebox_override("panel", style)
+	root.add_child(bar)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 2)
+	bar.add_child(row)
+
+	# 一个字的按钮：这一行是**固定成本**，它宽一分，右栏就得宽一分、预览图就小一分。
+	# 五个按钮原来写「上一 / 播放 / 下一」（三个字），光文字就吃掉 190px。
+	row.add_child(_transport_button("首", "回到第一帧", "playback.start"))
+	row.add_child(_transport_button("◀", "上一帧（←）", "playback.prev"))
+	_transport_play = _transport_button("播", "播放 / 暂停（空格）", "playback.toggle")
+	_transport_play.toggle_mode = true
+	row.add_child(_transport_play)
+	row.add_child(_transport_button("▶", "下一帧（→）", "playback.next"))
+	row.add_child(_transport_button("尾", "跳到最后一帧", "playback.end"))
+
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(2, 0)
+	row.add_child(gap)
+	_transport_frame = FxUiKit.label("", 10, FxUiKit.TEXT)
+	_transport_frame.custom_minimum_size = Vector2(46, 0)
+	_transport_frame.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(_transport_frame)
+	_transport_clock = FxUiKit.label("", 10, FxUiKit.MUTED)
+	_transport_clock.custom_minimum_size = Vector2(38, 0)
+	_transport_clock.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(_transport_clock)
+	row.add_child(FxUiKit.spacer(0, true))
+
+	if render != null:
+		render.playback_changed.connect(_on_playback_changed)
+	_refresh_transport()
+
+
+func _transport_button(text: String, tip: String, command: String) -> Button:
+	var button := FxUiKit.flat_button(text, tip, 9)
+	# 24px：五个按钮 + 帧号 + 时钟要塞进 290px 的停靠区（默认宽度）。
+	# 这一行是**固定成本**：它一变宽，右栏就得跟着变宽，预览图立刻变小。
+	button.custom_minimum_size = Vector2(24, 22)
+	button.pressed.connect(func() -> void:
+		if shell != null:
+			shell.run_command(command)
+	)
+	return button
+
+
+## 帧号与时间每 0.1s 刷一次就够：它们跟着播放头走，但没必要每帧重设文本。
+## 播放按钮的状态是**幂等同步**（set_pressed_no_signal），不会和用户点击打架。
+func _process(delta: float) -> void:
+	_sync_gizmo_rect()
+	# 3D 视角：拖动中的角度合并成一次求值。间隔取「上一次实测耗时」，
+	# 于是慢工程自动变低频、快工程自然更连续，不需要用户调任何参数。
+	# 播放期间转视角也交给 tick：这里 40ms 一次的下限在播放时会变成
+	# 「每 40ms 一次 130ms 的求值」，播放直接躺平。
+	if _orbit_pending and (render == null or not render.playing):
+		_orbit_wait -= delta
+		if _orbit_wait <= 0.0:
+			_orbit_pending = false
+			_orbit_wait = clampf(_view3d_ms / 1000.0, 0.04, 0.4)
+			_request_view3d(false)
+	# 常规通道刚推来一张平坦帧（改参数 / 换帧）：3D 视角下换成同机位的重投影。
+	# 等一帧再做，避免和同一次 `_process` 里的拖动求值抢主线程。
+	if _flat_frame_pending and not _orbit_pending:
+		_flat_frame_pending = false
+		# 播放期间不吃这一位：播放器每帧都会推平坦帧，这里跟着算就等于每帧
+		# 一次全图重投影（130ms × 30 = 卡死）。播放期的重投影由下面的 tick 负责。
+		if _view3d_on and (render == null or not render.playing):
+			_request_view3d(false)
+	# 播放期间：按实测成本低频率重投影，让 3D 视角一直是**对的**画面。
+	if _view3d_on and render != null and render.playing:
+		_tick_playback_3d()
+	# 中键 / 右键在窗口外松开时收不到事件（`_input` 只送窗口内的），这里兜一次：
+	# 否则拖动状态会永久卡住，之后鼠标一动画面就跟着漂。
+	if _orbiting and not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
+		_orbiting = false
+		mouse_default_cursor_shape = Control.CURSOR_ARROW
+		_request_view3d(true)
+	if _panning and not Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE):
+		_panning = false
+		mouse_default_cursor_shape = Control.CURSOR_ARROW
+	# 用户改了画布宽高：视图要按新画布重算（适应倍率、图像矩形都变了）。
+	if _doc_canvas() != _last_canvas:
+		_apply_view()
+	_transport_tick += delta
+	if _transport_tick < 0.1:
+		return
+	_transport_tick = 0.0
+	_refresh_transport()
+
+
+## 控制柄跟随图像区（面板层绝对定位，不受图像区的裁剪切影响）。
+func _sync_gizmo_rect() -> void:
+	if gizmo == null or _stage == null or not is_inside_tree():
+		return
+	gizmo.position = _stage.global_position - global_position
+	gizmo.size = _stage.size
+	if _view3d_hud != null and _view3d_hud.visible:
+		_view3d_hud.position = _stage.global_position - global_position + Vector2(6, 6)
+		_view3d_hud.size = _view3d_hud.get_combined_minimum_size()
+
+
+## 播放状态变化：刷新播放条，并在「停下」时补一张 3D 帧。
+##
+## 播放期间画面刻意不重投影（60 帧逐帧投影会把播放卡死，见 `_request_view3d`）。
+## 但停下之后**必须主动补一张**：播放器停下不一定再出帧，
+## 于是画面会一直停在「没有 3D 机位」的那张上 ——
+## 用户看到的是「按一下播放再停下，3D 视角就失效了」。
+func _on_playback_changed(playing: bool) -> void:
+	_refresh_transport()
+	# 一开一停都立刻算一张：开始播放时先给一张对画面的，停下时给一张精确的。
+	_play_3d_next_ms = 0
+	if playing:
+		# 只在**开始**时清零：停下也清的话，诊断与测试读到的永远是 0。
+		_play_3d_runs = 0
+	else:
+		_play_3d_hz = 0.0
+	_sync_view3d_hud()
+	if _view3d_on:
+		_request_view3d(not playing)
+
+
+func _refresh_transport() -> void:
+	if _transport_play == null:
+		return
+	var playing := render != null and render.playing
+	_transport_play.set_pressed_no_signal(playing)
+	_transport_play.text = "停" if playing else "播"
+	var doc := store.doc if store != null else {}
+	var timeline := FxGraphDoc.timeline(doc)
+	var fps := maxf(1.0, float(timeline.get("fps", 30)))
+	var duration := maxf(0.001, float(timeline.get("duration", 1.0)))
+	var total := maxi(1, int(round(duration * fps)))
+	var t := float(store.current_time) if store != null else 0.0
+	var frame := clampi(int(round(t * fps)) + 1, 1, total)
+	_transport_frame.text = "%d / %d" % [frame, total]
+	_transport_clock.text = "%.2fs" % t
 
 
 func _make_checker() -> ImageTexture:
@@ -115,13 +1024,69 @@ func _on_rendered(image: Image, _stats: Dictionary) -> void:
 	if image == null:
 		preview_rect.texture = null
 		return
+	_flat_image = image
+	# 内容变了：图集描述的是旧画面，立刻作废（下一帧会自动全量 + 重采集）。
+	# 身份戳一起清掉：留着旧戳会让「空袋 + 旧戳」这种中间态被误判成可用。
+	#
+	# ================= 判据是「内容身份」，不是「收到渲染结果」 =================
+	#
+	# 旧实现是「一收到渲染结果就作废」。但**推进时间轴也会收到渲染结果** ——
+	# 而那不是内容变化（时间不改变任何一帧的像素，只是换算哪一帧）。
+	# 于是「来回拖时间轴」时，刚采集的图集立刻被清掉，
+	# 多帧图集根本存不住 —— 每次只剩一份（实测：走 3 个帧号仍是 1 份）。
+	#
+	# 正确的判据是**内容身份变没变**（`store.content_key()`）：
+	# 改参数 → 变 → 全部作废；只推进时间 → 不变 → 保留。
+	# 这与帧缓存的「内容身份」是同一份口径（见 CLAUDE.md 不变量 8）。
+	if _bags_content != store.content_key():
+		_bag.clear()
+		_bag_stamp = ""
+		_clear_bags()
+	if _view3d_on:
+		# 3D 视角开着：平坦帧只做备份，**任何时候都不贴到屏幕上**。
+		#
+		# 静止时靠 `_flat_frame_pending` 换成同机位的一张（否则「改了参数」会把
+		# 画面悄悄换成没用 3D 机位的那张，这种闪回极难归因）；
+		# 播放时靠 `_tick_playback_3d` 按低频重投影（否则 30fps 的平坦帧会把
+		# 低频的 3D 帧一帧一帧冲掉，屏幕就是「闪一下对、闪一下平」）。
+		_flat_frame_pending = true
+		return
+	_show_image(image)
+	_update_info(image.get_size(), render.last_stats())
+
+
+## 把一张图贴到预览区（3D 视角与常规帧共用同一个纹理对象）。
+func _show_image(image: Image) -> void:
+	if image == null:
+		return
+	_shown = image
 	if _texture != null and _texture.get_width() == image.get_width() \
 			and _texture.get_height() == image.get_height():
 		_texture.update(image)
 	else:
 		_texture = ImageTexture.create_from_image(image)
 		preview_rect.texture = _texture
-	_update_info(image.get_size(), render.last_stats())
+
+
+## 退出时把「对外的订阅」撤掉，并放掉多帧图集。
+##
+## 为什么必须断开 `store.changed`：`store` 是内核的 RefCounted（不是节点），
+## 它的寿命比面板长。面板被释放之后 store 若再发一次信号，
+## 回调就会打到**已释放的对象**上 —— 表现为退出阶段偶发崩溃，
+## 而且是低频的（实测约 1/15 次回归才撞上一次，极难归因）。
+##
+## 所以这里在 `_exit_tree` 里断开：这是「可逆效果」的逆操作 ——
+## 订阅是效果，断开就是它的逆（CLAUDE.md 提到的论文范式里那条不变量）。
+func _exit_tree() -> void:
+	if store != null and store.changed.is_connected(_on_store_changed):
+		store.changed.disconnect(_on_store_changed)
+	if render != null:
+		if render.rendered.is_connected(_on_rendered):
+			render.rendered.disconnect(_on_rendered)
+		if render.stats_changed.is_connected(_on_stats):
+			render.stats_changed.disconnect(_on_stats)
+	# 多帧图集引着一百多张图：退出时放掉，别让它们活过面板。
+	_clear_bags()
 
 
 func _on_stats(stats: Dictionary) -> void:
@@ -129,6 +1094,7 @@ func _on_stats(stats: Dictionary) -> void:
 
 
 func _update_info(size: Vector2i, stats: Dictionary) -> void:
+	_refresh_zoom_label()
 	if _info == null:
 		return
 	var doc := store.doc if store != null else {}
@@ -148,3 +1114,17 @@ func _update_info(size: Vector2i, stats: Dictionary) -> void:
 	if not stats.is_empty():
 		parts.append("%.1f ms" % float(stats.get("ms", 0.0)))
 	_info.text = " · ".join(parts)
+	_info.tooltip_text = _info.text
+
+
+## 视口缩放百分比：直接读视图状态。
+## 注意口径是**画布像素**：显示降采样时纹理比画布小，但「100%」始终指画布 1 像素。
+## 这样导出尺寸与预览倍率是同一个坐标系，不会被「预览 100% 却是 1/4 大小」绕晕。
+func _refresh_zoom_label() -> void:
+	if _zoom_label == null:
+		return
+	if _doc_canvas().x <= 0 or _stage == null:
+		_zoom_label.text = ""
+		return
+	_zoom_label.text = "%d%%" % int(round(view_scale() * 100.0))
+	_zoom_label.tooltip_text = "滚轮缩放 · 中键拖动平移 · 点图层选中节点"

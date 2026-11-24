@@ -109,4 +109,9 @@ func capabilities() -> Array[Dictionary]:
 	return [{
 		"key": "render.backend", "apply": FxRenderApi.invalidate_backend,
 		"order": 10, "description": "切换后端时清空代理缓存与后端内部状态。",
+	}, {
+		# 界面在拖控制柄时喊一声 true / false：交互期间只算当前帧，整段预渲染让路。
+		# 消费方（editor.preview 的选框）只认这个能力键，不认识渲染服务的类名。
+		"key": "render.interaction", "apply": FxRenderService.interact,
+		"order": 10, "description": "进入 / 退出「用户正在拖」：只算当前帧，松手后再补整段。",
 	}]

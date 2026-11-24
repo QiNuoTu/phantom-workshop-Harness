@@ -24,6 +24,7 @@ func _run() -> void:
 		_quit(1)
 		return
 	_test_skins()
+	_test_tab_fit()
 	await _test_window_menu()
 	await _test_dock_replacement()
 	_test_migration()
@@ -57,6 +58,50 @@ func _test_skins() -> void:
 		ids.append(String(entry.get("id", "")))
 	_check(ids.has("dark") and ids.has("light") and ids.has("contrast"), "三套皮肤 id 齐全")
 
+
+## 标签条必须**自动缩短**：右栏默认 290px 要塞九个面板，旧实现是让它们溢出，
+## 最后两个面板直接被裁掉（点不到）。现在的约定：
+##   · 排得下 → 各按全文；
+##   · 排不下 → 当前标签写全，其余收进「≡」；
+## 无论哪种，标签条都不许把自己的最小宽度顶到停靠区上（那才是「占地方」的根源）。
+func _test_tab_fit() -> void:
+	var right: FxDockArea = shell.dock_areas.get("right")
+	_check(right != null, "右侧停靠区存在")
+	if right == null:
+		return
+	var cells: Array = right.get("_tab_cells")
+	_check(cells.size() >= 5, "标签条里每个可见面板一格（%d 格）" % cells.size())
+	var scroll: ScrollContainer = right.get("_tab_scroll")
+	var overflow: MenuButton = right.get("_overflow")
+	_check(scroll != null and overflow != null, "标签条有溢出用的滚动外壳与菜单")
+	if scroll == null or overflow == null:
+		return
+	var avail: float = scroll.size.x
+	var used := 0.0
+	var active_cells := 0
+	for raw in cells:
+		var cell: Dictionary = raw
+		var tab: Button = cell.get("tab")
+		if tab == null or tab.get_parent() == null:
+			continue
+		if (tab.get_parent() as Control).visible:
+			active_cells += 1
+			used += tab.custom_minimum_size.x + 22.0
+	_check(used <= avail + 2.0, "可见标签宽度不超过标签条（%.0f ≤ %.0f）" % [used, avail])
+	_check(active_cells >= 1, "至少当前标签是可见的（%d 个）" % active_cells)
+	# 九个面板塞不进 290px：应当已是溢出形态（只有一个标签 + ≡）。
+	_check(overflow.visible and active_cells == 1,
+		"窄栏下收成「当前标签 + ≡」（溢出=%s，可见 %d）" % [str(overflow.visible), active_cells])
+	if overflow.visible:
+		var popup := overflow.get_popup()
+		_check(popup.item_count >= cells.size() - 1,
+			"溢出菜单列出其余面板（%d 项）" % popup.item_count)
+		var current := right.current_id()
+		var found := false
+		for i in range(popup.item_count):
+			if String(popup.get_item_metadata(i)) == current:
+				found = true
+		_check(found, "溢出菜单里能找到当前面板（%s）" % current)
 
 func _test_window_menu() -> void:
 	var has_window_menu := false

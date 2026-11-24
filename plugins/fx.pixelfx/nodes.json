@@ -1,0 +1,232 @@
+{
+	"category": "特效/像素",
+	"nodes": [
+		{
+			"id": "pixelfx.effect",
+			"label": "像素特效",
+			"desc": "244 个代码绘制的像素特效：火焰、爆炸、水、冰、闪电、奥术、连招…… 可换调色板/种子/光照/速度。输出尺寸由效果本身决定。",
+			"op": "pixelfx.effect",
+			"inputs": [],
+			"outputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				}
+			],
+			"params": [
+				{
+					"id": "effect",
+					"label": "效果",
+					"kind": "pixelfx.effect",
+					"default": "fire/torch",
+					"bindable": false,
+					"hint": "按分类挑；名字后面的 duration 决定一次播放多长"
+				},
+				{
+					"id": "palette",
+					"label": "调色板",
+					"kind": "enum",
+					"default": "",
+					"options": [
+						{
+							"value": "",
+							"label": "效果自带"
+						},
+						{
+							"value": "fire",
+							"label": "火"
+						},
+						{
+							"value": "ember",
+							"label": "余烬"
+						},
+						{
+							"value": "lava",
+							"label": "熔岩"
+						},
+						{
+							"value": "smoke",
+							"label": "烟"
+						},
+						{
+							"value": "dust",
+							"label": "尘土"
+						},
+						{
+							"value": "ice",
+							"label": "冰"
+						},
+						{
+							"value": "water",
+							"label": "水"
+						},
+						{
+							"value": "electric",
+							"label": "电"
+						},
+						{
+							"value": "volt",
+							"label": "高压电"
+						},
+						{
+							"value": "poison",
+							"label": "毒"
+						},
+						{
+							"value": "holy",
+							"label": "神圣"
+						},
+						{
+							"value": "heal",
+							"label": "治疗"
+						},
+						{
+							"value": "arcane",
+							"label": "奥术"
+						},
+						{
+							"value": "shadow",
+							"label": "暗影"
+						},
+						{
+							"value": "blood",
+							"label": "血"
+						},
+						{
+							"value": "earth",
+							"label": "土"
+						},
+						{
+							"value": "stone",
+							"label": "石"
+						},
+						{
+							"value": "gold",
+							"label": "金"
+						},
+						{
+							"value": "leaf",
+							"label": "叶"
+						},
+						{
+							"value": "wood",
+							"label": "木"
+						},
+						{
+							"value": "metal",
+							"label": "金属"
+						},
+						{
+							"value": "bone",
+							"label": "骨"
+						},
+						{
+							"value": "neon",
+							"label": "霓虹"
+						},
+						{
+							"value": "cyber",
+							"label": "赛博"
+						},
+						{
+							"value": "matrix",
+							"label": "矩阵绿"
+						},
+						{
+							"value": "candy",
+							"label": "糖果"
+						},
+						{
+							"value": "night",
+							"label": "夜色"
+						}
+					]
+				},
+				{
+					"id": "seed",
+					"label": "种子",
+					"kind": "int",
+					"default": -1,
+					"min": -1,
+					"max": 99999,
+					"step": 1,
+					"hint": "-1 = 用效果自己的；换一个数就是同一个效果的另一种随机"
+				},
+				{
+					"id": "light",
+					"label": "自发光",
+					"kind": "float",
+					"default": 1.0,
+					"min": 0.0,
+					"max": 3.0,
+					"step": 0.05,
+					"hint": "光层叠进颜色的强度；0 = 只留实体像素"
+				},
+				{
+					"id": "speed",
+					"label": "播放速度",
+					"kind": "float",
+					"default": 1.0,
+					"min": 0.1,
+					"max": 4.0,
+					"step": 0.05
+				},
+				{
+					"id": "flip",
+					"label": "水平翻转",
+					"kind": "bool",
+					"default": false,
+					"hint": "像素级翻转，不是缩放；朝右的效果翻过来就朝左"
+				},
+				{
+					"id": "angle",
+					"label": "旋转",
+					"kind": "float",
+					"default": 0.0,
+					"min": -180.0,
+					"max": 180.0,
+					"step": 1.0,
+					"hint": "在像素网格上旋转（不是转整个图层）"
+				},
+				{
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入；只填一边则另一边按比例",
+					"bindable": false
+				},
+				{
+					"id": "sampling",
+					"label": "采样",
+					"kind": "enum",
+					"default": "nearest",
+					"bindable": false,
+					"options": [
+						{
+							"value": "nearest",
+							"label": "最近邻（像素画）"
+						},
+						{
+							"value": "bilinear",
+							"label": "双线性"
+						},
+						{
+							"value": "bicubic",
+							"label": "双三次"
+						},
+						{
+							"value": "lanczos",
+							"label": "Lanczos"
+						}
+					],
+					"hint": "需要重采样时才生效（改了尺寸、或上游尺寸与目标不同）"
+				}
+			]
+		}
+	]
+}

@@ -74,12 +74,53 @@ static func shutdown() -> void:
 	# 表却活到最后才释放 —— 引擎退出时直接 SIGSEGV，日志里一句话都没有。
 	# 这是这里最该先做的一步：它没有任何依赖，也不许失败。
 	FxBoot.forget_listeners()
+	_teardown(true)
+
+
+## 拆表 + 卸载。`blocking=true` 用于退出（可以不那么在乎帧时间），
+## `false` 用于运行期启停（主线程不能被拆表卡住，宁可下一帧再试）。
+##
+## return true = 真的拆完了；false = 没拆（还欠着，调用方负责重试或如实报告）。
+##
+## 为什么不再有「等 2 秒按无锁路径继续」：那条兜底在**有并行求值者**时
+## 100% 会被走到（预渲染不拿互斥量），于是「拆表」与「读表」并发执行。
+## 那不是「算错一帧」，是把 Godot 的静态 HashMap 踩坏 ——
+## 之后任何一次表读取都可能跳到垃圾地址。宁可少拆一次，也不许边读边拆。
+static func _teardown(blocking: bool) -> bool:
 	var gate := FxRenderGate.mutex()
-	var locked := _acquire_gate(gate)
-	if not locked:
-		# 超时也不许卡死退出：宁可走无锁路径（退出前那一帧的完整性无关紧要），
-		# 也不能让用户点关闭之后窗口再也关不掉。
-		push_warning("插件卸载：等待渲染闸门超时（2s），按无锁路径继续")
+	if blocking:
+		# 退出路径：可以等，但**先关门再等**。
+		# 关门后并行求值者不再接新活，在飞的那几帧做完就走 —— 读者自然清零。
+		# 预算给 15 秒：一帧可能好几秒（271 节点的工程在满负荷下就是这个量级）。
+		# 预算 15 秒：在飞的帧做完就走。
+		# 若某条线程已经被预渲染放弃（见 FxFramePrefetcher.stop()），
+		# 它永远不会来退场 —— 那就等满预算，如实报出来，让退出继续。
+		if not FxRenderGate.close_evals(15000):
+			var st := FxRenderGate.eval_state()
+			FxRenderGate.reopen_evals()
+			push_warning("插件卸载：还有 %d 条求值线程未退出（等了 %d ms），本轮不拆表" % [
+				int(st.get("readers", 0)), int(st.get("wait_ms", 0))])
+			return false
+		var locked := _acquire_gate(gate, 5000)
+		if not locked:
+			# 互斥量被「单帧求值 / 导出」握着。它在毫秒到一帧的量级，
+			# 拿不到就说明确实有人在算，此时更不该拆表。
+			FxRenderGate.reopen_evals()
+			push_warning("插件卸载：渲染闸门忙（有人在算帧），本轮不拆表")
+			return false
+	else:
+		# 运行期热重载：**一律不阻塞**。
+		# 主线程在这里等一秒，用户看到的就是「界面卡住一秒」——
+		# 而一帧本身就要几百毫秒到几秒，等是等不来的。
+		# 做法：拿不到锁就走人；拿得到锁但读者没清零也走人。
+		# 渲染服务看到有待处理的启停时会先停预渲染，在飞的帧做完、读者归零，
+		# 下一帧自然就通过了（不花主线程任何时间）。
+		if not gate.try_lock():
+			return false
+		if not FxRenderGate.try_close_evals():
+			FxRenderGate.reopen_evals()
+			gate.unlock()
+			return false
 	# 运行时派生表（算子表之类）必须在撤销贡献**之前**清：撤完之后图能力代理
 	# 会回落到空实现，这个信号就再也发不到 provider 了，旧的 Callable 会活过插件。
 	FxGraphFacade.access().reset_runtime_tables()
@@ -90,6 +131,8 @@ static func shutdown() -> void:
 		if fiber != null:
 			fiber.dispose()
 	_fibers.clear()
+	# 包装器的兜底清理在 provider 里（`reset_runtime_tables()` 上面的第 85 行调过）：
+	# 基座不认识 FxOpRegistry —— 那是一个插件类名。
 	for inverse in _base_inverses:
 		if inverse.is_valid():
 			inverse.call()
@@ -112,8 +155,11 @@ static func shutdown() -> void:
 	_context = null
 	_ensured = false
 	_loading = false
-	if locked:
-		gate.unlock()
+	# 拆完了才放行求值：此后新开的帧看到的是空表（没有算子就没有图），
+	# 而不是一张「一部分插件在、一部分不在」的破表。
+	FxRenderGate.reopen_evals()
+	gate.unlock()
+	return true
 
 
 ## 拿渲染闸门，但**在等的时候主动泵主线程**。
@@ -136,6 +182,19 @@ static func _acquire_gate(gate: Mutex, max_ms: int = 2000) -> bool:
 
 ## 待应用的启停请求（主线程拿不到渲染闸门时排队）。
 static var _pending_toggles: Array = []
+## 排不上的原因计数（诊断用）：哪一关把人挡住了。
+##   gate_busy = 互斥量被别人握着（单帧求值 / 导出）
+##   readers   = 并行求值者还在飞（读者没归零）
+##   no_plugin = 清单里没这个 id（插件没装 / id 写错）
+static var _toggle_fail: Dictionary = {"gate_busy": 0, "readers": 0, "no_plugin": 0}
+
+
+## 排不上的原因计数（诊断用）。返回 {gate_busy, readers, no_plugin}。
+static func toggle_failures() -> Dictionary:
+	return _toggle_fail.duplicate()
+## 待重做的整体重载：拆表没拆成（有帧在算）时挂在这里，由 `tick()` 每帧重试。
+## 「重载失败就丢掉请求」是最糟的选择 —— 用户点了一次重载，什么都没发生。
+static var _pending_reload: bool = false
 
 
 static func pending_toggles() -> int:
@@ -143,8 +202,13 @@ static func pending_toggles() -> int:
 
 
 static func reload_all() -> void:
-	shutdown()
-	ensure()
+	if _teardown(true):
+		ensure()
+		return
+	# 有帧在算（预渲染 / 草稿 / 导出），这一轮不拆。挂起来下一帧再试，
+	# 而不是在「一半插件还在、一半没了」的状态上继续 `ensure()`。
+	_pending_reload = true
+	push_warning("热重载：有帧在算，已排队，下一帧重试")
 
 
 ## 外壳注册一个回调：插件贡献变化后只刷新必要的 UI，不重建整个工作台。
@@ -354,9 +418,23 @@ static func set_enabled(id: String, enabled: bool) -> void:
 ## 真正应用一次启停。返回 false = 闸门被占用，调用方负责排队重试。
 static func _apply_enabled_locked(id: String, enabled: bool) -> bool:
 	if not _manifests.has(id):
+		_toggle_fail["no_plugin"] = int(_toggle_fail.get("no_plugin", 0)) + 1
 		return true
 	var gate := FxRenderGate.mutex()
 	if not gate.try_lock():
+		_toggle_fail["gate_busy"] = int(_toggle_fail.get("gate_busy", 0)) + 1
+		return false
+	# 并行求值者（预渲染 / 草稿）不拿这把互斥量，必须单独请它们退场：
+	# 下面马上要 dispose fiber 并重建节点目录，它们手上读的正是那张表。
+	#
+	# **不等待**：一帧要几百毫秒到几秒，在主线程上等就是「界面卡住」。
+	# 这里只关门（挡住新的求值）并看一眼读者是否已清零；没清零就开门走人，
+	# 由渲染服务先停预渲染、在飞的帧做完，下一帧再来（读者为 0，一次就过）。
+	if not FxRenderGate.try_close_evals():
+		# **必须重新开门**：否则并行求值者永远进不来，预渲染再也不收敛。
+		_toggle_fail["readers"] = int(_toggle_fail.get("readers", 0)) + 1
+		FxRenderGate.reopen_evals()
+		gate.unlock()
 		return false
 	var record: Dictionary = _manifests[id]
 	var info: Dictionary = record["info"]
@@ -371,6 +449,7 @@ static func _apply_enabled_locked(id: String, enabled: bool) -> bool:
 		# 算子贡献已经随 fiber 撤回，线程安全标记也要跟着收回。
 		FxNative.release(id)
 	reconcile()
+	FxRenderGate.reopen_evals()
 	gate.unlock()
 	return true
 
@@ -379,9 +458,14 @@ static func _apply_enabled_locked(id: String, enabled: bool) -> bool:
 ## （那里已经每帧跑一次主线程泵，先泵后试，工作线程才有机会把锁放回来）。
 ## 返回这一帧应用了几个。
 static func tick() -> int:
-	if _pending_toggles.is_empty():
-		return 0
 	var done := 0
+	if _pending_reload:
+		# 非阻塞口径：主线程不能被重载卡住，拆不干净就下一帧再来。
+		if _teardown(false):
+			_pending_reload = false
+			ensure()
+	if _pending_toggles.is_empty():
+		return done
 	var batch: Array = _pending_toggles.duplicate()
 	_pending_toggles.clear()
 	for item in batch:

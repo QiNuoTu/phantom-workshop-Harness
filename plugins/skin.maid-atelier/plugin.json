@@ -2,7 +2,7 @@
 	"id": "skin.maid-atelier",
 	"name": "深海女仆工坊",
 	"version": "0.1.0",
-	"contract": ">=0.1.0 <0.2.0",
+	"contract": ">=0.1.12 <0.2.0",
 	"description": "深蓝女仆主题皮肤，含分层贴图与自定义选项",
 	"author": "Small-tailqwq（原作）· 概念移植",
 	"script": "plugin.gd",

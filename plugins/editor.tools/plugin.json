@@ -1,0 +1,17 @@
+{
+	"id": "editor.tools",
+	"name": "工具条",
+	"version": "0.1.1",
+	"contract": ">=0.1.12 <0.2.0",
+	"description": "AE 式工具条：选择 / 抓手 / 缩放 + 文字 / 形状 / 蒙版插入；保存、撤销、播放等入口留在菜单",
+	"icon": "⌘",
+	"color": "#9aa4b2",
+	"category": "编辑界面",
+	"script": "plugin.gd",
+	"inject": [
+		"kernel.graph"
+	],
+	"provide": {
+		"plugin.editor.tools": "1.0"
+	}
+}

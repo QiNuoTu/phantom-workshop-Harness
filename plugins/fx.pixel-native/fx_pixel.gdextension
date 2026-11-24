@@ -1,0 +1,24 @@
+; 像素复古族的原生实现（插件 fx.pixel-native）。
+;
+; 这六个算子**只有 C++ 实现**，没有 GDScript 回落：
+; 同一段像素逻辑只留一份，避免「慢十倍但能跑」的第二条路径悄悄漂移。
+; 因此这个库缺席时，fx.pixelart 的六个节点会报「算子没有实现」——
+; 归属会被 diag.blame 判给 fx.pixel-native，而不是内核。
+;
+; 为什么另起一份库而不是往 fx.native-kit 里加族类：
+;   · fx.native-kit 服务的是「调色 / 抠像 / 通道 / 蒙版 / 风格化」那套节点，
+;     停用它 = 那套节点不可用；像素复古与它们无关；
+;   · 两份库各自编译、各自分发，删掉任何一个目录都不影响另一个。
+;
+; 库路径必须与 build.sh 产出的 `native/<name><suffix>.dll` 逐字一致。
+
+[configuration]
+
+entry_symbol = "fx_pixel_library_init"
+compatibility_minimum = "4.7"
+reloadable = false
+
+[libraries]
+
+windows.debug.x86_64 = "res://plugins/fx.pixel-native/native/fx_pixel.windows.template_debug.x86_64.dll"
+windows.release.x86_64 = "res://plugins/fx.pixel-native/native/fx_pixel.windows.template_release.x86_64.dll"

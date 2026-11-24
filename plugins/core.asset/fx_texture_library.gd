@@ -19,6 +19,15 @@ const MAX_CACHE := 12
 static var _mutex := Mutex.new()
 
 
+## 释放缓存。静态缓存活到进程结束，不放的话退出时会报「资源仍在使用」；
+## 工程切换/插件停用后也应该放掉 —— 旧工程的图没有理由跟着新工程。
+static func clear() -> void:
+	_mutex.lock()
+	_cache.clear()
+	_order.clear()
+	_mutex.unlock()
+
+
 static func resolve(path: String) -> String:
 	var key := path.strip_edges()
 	if key.is_empty():

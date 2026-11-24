@@ -22,6 +22,8 @@ func commands() -> Array[Dictionary]:
 			"category": "播放", "handler": FxTimelinePanel.cmd_step_back},
 		{"id": "playback.next", "label": "下一帧",
 			"category": "播放", "handler": FxTimelinePanel.cmd_step_forward},
+		{"id": "playback.end", "label": "跳到最后一帧",
+			"category": "播放", "handler": FxTimelinePanel.cmd_goto_end},
 	]
 
 
@@ -36,6 +38,7 @@ func menu_items() -> Array[Dictionary]:
 		{"menu": "playback", "label": "", "separator": true, "order": 25},
 		{"menu": "playback", "label": "上一帧", "command": "playback.prev", "order": 30},
 		{"menu": "playback", "label": "下一帧", "command": "playback.next", "order": 40},
+		{"menu": "playback", "label": "跳到最后一帧", "command": "playback.end", "order": 50},
 	]
 
 

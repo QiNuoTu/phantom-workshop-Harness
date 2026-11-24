@@ -29,6 +29,10 @@ func _run() -> void:
 	timeline = shell.panel("editor.timeline") as FxTimelinePanel
 	_test_clear_playback()
 	_test_toolbar_dedup()
+	await _test_tools()
+	await _test_transport()
+	await _test_gizmo()
+	await _test_view_nav()
 	_test_canvas_navigation()
 	await _test_port_drag()
 	await _test_tracks()
@@ -96,6 +100,179 @@ func _button_count(bar: HBoxContainer) -> int:
 			if child is Button:
 				count += 1
 	return count
+
+
+## 工具条：工具按钮必须真的改到画布上的模式，而不只是变个颜色。
+func _test_tools() -> void:
+	var store := shell.store
+	var bar: HBoxContainer = shell.get("_toolbar")
+	shell.set_toolbar_mode("compact")
+	var tools: Array[Button] = []
+	for child in bar.get_children():
+		if child is Button and (child as Button).button_group != null:
+			tools.append(child)
+	_check(tools.size() >= 3, "工具栏有工具按钮（%d 个）" % tools.size())
+	_check(editor != null, "蓝图面板可用")
+	if editor == null:
+		return
+	shell.run_command("tool.pan")
+	await process_frame
+	_check(editor.tool_mode() == "pan", "抓手工具落到画布上（%s）" % editor.tool_mode())
+	shell.run_command("tool.zoom")
+	await process_frame
+	_check(editor.tool_mode() == "zoom", "缩放工具落到画布上")
+	shell.run_command("tool.select")
+	await process_frame
+	_check(editor.tool_mode() == "select", "切回选择工具")
+
+	# 插入类工具：点一下就多一个节点（AE 的文字工具同理）。
+	var before := (store.doc.get("nodes", []) as Array).size()
+	shell.run_command("node.insert.text")
+	await process_frame
+	_check((store.doc.get("nodes", []) as Array).size() == before + 1, "文字工具插入了一个节点")
+	var added := String((store.selected_id))
+	if not added.is_empty():
+		var node := FxGraphDoc.node(store.doc, added)
+		_check(String(node.get("type", "")) == "image.text", "插入的确实是文字节点（%s）" %
+			String(node.get("type", "")))
+		store.remove_node(added)
+
+
+## 预览底部的播放条：首/上一/播放/下一/尾 + 帧号。
+func _test_transport() -> void:
+	var store := shell.store
+	var preview: Variant = shell.panel("editor.preview")
+	_check(preview != null, "预览面板可用")
+	if preview == null:
+		return
+	var play_button: Variant = preview.get("_transport_play")
+	_check(play_button != null, "预览底部有播放条")
+	var frame_label: Variant = preview.get("_transport_frame")
+	_check(frame_label is Label and not String((frame_label as Label).text).is_empty(),
+		"播放条显示帧号（%s）" % (String((frame_label as Label).text) if frame_label is Label else ""))
+
+	var timeline_cfg := FxGraphDoc.timeline(store.doc)
+	var fps := maxf(1.0, float(timeline_cfg.get("fps", 30)))
+	var duration := maxf(0.001, float(timeline_cfg.get("duration", 1.0)))
+	store.set_time(0.0)
+	shell.run_command("playback.next")
+	_check(absf(store.current_time - 1.0 / fps) < 0.001, "「下一帧」推进一帧（%.3f）" % store.current_time)
+	shell.run_command("playback.prev")
+	_check(store.current_time < 0.5 / fps, "「上一帧」退回一帧（%.3f）" % store.current_time)
+	shell.run_command("playback.end")
+	_check(absf(store.current_time - (duration - 1.0 / fps)) < 0.01,
+		"「尾」跳到最后一格（%.3f / %.3f）" % [store.current_time, duration - 1.0 / fps])
+	shell.run_command("playback.start")
+	_check(store.current_time < 0.001, "「首」回到开头")
+
+
+## 预览窗控制柄：选框跟着选中节点走，拖动真的改参数，锚点只认锚点工具。
+func _test_gizmo() -> void:
+	var store := shell.store
+	var preview: Variant = shell.panel("editor.preview")
+	if preview == null:
+		_check(false, "预览面板可用")
+		return
+	var gizmo: Variant = preview.get("gizmo")
+	_check(gizmo is FxPreviewGizmo, "预览窗里挂了控制柄")
+	if not (gizmo is FxPreviewGizmo):
+		return
+	shell.run_command("tool.select")
+	store.set_selection("blur")
+	await process_frame
+	# 无头下预览视口还没布局（可能只有 2px 宽），选框会缩成一个点、手柄互相重叠。
+	# 这里直接给它一个正常尺寸 —— gizmo 只读 stage.size，不关心谁排的版。
+	var stage_box: Control = preview.get("_stage")
+	if stage_box != null:
+		stage_box.size = Vector2(420, 420)
+	gizmo.call("refresh")
+	_check(bool(gizmo.get("_has_box")), "选中图层后出现选框")
+	var corners: PackedVector2Array = gizmo.get("_corners")
+	_check(corners.size() == 4, "选框是四点四边形（2D 为矩形）")
+	if corners.size() != 4:
+		return
+	var center := (corners[0] + corners[1] + corners[2] + corners[3]) * 0.25
+	var before: Dictionary = (FxGraphDoc.node(store.doc, "blur").get("params", {}) as Dictionary).duplicate(true)
+
+	# 移动
+	gizmo.call("_begin_drag", center)
+	gizmo.call("_drag_to", center + Vector2(24, 0))
+	gizmo.call("_end_drag")
+	await process_frame
+	var moved: Array = (FxGraphDoc.node(store.doc, "blur").get("params", {}) as Dictionary).get("layer_position", [0, 0, 0])
+	_check(moved.size() >= 3 and absf(float(moved[0])) > 0.5, "拖动内部改变了位置（%s）" % str(moved))
+
+	# 缩放（拖左上角手柄）
+	gizmo.call("refresh")
+	corners = gizmo.get("_corners")
+	var anchor_screen: Vector2 = gizmo.get("_anchor_screen")
+	var handle := corners[0]
+	gizmo.call("_begin_drag", handle)
+	gizmo.call("_drag_to", handle + (handle - anchor_screen) * 0.35)
+	gizmo.call("_end_drag")
+	await process_frame
+	var scaled: Array = (FxGraphDoc.node(store.doc, "blur").get("params", {}) as Dictionary).get("layer_scale", [1, 1, 1])
+	_check(scaled.size() >= 3 and absf(float(scaled[0]) - 1.0) > 0.02,
+		"拖角手柄改变了缩放（%s）" % str(scaled))
+
+	# 旋转（拖角外侧的旋转手柄）
+	gizmo.call("refresh")
+	corners = gizmo.get("_corners")
+	var center2 := (corners[0] + corners[1] + corners[2] + corners[3]) * 0.25
+	var outward := corners[2] - center2
+	var rotate_at := corners[2] + outward.normalized() * 20.0
+	gizmo.call("_begin_drag", rotate_at)
+	gizmo.call("_drag_to", rotate_at + Vector2(0, 30))
+	gizmo.call("_end_drag")
+	await process_frame
+	var rotated: Array = (FxGraphDoc.node(store.doc, "blur").get("params", {}) as Dictionary).get("layer_rotation", [0, 0, 0])
+	_check(rotated.size() >= 3 and absf(float(rotated[2])) > 1.0,
+		"拖旋转手柄改变了旋转（%s）" % str(rotated))
+
+	# 锚点：选择工具下拖锚点标记不该动它（用户要求：锚点必须用锚点工具）
+	gizmo.call("refresh")
+	var anchor_before: Array = (FxGraphDoc.node(store.doc, "blur").get("params", {}) as Dictionary).get("layer_anchor", [0.5, 0.5, 0])
+	var anchor_at: Vector2 = gizmo.get("_anchor_screen")
+	gizmo.call("_begin_drag", anchor_at)
+	gizmo.call("_drag_to", anchor_at + Vector2(18, 12))
+	gizmo.call("_end_drag")
+	await process_frame
+	var anchor_after: Array = (FxGraphDoc.node(store.doc, "blur").get("params", {}) as Dictionary).get("layer_anchor", [0.5, 0.5, 0])
+	_check(anchor_before == anchor_after, "选择工具下拖锚点标记不动锚点")
+
+	# 切到锚点工具：只有锚点能拖
+	shell.run_command("tool.anchor")
+	await process_frame
+	gizmo.call("refresh")
+	_check(String(gizmo.get("_tool")) == "anchor", "控制柄认到锚点工具")
+	anchor_at = gizmo.get("_anchor_screen")
+	corners = gizmo.get("_corners")
+	var mid := (corners[0] + corners[1]) * 0.5
+	var pos_before: Array = (FxGraphDoc.node(store.doc, "blur").get("params", {}) as Dictionary).get("layer_position", [0, 0, 0])
+	gizmo.call("_begin_drag", mid)
+	gizmo.call("_drag_to", mid + Vector2(20, 0))
+	gizmo.call("_end_drag")
+	await process_frame
+	var pos_after: Array = (FxGraphDoc.node(store.doc, "blur").get("params", {}) as Dictionary).get("layer_position", [0, 0, 0])
+	_check(pos_before == pos_after, "锚点工具下拖选框内部不移动图层")
+
+	gizmo.call("refresh")
+	anchor_at = gizmo.get("_anchor_screen")
+	gizmo.call("_begin_drag", anchor_at)
+	gizmo.call("_drag_to", anchor_at + Vector2(22, 0))
+	gizmo.call("_end_drag")
+	await process_frame
+	var anchor_moved: Array = (FxGraphDoc.node(store.doc, "blur").get("params", {}) as Dictionary).get("layer_anchor", [0.5, 0.5, 0])
+	_check(anchor_moved.size() >= 3 and absf(float(anchor_moved[0]) - float(anchor_before[0])) > 0.01,
+		"锚点工具下拖锚点标记改变了锚点（%s）" % str(anchor_moved))
+
+	# 复位，别影响后面的用例
+	store.apply_param("blur", "layer_position", [0, 0, 0])
+	store.apply_param("blur", "layer_scale", [1, 1, 1])
+	store.apply_param("blur", "layer_rotation", [0, 0, 0])
+	store.apply_param("blur", "layer_anchor", [0.5, 0.5, 0])
+	store.apply_param("blur", "layer_3d", false)
+	shell.run_command("tool.select")
 
 
 func _test_canvas_navigation() -> void:
@@ -272,6 +449,155 @@ func _test_transplanted_skins() -> void:
 	shell.reset_skin_options("maid-atelier")
 	shell.apply_skin("default")
 	await process_frame
+
+
+## 预览窗视图：滚轮缩放（以光标为锚点）、中键拖动平移、点击选层。
+## 这三件事都必须走预览面板那**一份**映射 —— 控制柄与命中测试各算一套，
+## 滚一次轮就会看到选框和画面错位。
+func _test_view_nav() -> void:
+	var store := shell.store
+	var preview: Variant = shell.panel("editor.preview")
+	if preview == null:
+		_check(false, "预览面板可用")
+		return
+	var stage: Control = preview.get("_stage")
+	var gizmo: FxPreviewGizmo = preview.get("gizmo")
+	if stage == null or gizmo == null:
+		_check(false, "预览视口与控制柄可用")
+		return
+	stage.size = Vector2(420, 420)
+	await process_frame
+
+	# 基准：适应视图
+	preview.call("set_fit_view")
+	var fit := float(preview.call("view_scale"))
+	_check(fit > 0.05, "适应视图有有效倍率（%.3f）" % fit)
+	var center := stage.size * 0.5
+	var under_cursor: Vector2 = preview.call("screen_to_canvas", center)
+
+	# 真实入口：stage 的 gui_input 信号确实接到了视图处理（不只是能直接调处理函数）
+	var probe := InputEventMouseButton.new()
+	probe.button_index = MOUSE_BUTTON_WHEEL_DOWN
+	probe.pressed = true
+	probe.position = center
+	stage.emit_signal("gui_input", probe)
+	_check(float(preview.call("view_scale")) < fit, "预览区的 gui_input 已接到视图处理（缩小生效）")
+	preview.call("set_fit_view")
+
+	# 滚轮放大：倍率上升，且光标下的画布点不动（这是"以光标为锚点"的唯一判据）
+	var wheel := InputEventMouseButton.new()
+	wheel.button_index = MOUSE_BUTTON_WHEEL_UP
+	wheel.pressed = true
+	wheel.position = center
+	_check(bool(preview.call("handle_preview_input", wheel)), "滚轮被预览视图消费")
+	var zoomed := float(preview.call("view_scale"))
+	_check(zoomed > fit * 1.1, "滚轮向上放大（%.3f → %.3f）" % [fit, zoomed])
+	var back: Vector2 = preview.call("canvas_to_screen", under_cursor)
+	_check(back.distance_to(center) < 0.6,
+		"放大以光标为锚点（画布点偏了 %.2f px）" % back.distance_to(center))
+	var fit_button: Button = preview.get("_fit_button")
+	_check(fit_button != null and not fit_button.button_pressed,
+		"自由缩放后「适应」按钮自动弹起（状态不撒谎）")
+
+	# 滚轮缩小回得去，且不会退化成 0
+	wheel.button_index = MOUSE_BUTTON_WHEEL_DOWN
+	preview.call("handle_preview_input", wheel)
+	_check(absf(float(preview.call("view_scale")) - fit) < fit * 0.02,
+		"滚轮向下缩小回适应倍率（%.3f）" % float(preview.call("view_scale")))
+
+	# 中键拖动：pan 跟手，且画布映射同步位移
+	preview.call("set_fit_view")
+	await process_frame
+	var origin_before: Vector2 = preview.call("canvas_to_screen", Vector2.ZERO)
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_MIDDLE
+	press.pressed = true
+	press.position = center
+	_check(bool(preview.call("handle_preview_input", press)), "中键按下被预览视图消费")
+	var motion := InputEventMouseMotion.new()
+	motion.relative = Vector2(33, -14)
+	motion.position = center + motion.relative
+	preview._input(motion)
+	var pan: Vector2 = preview.get("_view_pan")
+	_check(pan.distance_to(Vector2(33, -14)) < 0.01, "中键拖动平移跟手（%s）" % str(pan))
+	var origin_after: Vector2 = preview.call("canvas_to_screen", Vector2.ZERO)
+	_check((origin_after - origin_before).distance_to(Vector2(33, -14)) < 0.01,
+		"平移后画布坐标映射同步移动")
+	var release := InputEventMouseButton.new()
+	release.button_index = MOUSE_BUTTON_MIDDLE
+	release.pressed = false
+	release.position = motion.position
+	preview._input(release)
+	_check(not bool(preview.get("_panning")), "松开中键后停止平移")
+
+	# 选框跟随视图：同一个图层放大 15% 后，选框对角线也该长 15%
+	preview.call("set_fit_view")
+	store.set_selection("blur")
+	await process_frame
+	gizmo.refresh()
+	var corners: PackedVector2Array = gizmo.get("_corners")
+	_check(corners.size() == 4, "选中图层后有选框")
+	if corners.size() == 4:
+		var diag0 := corners[0].distance_to(corners[2])
+		wheel.button_index = MOUSE_BUTTON_WHEEL_UP
+		preview.call("handle_preview_input", wheel)
+		gizmo.refresh()
+		var corners2: PackedVector2Array = gizmo.get("_corners")
+		if corners2.size() == 4:
+			var ratio := corners2[0].distance_to(corners2[2]) / maxf(1.0, diag0)
+			_check(absf(ratio - 1.15) < 0.03, "选框跟着视图缩放（对角线 ×%.3f）" % ratio)
+
+	# 点击选层：视口中心那一层被选中
+	preview.call("set_fit_view")
+	await process_frame
+	var expected := gizmo.layer_at(center)
+	_check(not expected.is_empty(), "视口中心能命中一层（%s）" % expected)
+	store.set_selection("")
+	preview.call("select_at", center)
+	_check(String(store.selected_id) == expected,
+		"点击命中层并选中对应节点（%s）" % String(store.selected_id))
+
+	# 控制柄的优先级（一次手势只表达一个意思）：
+	#   · **按下** = 动当前选中层，不换选中（否则满画布的层互压会让拖动永远动错层）；
+	#   · **点一下（不拖）** = 才换选中，换成这一点最上面那一层。
+	store.set_selection("blur")
+	await process_frame
+	gizmo.refresh()
+	var hold := InputEventMouseButton.new()
+	hold.button_index = MOUSE_BUTTON_LEFT
+	hold.pressed = true
+	hold.position = center
+	gizmo.call("_gui_input", hold)
+	_check(String(store.selected_id) == "blur",
+		"按下时不换选中（动的是当前层，%s）" % String(store.selected_id))
+	var lift := InputEventMouseButton.new()
+	lift.button_index = MOUSE_BUTTON_LEFT
+	lift.pressed = false
+	lift.position = center
+	gizmo.call("_gui_input", lift)
+	# 点一下的语义是「换成这一点下面的一层」：命中列表按「深度 → 选框面积 → 文档顺序」
+	# 排好，而当前层也在这张表里时**顺延到下一层**（同一位置连点 = 点透）。
+	# 所以这里断言的是「换成了命中列表里的某一层」，不是「换成了第 0 个」。
+	var hits := gizmo.hits_at(center)
+	_check(not String(store.selected_id).is_empty()
+		and String(store.selected_id) != "blur"
+		and hits.has(String(store.selected_id)),
+		"点一下（不拖）换成这一点下的另一层（%s ∈ %s）" % [
+			String(store.selected_id), str(hits.slice(0, 4))])
+
+	# 几何真的参与命中：把背景层挪出视口中心后，中心就不再是它
+	store.apply_param("bg", "layer_position", [420.0, 0.0, 0.0])
+	await process_frame
+	var after_move := gizmo.layer_at(center)
+	_check(after_move != "bg", "图层挪走后中心不再命中它（%s）" % after_move)
+	store.apply_param("bg", "layer_position", [0.0, 0.0, 0.0])
+
+	# 点空白处取消选中（适应视图四周有边距，角上一定没有图层）
+	store.set_selection(expected)
+	await process_frame
+	preview.call("select_at", Vector2(2, 2))
+	_check(String(store.selected_id).is_empty(), "点空白处取消选中")
+	store.set_selection("")
 
 
 func _check(condition: bool, label: String) -> void:

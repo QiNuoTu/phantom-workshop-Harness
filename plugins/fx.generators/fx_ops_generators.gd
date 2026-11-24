@@ -7,8 +7,6 @@ static func ops() -> Dictionary:
 	return {
 		&"image.gradient": func(ctx, node, d, inputs, params): return gradient(ctx, node, d, inputs, params),
 		&"image.shape": func(ctx, node, d, inputs, params): return shape(ctx, node, d, inputs, params),
-		&"image.stripes": func(ctx, node, d, inputs, params): return stripes(ctx, node, d, inputs, params),
-		&"image.voronoi": func(ctx, node, d, inputs, params): return voronoi(ctx, node, d, inputs, params),
 		&"image.starfield": func(ctx, node, d, inputs, params): return starfield(ctx, node, d, inputs, params),
 	}
 
@@ -151,99 +149,6 @@ static func shape(ctx: FxEvalContext, _node: Dictionary, _def: FxNodeDef,
 	return {"image": image}
 
 
-static func stripes(ctx: FxEvalContext, _node: Dictionary, _def: FxNodeDef,
-		inputs: Dictionary, params: Dictionary) -> Dictionary:
-	var size := _size(ctx, inputs, params)
-	var mode := FxPortType.as_string(params.get("mode", "linear"), "linear")
-	var a := FxPortType.as_color(params.get("color_a", "#1b2230"), Color(0.1, 0.13, 0.19))
-	var b := FxPortType.as_color(params.get("color_b", "#4cc2ff"), Color(0.3, 0.76, 1.0))
-	var freq := maxf(0.1, FxPortType.as_number(params.get("frequency", 8.0), 8.0))
-	var angle := deg_to_rad(FxPortType.as_number(params.get("angle", 0.0), 0.0))
-	var soft := clampf(FxPortType.as_number(params.get("softness", 0.05), 0.05), 0.0, 0.5)
-	var phase := FxPortType.as_number(params.get("phase", 0.0), 0.0)
-	var dir := Vector2(cos(angle), sin(angle))
-	var image := FxPixelKit.generate_rows(size, func(bw: int, bh: int, y0: int, y1: int) -> PackedByteArray:
-		var buf := PackedByteArray()
-		buf.resize((y1 - y0) * bw * 4)
-		var w := float(bw)
-		var h := float(bh)
-		var index := 0
-		for by in range(y0, y1):
-			var y := float(by)
-			for bx in range(bw):
-				var x := float(bx)
-				var nx: float = x / maxf(w, 1.0) - 0.5
-				var ny: float = y / maxf(h, 1.0) - 0.5
-				var coord := 0.0
-				match mode:
-					"radial":
-						coord = sqrt(nx * nx + ny * ny) * 2.0
-					"conic":
-						coord = fposmod(atan2(ny, nx) / TAU + 0.5, 1.0)
-					_:
-						coord = nx * dir.x + ny * dir.y
-				var wave: float = sin((coord * freq + phase) * TAU)
-				var t: float = 1.0 - FxPixelKit.smoothstep(-soft, soft, wave) if soft > 0.0 else (1.0 if wave >= 0.0 else 0.0)
-				var c: Color = a.lerp(b, t)
-				buf[index] = int(clampf(c.r * 255.0 + 0.5, 0.0, 255.0))
-				buf[index + 1] = int(clampf(c.g * 255.0 + 0.5, 0.0, 255.0))
-				buf[index + 2] = int(clampf(c.b * 255.0 + 0.5, 0.0, 255.0))
-				buf[index + 3] = int(clampf(c.a * 255.0 + 0.5, 0.0, 255.0))
-				index += 4
-		return buf
-	)
-	return {"image": image}
-
-
-static func voronoi(ctx: FxEvalContext, _node: Dictionary, _def: FxNodeDef,
-		inputs: Dictionary, params: Dictionary) -> Dictionary:
-	var size := _size(ctx, inputs, params)
-	var cells := clampi(FxPortType.as_int(params.get("cells", 12), 12), 2, 64)
-	var seed := FxPortType.as_int(params.get("seed", 7), 7)
-	var jitter := clampf(FxPortType.as_number(params.get("jitter", 1.0), 1.0), 0.0, 1.0)
-	var outline := FxPortType.as_bool(params.get("outline", false), false)
-	var a := FxPortType.as_color(params.get("color_a", "#20304a"), Color(0.12, 0.19, 0.29))
-	var b := FxPortType.as_color(params.get("color_b", "#7ee787"), Color(0.49, 0.9, 0.53))
-	# 特征点只在网格上算一次（(cells+2)^2 个），像素循环里只做 9 次距离比较。
-	# 避免每个像素重复 hash：这是 voronoi 从 O(W·H·9·hash) 降下来的关键。
-	var stride := cells + 2
-	var grid: Array[Vector2] = []
-	var ids: Array[float] = []
-	for gy in range(-1, cells + 1):
-		for gx in range(-1, cells + 1):
-			grid.append(Vector2(
-				float(gx) + lerpf(0.5, FxPixelKit.hash2(gx, gy, seed), jitter),
-				float(gy) + lerpf(0.5, FxPixelKit.hash2(gx, gy, seed + 91), jitter)))
-			ids.append(FxPixelKit.hash2(gx, gy, seed + 313))
-	var image := FxPixelKit.generate(size, func(x: float, y: float, w: float, h: float) -> Color:
-		var fx: float = x / maxf(w, 1.0) * float(cells)
-		var fy: float = y / maxf(h, 1.0) * float(cells)
-		var cx := clampi(int(floor(fx)), 0, cells - 1)
-		var cy := clampi(int(floor(fy)), 0, cells - 1)
-		var nearest := 999.0
-		var second := 999.0
-		var id := 0.0
-		for oy in range(-1, 2):
-			for ox in range(-1, 2):
-				var index: int = (cy + oy + 1) * stride + (cx + ox + 1)
-				if index < 0 or index >= grid.size():
-					continue
-				var point: Vector2 = grid[index]
-				var dx: float = fx - point.x
-				var dy: float = fy - point.y
-				var dist: float = sqrt(dx * dx + dy * dy)
-				if dist < nearest:
-					second = nearest
-					nearest = dist
-					id = ids[index]
-				elif dist < second:
-					second = dist
-		if outline:
-			var edge: float = 1.0 - FxPixelKit.smoothstep(0.0, 0.12, second - nearest)
-			return a.lerp(b, edge)
-		return a.lerp(b, id)
-	)
-	return {"image": image}
 
 
 static func starfield(ctx: FxEvalContext, _node: Dictionary, _def: FxNodeDef,

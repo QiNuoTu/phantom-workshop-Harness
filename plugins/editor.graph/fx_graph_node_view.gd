@@ -75,8 +75,39 @@ func setup(p_node_id: String, p_def: FxNodeDef, p_node_data: Dictionary,
 	custom_minimum_size = Vector2(NODE_WIDTH + (48.0 if def.is_output else 0.0), 0)
 	var pos: Array = p_node_data.get("pos", [0, 0])
 	position_offset = Vector2(float(pos[0]), float(pos[1]))
+	_apply_node_chrome()
 	_rebuild()
 	resize_request.connect(_on_resize_request)
+
+
+## 节点卡片的"身份色"：标题栏左侧 3px 竖条，按分类取色。
+## 一眼能分出"这是生成器 / 调色 / 蒙版"，比读标题快；
+## 同分类必然是同一颜色，因此颜色本身也成了导航线索。
+func _apply_node_chrome() -> void:
+	if def == null:
+		return
+	var hue := float(absi(String(def.category).hash()) % 360) / 360.0
+	var tint := Color.from_hsv(hue, 0.42, 0.78)
+	var bar := StyleBoxFlat.new()
+	bar.bg_color = FxUiKit.PANEL_ALT
+	bar.border_color = tint
+	bar.border_width_left = 3
+	bar.border_width_bottom = 1
+	bar.corner_radius_top_left = 3
+	bar.corner_radius_top_right = 3
+	bar.content_margin_left = 8.0
+	bar.content_margin_right = 6.0
+	bar.content_margin_top = 3.0
+	bar.content_margin_bottom = 3.0
+	bar.anti_aliasing = false
+	add_theme_stylebox_override("titlebar", bar)
+	var selected := bar.duplicate() as StyleBoxFlat
+	selected.bg_color = FxUiKit.PANEL_ALT.lightened(0.06)
+	selected.border_width_left = 3
+	selected.border_color = tint
+	add_theme_stylebox_override("titlebar_selected", selected)
+	add_theme_color_override("title_color", FxUiKit.TEXT_STRONG)
+	add_theme_color_override("title_color_selected", Color.WHITE)
 
 
 func _rebuild() -> void:

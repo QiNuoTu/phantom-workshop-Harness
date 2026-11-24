@@ -1,0 +1,100 @@
+{
+	"category": "图像/尺寸",
+	"nodes": [
+		{
+			"id": "image.resize",
+			"label": "缩放",
+			"desc": "把图像重采样到指定尺寸。拉伸 / 适应（留边）/ 填充（裁切）三种排版，配合最近邻、双线性、双三次、Lanczos 四种采样 —— 像素画放大用最近邻，实拍素材缩小用 Lanczos。",
+			"op": "image.resize",
+			"inputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				}
+			],
+			"outputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				}
+			],
+			"params": [
+				{
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						256,
+						256
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入；只填一边则另一边按比例",
+					"bindable": false
+				},
+				{
+					"id": "fit",
+					"label": "排版",
+					"kind": "enum",
+					"default": "stretch",
+					"options": [
+						{
+							"value": "stretch",
+							"label": "拉伸（填满，变形）"
+						},
+						{
+							"value": "contain",
+							"label": "适应（完整，留边）"
+						},
+						{
+							"value": "cover",
+							"label": "填充（完整，裁切）"
+						}
+					]
+				},
+				{
+					"id": "sampling",
+					"label": "采样",
+					"kind": "enum",
+					"default": "bilinear",
+					"options": [
+						{
+							"value": "nearest",
+							"label": "最近邻（像素画）"
+						},
+						{
+							"value": "bilinear",
+							"label": "双线性"
+						},
+						{
+							"value": "bicubic",
+							"label": "双三次"
+						},
+						{
+							"value": "lanczos",
+							"label": "Lanczos"
+						}
+					],
+					"hint": "最近邻保留硬边；双线性快；双三次/Lanczos 更平滑但有振铃"
+				},
+				{
+					"id": "anchor",
+					"label": "锚点",
+					"kind": "vec2",
+					"default": [
+						0.5,
+						0.5
+					],
+					"hint": "适应/填充时画面贴在哪一边"
+				},
+				{
+					"id": "background",
+					"label": "留边颜色",
+					"kind": "color",
+					"default": "#00000000",
+					"hint": "只在「适应」时可见；默认透明"
+				}
+			]
+		}
+	]
+}

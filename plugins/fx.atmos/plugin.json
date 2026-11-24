@@ -1,0 +1,18 @@
+{
+	"id": "fx.atmos",
+	"name": "氛围光效",
+	"version": "0.1.0",
+	"contract": ">=0.1.12 <0.2.0",
+	"description": "变形光晕 / 镜头光斑 / 体积光 / 彩色边缘 / 星芒 / 柔光辉晕 —— 六个给美工直接用的氛围与光效（算子由 fx.atmos-native 原生实现）",
+	"script": "plugin.gd",
+	"icon": "✦",
+	"color": "#ffd479",
+	"category": "图像插件",
+	"inject": [
+		"kernel.graph",
+		"plugin.fx.atmos-native"
+	],
+	"provide": {
+		"plugin.fx.atmos": "1.0"
+	}
+}

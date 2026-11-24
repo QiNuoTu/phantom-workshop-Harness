@@ -1,0 +1,18 @@
+{
+	"id": "fx.pixelcomp",
+	"name": "像素合成",
+	"version": "0.1.0",
+	"contract": ">=0.1.12 <0.2.0",
+	"description": "PixelComposer 式的「从零长出一张图」：材质五种、变形七种、高度打光、形状 Pro、粒子，外加一块合成台面板（加层/混合/不透明度/一键配方）",
+	"script": "plugin.gd",
+	"icon": "◲",
+	"color": "#56d4b0",
+	"category": "图像插件",
+	"inject": [
+		"kernel.graph",
+		"plugin.fx.pixelcomp-native"
+	],
+	"provide": {
+		"plugin.fx.pixelcomp": "1.0"
+	}
+}

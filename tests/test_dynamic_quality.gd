@@ -98,12 +98,12 @@ func _run() -> void:
 
 	# ================= 3. 渲染服务：画布尺寸改变后屏幕必须跟上 =================
 	var actions: Object = shell.service("document")
-	actions.call("open_path", "res://examples/demo/示范工程.fxproj")
+	actions.call("open_path", "res://examples/demo/测试工程.fxproj")
 	for i in range(600):
 		await process_frame
-		if (store.doc.get("nodes", []) as Array).size() > 50:
+		if (store.doc.get("nodes", []) as Array).size() > 15:
 			break
-	_check((store.doc.get("nodes", []) as Array).size() > 50, "示范工程打开")
+	_check((store.doc.get("nodes", []) as Array).size() > 15, "示范工程打开")
 	for i in range(900):
 		await process_frame
 		if render.last_image() != null and render.cache.frame_count() > 0:

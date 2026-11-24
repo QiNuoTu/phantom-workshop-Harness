@@ -62,11 +62,30 @@ func _run() -> void:
 	var blur_view: FxGraphNodeView = editor.node_views.get("blur")
 	_check(blur_view != null and blur_view.params_ui != null, "节点自带参数编辑器")
 	if blur_view != null and blur_view.params_ui != null:
-		_check(blur_view.params_ui._rows.size() == 1, "模糊节点只有 1 行参数（半径）")
+		# 参数行数 = 节点自己的参数 + 横切参数组注入的（图层变换 / 3D）。
+		# 断言不写死总数：组是可插拔的，写死会让「装一个插件就要改测试」。
+		var own := 0
+		for prm in blur_view.def.params:
+			if not (prm as Dictionary).has(FxParamGroups.MARK_KEY):
+				own += 1
+		var injected := blur_view.def.params.size() - own
+		_check(own == 2, "模糊节点自己的参数 2 行（半径 + 输出尺寸）")
+		_check(blur_view.params_ui._rows.size() == blur_view.def.params.size(),
+			"每个参数一行（含注入 %d 行图层变换）" % injected)
+		_check(injected > 0, "图层变换组确实落到了节点上（%d 行）" % injected)
 		var radius_port := blur_view.input_port_index("radius")
-		_check(radius_port >= 0 and blur_view.left_slots.size() == 2, "半径是可绑定端口，和图像端口各占一行")
+		var bindable_injected := 0
+		for prm in blur_view.def.params:
+			if (prm as Dictionary).has(FxParamGroups.MARK_KEY) and bool((prm as Dictionary).get("bindable", false)):
+				bindable_injected += 1
+		_check(radius_port >= 0
+			and blur_view.left_slots.size() == 2 + bindable_injected,
+			"半径与图层参数都是可绑定端口（图像 + 半径 + %d 个图层参数）" % bindable_injected)
+		_check(bindable_injected >= 4, "图层的位移/缩放/旋转/不透明度都能被连线驱动")
 		var row: Control = (blur_view.params_ui._rows[0] as Dictionary).get("row")
 		_check(row != null and blur_view.slot_left.has(row.get_index()), "参数行左侧就是端口插槽")
+
+		await _test_3d_axis_gate(blur_view)
 
 	_test_keyframe()
 	await _test_timeline_scope()
@@ -82,6 +101,7 @@ func _run() -> void:
 	await _test_color_keyframes()
 	await _test_plugin_hub_side()
 	await _test_bound_param_display()
+	await _test_aspect_lock()
 	await _test_tabs_and_menus()
 	await _test_value_gauge()
 	await _test_res_scale_menu()
@@ -509,6 +529,61 @@ func _test_bound_param_display() -> void:
 		"断开连线后参数不再被驱动")
 	view.queue_free()
 	fresh.queue_free()
+	await process_frame
+
+
+## 宽高比锁：★ 这是「填一边推另一边」缺的那块 UI。
+##
+## 两条断言口径：
+##   · 纯函数 `linked_canvas` 的行为（锁 = 按当前比例换算，不锁 = 只改一边）；
+##   · 节点视图里确实长了两个锁按钮，点一下两个一起变（同一个开关，不是两个）。
+func _test_aspect_lock() -> void:
+	var doc := FxGraphDoc.create("aspect")
+	FxGraphDoc.set_canvas(doc, 320, 180)
+	FxGraphDoc.add_node(doc, "output.final", "out", Vector2.ZERO, {})
+	doc["output"] = "out"
+	var store2 := FxDocumentStore.new()
+	store2.attach(doc)
+	FxSettings.ensure()
+	var old_lock: Variant = FxSettings.value(FxNodeParams.ASPECT_LOCK_SETTING)
+
+	# 1) 纯函数：不锁 = 只改一边；锁 = 另一边按比例跟着变。
+	var unlocked := FxNodeParams.linked_canvas(Vector2i(320, 180), "canvas.width", 640, false)
+	_check(unlocked == Vector2i(640, 180), "未锁定时改宽不动高（%s）" % str(unlocked))
+	var locked_w := FxNodeParams.linked_canvas(Vector2i(320, 180), "canvas.width", 640, true)
+	_check(locked_w == Vector2i(640, 360), "锁定后改宽按 16:9 推高（%s）" % str(locked_w))
+	var locked_h := FxNodeParams.linked_canvas(Vector2i(320, 180), "canvas.height", 90, true)
+	_check(locked_h == Vector2i(160, 90), "锁定后改高按 16:9 推宽（%s）" % str(locked_h))
+	_check(FxNodeParams.linked_canvas(Vector2i(320, 180), "canvas.height", 0, true) == Vector2i(320, 180),
+		"0 是「跟随」哨兵，不参与换算")
+
+	# 2) 视图：输出节点两行画布参数各带一个锁，点一个两个一起变。
+	var view := FxGraphNodeView.new()
+	view.setup("out", FxCatalog.def("output.final"), FxGraphDoc.node(doc, "out"), store2, Callable())
+	root.add_child(view)
+	await process_frame
+	var ui: FxNodeParams = view.params_ui
+	var locks := 0
+	for row in ui._rows:
+		for child in (row.get("row") as Control).get_children():
+			if child is Button and String((child as Button).tooltip_text).begins_with("锁定宽高比"):
+				locks += 1
+	_check(locks == 2, "画布宽 / 高两行各有一个锁按钮（%d）" % locks)
+	_check(ui._lock_buttons.size() == 2, "两个锁按钮登记在同一个视图里（%d）" % ui._lock_buttons.size())
+	if ui._lock_buttons.size() == 2:
+		ui._lock_buttons[0].pressed.emit()
+		_check(bool(FxSettings.value(FxNodeParams.ASPECT_LOCK_SETTING)), "点锁 = 打开宽高比锁定")
+		_check(ui._lock_buttons[1].button_pressed, "另一个方向的锁同步亮起（同一个开关）")
+		# 3) 锁定后写宽：文档画布两个方向一起变，且是一次写入（可撤销）。
+		ui.call("_write_binding", "canvas.width", 640)
+		ui.call("_flush_binding")
+		_check(FxGraphDoc.canvas(store2.doc) == Vector2i(640, 360),
+			"写宽 640 → 画布变 640×360（%s）" % str(FxGraphDoc.canvas(store2.doc)))
+		ui._lock_buttons[1].pressed.emit()
+		_check(not bool(FxSettings.value(FxNodeParams.ASPECT_LOCK_SETTING)), "再点一下关闭锁定")
+	# 复位：这条测试不能把用户设置留下。
+	FxSettings.set_value(FxNodeParams.ASPECT_LOCK_SETTING, old_lock if old_lock != null else false)
+	view.queue_free()
 	await process_frame
 
 
@@ -940,6 +1015,15 @@ func _test_frame_cache() -> void:
 	# 而机器快一点/慢一点就会得出相反结论 —— 这类断言比没有断言更坏。
 	for i in range(6):
 		await process_frame
+	# 再等后台预渲染真正空闲：加了插件之后启动更慢，缩略图/精确趟可能正好落进
+	# 下面那段计数窗口，让「拖动不重渲染」变成偶发红。断言本身没放宽，只是把
+	# 上一个用例的尾巴等干净。
+	var settle := 0
+	while render.prefetching() and settle < 120:
+		await process_frame
+		settle += 1
+	for i in range(3):
+		await process_frame
 	var first_node := ""
 	for item in store.doc.get("nodes", []):
 		first_node = String((item as Dictionary).get("id", ""))
@@ -1151,3 +1235,41 @@ func _test_plugin_hub_side() -> void:
 	await process_frame
 	_check(columns.get_child(0) == side, "关掉设置后恢复列表在左")
 	hub.queue_free()
+
+
+## 3D 开关关闭时，vec3 的 Z 轴必须**不可编辑**。
+## 「能改但不生效」是最坏的交互：用户改完看不到变化，只会认为工具坏了。
+func _test_3d_axis_gate(view: FxGraphNodeView) -> void:
+	var target: Dictionary = {}
+	for item in view.params_ui._rows:
+		if String((item as Dictionary).get("pid", "")) == "layer_position":
+			target = item
+	_check(not target.is_empty(), "模糊节点带「位置」参数（图层变换组已注入）")
+	if target.is_empty():
+		return
+	var spins := _vec3_spins((target["row"] as Control))
+	_check(spins.size() == 3, "位置是三轴控件（X / Y / Z）")
+	if spins.size() != 3:
+		return
+	_check(spins[0].editable, "X 轴始终可编辑（2D 也要用）")
+	_check(not spins[2].editable, "3D 关闭时 Z 轴不可编辑")
+	store.apply_param("blur", "layer_3d", true, false)
+	await process_frame
+	await process_frame
+	_check(spins[2].editable, "打开 3D 后 Z 轴可编辑")
+	store.apply_param("blur", "layer_3d", false, false)
+	await process_frame
+	await process_frame
+	_check(not spins[2].editable, "关回 3D 后 Z 轴又灰掉")
+
+
+func _vec3_spins(row: Control) -> Array[SpinBox]:
+	var out: Array[SpinBox] = []
+	if row == null:
+		return out
+	for child in row.get_children():
+		if child is HBoxContainer:
+			for sub in child.get_children():
+				if sub is SpinBox:
+					out.append(sub)
+	return out

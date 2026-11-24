@@ -1,0 +1,17 @@
+{
+	"id": "core.camera",
+	"name": "3D 摄像机",
+	"version": "0.1.7",
+	"contract": ">=0.1.12 <0.2.0",
+	"description": "自由机位与环绕机位、3D 舞台（按每层的 Z 与倾角做透视合成）—— 让所有画面功能都能进 3D 空间",
+	"icon": "▤",
+	"color": "#ffd166",
+	"category": "核心组件",
+	"script": "plugin.gd",
+	"inject": [
+		"kernel.graph"
+	],
+	"provide": {
+		"plugin.core.camera": "1.0"
+	}
+}

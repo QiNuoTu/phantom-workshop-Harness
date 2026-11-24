@@ -1,0 +1,24 @@
+; PixelComposer 材质族 / 变形族 / 光照 / 形状 / 粒子的原生实现（插件 fx.pixelcomp-native）。
+;
+; 这些算子**只有 C++ 实现**，没有 GDScript 回落：
+;   · 材质与粒子都是「每像素数十次浮点 + 哈希」，脚本版在 192×108 上就是几十毫秒；
+;   · 回落等于留一条没人测的第二路径，漂移了也不会红。
+; 因此库缺席时 fx.pixelcomp 的节点会报「算子没有实现」，归属由 diag.blame 判给本插件。
+;
+; 为什么另起一份库，而不是往 fx.native-kit / pixels.native 里加族类：
+;   · pixels.native 的五个族是「供全工程复用的像素工具」，有回落；这里的算子没有；
+;   · fx.native-kit 停用 = 「调色抠像那套节点不可用」，与材质/粒子无关；
+;   · 三份库各自编译、各自分发，删掉任何一个目录都不影响其余两个。
+;
+; 库路径必须与 build.sh 产出的 `native/<name><suffix>.dll` 逐字一致。
+
+[configuration]
+
+entry_symbol = "fx_pixelcomp_library_init"
+compatibility_minimum = "4.7"
+reloadable = false
+
+[libraries]
+
+windows.debug.x86_64 = "res://plugins/fx.pixelcomp-native/native/fx_pixelcomp.windows.template_debug.x86_64.dll"
+windows.release.x86_64 = "res://plugins/fx.pixelcomp-native/native/fx_pixelcomp.windows.template_release.x86_64.dll"

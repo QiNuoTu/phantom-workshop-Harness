@@ -1,0 +1,18 @@
+{
+	"id": "fx.layout",
+	"name": "整理",
+	"version": "0.1.1",
+	"contract": ">=0.1.12 <0.2.0",
+	"description": "一键整理选中节点的输出尺寸与位置：铺满画布 / 跟随画布 / 原始尺寸 / 半尺寸 / 回到正中",
+	"icon": "▣",
+	"color": "#74c0fc",
+	"category": "功能插件",
+	"inject": [
+		"kernel.graph",
+		"core.shell"
+	],
+	"provide": {
+		"plugin.fx.layout": "1.0"
+	},
+	"script": "plugin.gd"
+}

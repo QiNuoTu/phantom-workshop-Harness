@@ -76,6 +76,17 @@
 					"min": 0.0,
 					"max": 1.0,
 					"step": 0.01
+				},
+				{
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入；只填一边则另一边按比例",
+					"bindable": false
 				}
 			]
 		},
@@ -157,6 +168,17 @@
 					"min": 0.0,
 					"max": 1.0,
 					"step": 0.01
+				},
+				{
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入；只填一边则另一边按比例",
+					"bindable": false
 				}
 			]
 		},
@@ -263,6 +285,17 @@
 					"min": 0.0,
 					"max": 1.0,
 					"step": 0.01
+				},
+				{
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入；只填一边则另一边按比例",
+					"bindable": false
 				}
 			]
 		},
@@ -317,6 +350,17 @@
 					"min": 0.0,
 					"max": 1.0,
 					"step": 0.01
+				},
+				{
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入；只填一边则另一边按比例",
+					"bindable": false
 				}
 			]
 		},
@@ -388,6 +432,17 @@
 					"min": 0.0,
 					"max": 1.0,
 					"step": 0.01
+				},
+				{
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入；只填一边则另一边按比例",
+					"bindable": false
 				}
 			]
 		},
@@ -466,6 +521,17 @@
 					"min": 0.0,
 					"max": 1.0,
 					"step": 0.01
+				},
+				{
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入；只填一边则另一边按比例",
+					"bindable": false
 				}
 			]
 		}

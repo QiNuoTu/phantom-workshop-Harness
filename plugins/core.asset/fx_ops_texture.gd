@@ -86,6 +86,8 @@ static func _place(ctx: FxEvalContext, source: Image, params: Dictionary) -> Ima
 	var scale := clampf(FxPortType.as_number(params.get("scale", 1.0), 1.0), 0.01, 32.0)
 	var offset := FxPortType.as_vec2(params.get("offset", [0, 0]), Vector2.ZERO)
 	var alpha := clampf(FxPortType.as_number(params.get("alpha", 1.0), 1.0), 0.0, 1.0)
+	# 采样由节点参数决定：像素素材选最近邻，照片/大图缩小选 Lanczos。
+	var interp := FxFrame.interpolate_of(FxFrame.sampling_id(params.get("sampling", "bilinear")))
 
 	var layer: Image = source.duplicate()
 	var src := Vector2(float(layer.get_width()), float(layer.get_height()))
@@ -105,7 +107,7 @@ static func _place(ctx: FxEvalContext, source: Image, params: Dictionary) -> Ima
 			target = src * scale
 	var pixel_target := Vector2i(maxi(1, int(round(target.x))), maxi(1, int(round(target.y))))
 	if pixel_target != layer.get_size():
-		layer.resize(pixel_target.x, pixel_target.y, Image.INTERPOLATE_LANCZOS)
+		layer.resize(pixel_target.x, pixel_target.y, interp)
 	if alpha < 0.999:
 		_apply_alpha(layer, alpha)
 	var center := Vector2(ctx.canvas) * 0.5 + offset

@@ -19,14 +19,26 @@ const BOOL: StringName = &"bool"
 const STRING: StringName = &"string"
 const COLOR: StringName = &"color"
 const VEC2: StringName = &"vec2"
+## 三维向量：图层位置/缩放/旋转都用它，z 就是「深度」。与 vec2 单向兼容
+## （vec2 → vec3 补 0；vec3 → vec2 丢 z，只在旧节点上发生，会明确报警告）。
+const VEC3: StringName = &"vec3"
 const LAYER: StringName = &"layer"
 ## 图像值对象：带属性/像素数据的 Image 包装，可与裸 image 端口双向互连。
 const IMAGE_OBJECT: StringName = &"image_object"
+## 摄像机：一个普通字典（位置/目标/视角/正交/景深），由 3D 舞台消费。
+## 用字典而不是 Resource：它要能进文档、能打关键帧、能被序列化，字典三者天然满足。
+const CAMERA: StringName = &"camera"
+## 程序化几何：一份平铺的点云 + 属性（位置/大小/朝向/颜色/通用值）+ 图元。
+## 与 image 严格区分：几何接进图像节点没有意义（那是「把点云当像素」），
+## 让它自己成一类，连线时当场就接不上，比运行期悄悄出一张空图好。
+## 值本身是普通 Dictionary（Packed*Array），由 `fx.sop-native` 解释 ——
+## 内核与端口类型都不需要认识它的字段。
+const GEO: StringName = &"geo"
 
 const ORDER := [
 	ANY, EXEC, IMAGE, NUMBER, INT, BOOL, STRING, COLOR, VEC2, LAYER,
 	# 只能追加，不能插队：int 类型号是旧存档里的稳定配色索引。
-	IMAGE_OBJECT,
+	IMAGE_OBJECT, CAMERA, VEC3, GEO,
 ]
 
 const META := {
@@ -41,6 +53,9 @@ const META := {
 	&"vec2": {"label": "向量", "color": "#a78bfa"},
 	&"layer": {"label": "图层", "color": "#7ee787"},
 	&"image_object": {"label": "图像对象", "color": "#2dd4bf"},
+	&"camera": {"label": "摄像机", "color": "#ffd166"},
+	&"vec3": {"label": "三维向量", "color": "#c4b5fd"},
+	&"geo": {"label": "几何", "color": "#f0b429"},
 }
 
 static var _color_cache: Dictionary = {}
@@ -90,8 +105,11 @@ static func can_connect(from_type: Variant, to_type: Variant) -> bool:
 	# 图像对象 ↔ 裸图像：同一个东西的两种表示，双向都允许。
 	if (a == IMAGE_OBJECT and b == IMAGE) or (a == IMAGE and b == IMAGE_OBJECT):
 		return true
-	# 标量 → 向量按两轴广播，这是像素工具里最常用的便利连接（索引直接驱动位移）。
-	if (a == NUMBER or a == INT) and b == VEC2:
+	# 标量 → 向量按各轴广播，这是像素工具里最常用的便利连接（索引直接驱动位移）。
+	if (a == NUMBER or a == INT) and (b == VEC2 or b == VEC3):
+		return true
+	# 二维 → 三维补 0（z = 贴在合成平面），这是「2D 控制器驱动 3D 图层」的常用接法。
+	if a == VEC2 and b == VEC3:
 		return true
 	return false
 
@@ -123,6 +141,8 @@ static func cast_value(value: Variant, from_type: Variant, to_type: Variant) -> 
 		return as_color(value, Color.WHITE)
 	if b == VEC2:
 		return as_vec2(value, Vector2.ZERO)
+	if b == VEC3:
+		return as_vec3(value, Vector3.ZERO)
 	return value
 
 
@@ -156,6 +176,10 @@ static func as_vec2(value: Variant, fallback: Vector2 = Vector2.ZERO) -> Vector2
 	return FxValue.as_vec2(value, fallback)
 
 
+static func as_vec3(value: Variant, fallback: Vector3 = Vector3.ZERO) -> Vector3:
+	return FxValue.as_vec3(value, fallback)
+
+
 ## 按参数 kind 归一化（绑定端口传进来的值也走这里）。
 static func coerce_kind(value: Variant, kind: String, fallback: Variant = null) -> Variant:
 	match kind:
@@ -169,6 +193,8 @@ static func coerce_kind(value: Variant, kind: String, fallback: Variant = null) 
 			return as_color(value, as_color(fallback, Color.WHITE))
 		"vec2":
 			return as_vec2(value, as_vec2(fallback, Vector2.ZERO))
+		"vec3":
+			return as_vec3(value, as_vec3(fallback, Vector3.ZERO))
 		"string", "enum", "asset", "font", "path":
 			return as_string(value, as_string(fallback, ""))
 		"image":
@@ -187,10 +213,14 @@ static func kind_to_type(kind: String) -> StringName:
 			return COLOR
 		"vec2":
 			return VEC2
+		"vec3":
+			return VEC3
 		"string", "enum", "asset", "font", "path":
 			return STRING
 		"image":
 			return IMAGE
 		"layers":
 			return LAYER
+		"geo":
+			return GEO
 	return ANY

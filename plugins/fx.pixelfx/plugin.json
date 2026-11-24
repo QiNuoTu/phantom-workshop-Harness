@@ -1,0 +1,17 @@
+{
+	"id": "fx.pixelfx",
+	"name": "pixelfx 程序化像素特效",
+	"version": "0.2.0",
+	"contract": ">=0.1.12 <0.2.0",
+	"description": "244 个代码绘制的像素特效（火/爆炸/水/冰/闪电/奥术/连招…），可换调色板、种子、光照与速度",
+	"script": "plugin.gd",
+	"icon": "✸",
+	"color": "#f2701f",
+	"category": "特效插件",
+	"inject": [
+		"kernel.graph"
+	],
+	"provide": {
+		"plugin.fx.pixelfx": "1.0"
+	}
+}

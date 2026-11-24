@@ -66,6 +66,14 @@ func _step(text: String) -> void:
 
 ## 整图逐字节差异。判定「画面有没有变」只能用它：
 ## 采样几个点会漏掉小精灵、描边、辉光，于是「明明变了」被读成「没反应」。
+## 清空一个 user:// 目录（只删文件，不递归建删目录）。
+func _clear_dir(dir_path: String) -> void:
+	if not DirAccess.dir_exists_absolute(dir_path):
+		return
+	for name in DirAccess.get_files_at(dir_path):
+		DirAccess.remove_absolute(dir_path.path_join(name))
+
+
 func _pixel_diff(a: Image, b: Image) -> int:
 	if a == null or b == null:
 		return -1
@@ -101,13 +109,15 @@ func _run() -> void:
 
 	# ---- 打开示范工程 ----
 	var actions: Object = shell.service("document")
-	actions.call("open_path", "res://examples/demo/示范工程.fxproj")
+	actions.call("open_path", "res://examples/demo/测试工程.fxproj")
 	for i in range(600):
 		await process_frame
-		if store.doc.get("nodes", []).size() > 50:
+		# 示范工程从 0.0.23 起是展示工程（21 节点），门槛按新工程给；
+		# 它要验证的是"能打开、能出帧"，不是节点数量。
+		if store.doc.get("nodes", []).size() > 15:
 			break
 	var node_count := (store.doc.get("nodes", []) as Array).size()
-	_check(node_count > 50, "示范工程打开（%d 节点）" % node_count)
+	_check(node_count > 15, "示范工程打开（%d 节点）" % node_count)
 	for i in range(600):
 		await process_frame
 		if render.last_image() != null:
@@ -177,6 +187,10 @@ func _run() -> void:
 
 	# ---- 导出：与缓存同一份像素，不能因为显示倍率变糊 ----
 	var out_dir := "user://graph_test/runtime_seq"
+	# 先清空：导出目录会跨轮残留（上一版工程名不同、帧数不同），
+	# 而下面的断言取的是**排序后的第一张** —— 残留的旧图会让「导出尺寸」这条
+	# 报出上一轮画布的大小，看起来像导出的 bug，其实是测试自己没打扫。
+	_clear_dir(out_dir)
 	shell.export_now("png.sequence", out_dir)
 	await process_frame
 	var files := DirAccess.get_files_at(out_dir)

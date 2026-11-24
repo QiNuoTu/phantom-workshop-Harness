@@ -62,12 +62,13 @@ static func pixelfx(ctx: FxEvalContext, node: Dictionary, _def: FxNodeDef,
 
 	# 快路径：不旋转/不镜像。缩放交给引擎的 Image.resize（C++），
 	# 调色/染色只处理这张小图，再用 blend_rect 一次贴到画布。
+	var interp := FxFrame.interpolate_of(FxFrame.sampling_id(params.get("sampling", "nearest")))
 	if absf(angle) < 0.000001 and not flip:
 		var target := Vector2i(maxi(1, int(round(sprite_size.x * scale))),
 			maxi(1, int(round(sprite_size.y * scale))))
 		var layer: Image = sprite.duplicate()
 		if target != sprite.get_size():
-			layer.resize(target.x, target.y, Image.INTERPOLATE_NEAREST)
+			layer.resize(target.x, target.y, interp)
 		_recolor(layer, palette, palette_amount, tint, tint_amount, alpha)
 		FxImageUtil.blend_image(canvas, layer, center - pivot * scale, "normal", 1.0)
 		return {"image": canvas}

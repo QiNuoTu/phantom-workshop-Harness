@@ -171,6 +171,10 @@ static func render_bridged(code: String, input: Image, size: Vector2i,
 		return render(code, input, size, overrides, seconds, frame)
 	if not available() or not _bridge_open:
 		return _fallback(input, size)
+	# 收尾阶段**不等**主线程：这一两秒 × 每个着色器节点，足以让整帧算不完
+	# → 预渲染线程停不掉 → 进程挂着不退。收尾这一刻画面正确性不重要。
+	if FxRenderGate.is_shutting_down():
+		return _fallback(input, size)
 	var id: int
 	_bridge_mutex.lock()
 	id = _bridge_next_id

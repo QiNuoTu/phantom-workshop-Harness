@@ -35,6 +35,10 @@ var _backdrop: ColorRect
 var _root: VBoxContainer
 var _menu_bar: HBoxContainer
 var _toolbar: HBoxContainer
+## 工具栏右端常驻读数：画布尺寸 / 帧率 / 当前显示档。
+## 专业剪辑软件会把"这段素材多大、多少帧"放在工作区顶层，
+## 而不是让人去翻文档属性 —— 它是最常被确认的两个数字。
+var _toolbar_info: Label
 var _toolbar_wrap: PanelContainer
 var _status_label: Label
 var _stats_label: Label
@@ -1383,17 +1387,30 @@ func _build_toolbar() -> void:
 		_toolbar_wrap.visible = _toolbar_mode != "hidden"
 	if _toolbar_mode == "hidden":
 		return
-	var entries: Array[Dictionary] = []
+	# 工具条分两类：
+	#   · `kind: "tool"` —— 画布工具（选择/抓手/缩放/插入），互斥、常驻；
+	#   · 其余 —— 菜单项的快捷按钮（保存/撤销/播放/导出…），**只在完整模式出现**。
+	# 精简模式不显示后者：这些入口菜单里都有，工具栏留给工具。
+	var tools: Array[Dictionary] = []
+	var shortcuts: Array[Dictionary] = []
 	for item in FxPluginHost.toolbar_entries():
-		# 精简模式只留插件显式标记 quick 的项；菜单仍是完整功能入口，
-		# 避免「文件/编辑/节点/播放」在菜单和工具栏里各点一遍。
-		if _toolbar_mode == "compact" and not bool(item.get("quick", false)):
-			continue
-		entries.append(item)
+		if String(item.get("kind", "")) == "tool":
+			tools.append(item)
+		else:
+			shortcuts.append(item)
+	var entries: Array[Dictionary] = []
+	if _toolbar_mode == "compact":
+		# 没有工具插件（被停用）时回落到旧行为，免得工具栏剩一条空条。
+		entries = tools if not tools.is_empty() else shortcuts
+	else:
+		entries = tools + shortcuts
 	entries.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return int(a.get("order", 0)) < int(b.get("order", 0))
 	)
 	var last_was_separator := true
+	# 工具按钮互斥：ButtonGroup 让「同一时刻只有一个工具」由引擎保证，
+	# 而不是靠每个 pressed 回调里互相 set_pressed(false)（那会漏掉键盘触发的那一路）。
+	var tool_group := ButtonGroup.new()
 	for entry in entries:
 		if bool(entry.get("separator", false)):
 			if not last_was_separator:
@@ -1403,12 +1420,24 @@ func _build_toolbar() -> void:
 		var command := String(entry.get("command", ""))
 		if label.is_empty() and command.is_empty() and String(entry.get("menu", "")).is_empty():
 			continue
+		var is_tool := String(entry.get("kind", "")) == "tool"
 		var button := FxUiKit.button(label, 12, 26)
 		button.tooltip_text = String(entry.get("tooltip", ""))
 		var shortcut := _parse_shortcut(String(entry.get("shortcut", "")))
 		if not shortcut.is_empty() and button.tooltip_text.is_empty():
 			button.tooltip_text = _shortcut_text(shortcut)
-		if String(entry.get("menu", "")) == "exporters":
+		if is_tool:
+			# 工具：互斥 + 按下即生效。**不进 `_play_buttons`** —— 那个表是用
+			# 「render.playing」回写按下状态的，混进来会让工具按钮跟着播放/暂停闪。
+			button.toggle_mode = true
+			button.button_group = tool_group
+			if tool_group.get_buttons().is_empty():
+				button.set_pressed_no_signal(true)
+			button.toggled.connect(func(pressed: bool) -> void:
+				if pressed:
+					run_command(command)
+			)
+		elif String(entry.get("menu", "")) == "exporters":
 			button.pressed.connect(func() -> void: _popup_exporters(button))
 		elif bool(entry.get("toggle", false)):
 			button.toggle_mode = true
@@ -1424,7 +1453,28 @@ func _build_toolbar() -> void:
 		_toolbar.add_child(button)
 		last_was_separator = false
 	_toolbar.add_child(FxUiKit.spacer(0, true))
+	var info_sep := VSeparator.new()
+	_toolbar.add_child(info_sep)
+	_toolbar_info = FxUiKit.label("", 11, FxUiKit.MUTED)
+	_toolbar_info.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_toolbar_info.custom_minimum_size = Vector2(0, 26)
+	_toolbar.add_child(_toolbar_info)
 	_update_play_buttons()
+	_refresh_toolbar_info()
+
+
+## 画布尺寸 / 帧率 / 播放倍率。三个数字都来自文档与渲染服务，不另存副本。
+func _refresh_toolbar_info() -> void:
+	if _toolbar_info == null:
+		return
+	var access := FxGraphFacade.access()
+	var canvas := access.doc_canvas(store.doc)
+	var timeline := access.doc_timeline(store.doc)
+	var parts: Array[String] = [
+		"%d × %d" % [canvas.x, canvas.y],
+		"%d fps" % int(timeline.get("fps", 30)),
+	]
+	_toolbar_info.text = "   ".join(PackedStringArray(parts))
 
 
 func set_toolbar_mode(mode: String) -> void:
@@ -1598,6 +1648,11 @@ func _instantiate_services() -> void:
 	for child in _services_root.get_children():
 		_services_root.remove_child(child)
 		child.queue_free()
+	# 旧节点已经排队释放，`services` 与 `_service_nodes` 里的指针必须**一起**清掉。
+	# 留着会怎样：「服务已存在」的判断成立 → `_create_services` 跳过创建 →
+	# 外壳于是拿着一份**已释放的节点**当渲染服务用（下一帧就崩在 null 上）。
+	for id in _service_nodes.keys():
+		services.erase(id)
 	_service_nodes.clear()
 	var factories := FxPluginHost.service_factories()
 	_create_services(factories)
@@ -1608,7 +1663,18 @@ func _create_services(factories: Dictionary) -> void:
 	ids.sort()
 	for raw_id in ids:
 		var id := String(raw_id)
-		if services.has(id) and id != "shell" and id != "store" and id != "render":
+		# **已有的服务一律不重建。**
+		#
+		# 旧实现在这里给 "render" 开了例外，于是每次插件启停（`reconcile()` 会
+		# 调 `_reconcile_services()` → `_create_services()`）都**再造一个渲染服务**。
+		# 旧节点没被移除，仍留在服务根里继续跑 —— 于是每启停一次就多出一套
+		# 预渲染线程（6 条），永远不停。实测：启停 3 次 = 18 条僵尸线程，
+		# 它们各自读各自的表，还把 CPU 吃光，帧越来越慢，最后表现为
+		# 「预渲染不收敛」与「越用越卡」。
+		#
+		# 渲染服务由 `_install_render()` 负责兜底（插件缺席时放基座空实现），
+		# 不需要这里特殊对待。
+		if services.has(id) and id != "shell" and id != "store":
 			continue
 		var factory: Callable = factories[raw_id]
 		var value: Variant = factory.call(_context)
@@ -1998,6 +2064,7 @@ func _on_boot_event(event: Dictionary) -> void:
 
 
 func _on_stats_changed(stats: Dictionary) -> void:
+	_refresh_toolbar_info()
 	if _stats_label == null:
 		return
 	var text := "节点 %d · 步数 %d · %.1f ms" % [

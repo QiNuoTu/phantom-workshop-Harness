@@ -13,26 +13,30 @@ extends RefCounted
 var id: String = "default"
 var display_name: String = "默认（Qt 深色）"
 
-var bg: Color = Color("#1f2124")
-var panel: Color = Color("#25272b")
-var panel_alt: Color = Color("#2a2d32")
-var bar: Color = Color("#232528")
-var border: Color = Color("#3a3d42")
-var border_soft: Color = Color("#2f3237")
-var text: Color = Color("#d4d7dc")
-var text_strong: Color = Color("#f2f4f7")
-var muted: Color = Color("#8d939c")
-var accent: Color = Color("#3d8bfd")
-var accent_cool: Color = Color("#56b6ff")
+## 深色工作台配色：中性灰阶 + 单一蓝色强调。
+## 参考的是专业后期软件（After Effects / Premiere）的层级关系：
+## 画布最深 → 面板 → 面板标题/标签 → 控件，逐级变亮；强调色只出现在
+## 选中、播放头、活动标签这类"当前状态"上，不拿它做装饰。
+var bg: Color = Color("#1b1b1b")
+var panel: Color = Color("#242424")
+var panel_alt: Color = Color("#2c2c2c")
+var bar: Color = Color("#1f1f1f")
+var border: Color = Color("#3c3c3c")
+var border_soft: Color = Color("#313131")
+var text: Color = Color("#d6d6d6")
+var text_strong: Color = Color("#f2f2f2")
+var muted: Color = Color("#8f8f8f")
+var accent: Color = Color("#3b8eea")
+var accent_cool: Color = Color("#6cb6ff")
 var danger: Color = Color("#e5534b")
 var ok: Color = Color("#3fb950")
 
-var button_normal: Color = Color("#2c2f34")
-var button_hover: Color = Color("#383c42")
-var button_pressed: Color = Color("#43474e")
-var button_border_hover: Color = Color("#4a4f57")
-var input_bg: Color = Color("#1a1c1f")
-var selected: Color = Color("#2c4f7f")
+var button_normal: Color = Color("#2e2e2e")
+var button_hover: Color = Color("#3a3a3a")
+var button_pressed: Color = Color("#454545")
+var button_border_hover: Color = Color("#4d4d4d")
+var input_bg: Color = Color("#161616")
+var selected: Color = Color("#2f4f74")
 var corner_radius: int = 4
 ## 面板内边距（Qt 默认较紧，靠留白而不是大圆角分层）。
 var pad_x: int = 8
@@ -134,20 +138,22 @@ func window_style(bg_color: Color, border_color: Color, corner: int = -1) -> Sty
 func tab_style(active: bool, hover: bool = false) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	if active:
-		style.bg_color = panel
+		# 活动标签 = 比标签条亮一档 + 底部 2px 强调线；不靠蓝色文字表达选中，
+		# 那会让整条标签栏花掉（专业软件里强调色很少用来写字）。
+		style.bg_color = panel_alt
 		style.border_color = accent
 		style.border_width_bottom = 2
 	elif hover:
-		style.bg_color = button_hover
+		style.bg_color = Color(panel_alt, 0.55)
 		style.border_color = Color(0, 0, 0, 0)
 	else:
 		style.bg_color = Color(0, 0, 0, 0)
 		style.border_color = Color(0, 0, 0, 0)
-	style.set_corner_radius_all(3)
-	style.corner_radius_bottom_left = 0 if active else 3
-	style.corner_radius_bottom_right = 0 if active else 3
-	style.content_margin_left = 9.0
-	style.content_margin_right = 9.0
+	style.set_corner_radius_all(2)
+	style.corner_radius_bottom_left = 0 if active else 2
+	style.corner_radius_bottom_right = 0 if active else 2
+	style.content_margin_left = 12.0
+	style.content_margin_right = 12.0
 	style.content_margin_top = 3.0
 	style.content_margin_bottom = 3.0
 	style.anti_aliasing = false

@@ -258,7 +258,7 @@ func _capture(shell: Control) -> void:
 		render_svc.call("set_playing", false)
 
 	# ---- 加载/保存进度浮层 ----
-	shell.call("begin_progress", "打开工程 · 示范工程.fxproj")
+	shell.call("begin_progress", "打开工程 · 测试工程.fxproj")
 	shell.call("set_progress", 2, 5, "解包素材 2/3")
 	for i in range(5):
 		await process_frame

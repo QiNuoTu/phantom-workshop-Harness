@@ -1,0 +1,622 @@
+{
+  "version": 1,
+  "note": "缩略图由 tools/make_gallery_thumbs.gd 生成；改参数后重跑那个脚本，否则卡片上的样子和落下来的效果会对不上。",
+  "presets": [
+    {
+      "id": "plasma_cyan",
+      "label": "蓝色等离子球",
+      "category": "能量",
+      "type": "energy.plasma",
+      "desc": "冷色能量球，适合护盾、法球、核心。",
+      "params": {
+        "color_a": "#8ff4ff",
+        "color_b": "#2f7bff",
+        "radius": 0.32,
+        "turbulence": 3.4
+      }
+    },
+    {
+      "id": "plasma_magenta",
+      "label": "粉色电浆",
+      "category": "能量",
+      "type": "energy.plasma",
+      "desc": "暖色电浆团，适合爆裂前的蓄力。",
+      "params": {
+        "color_a": "#ffd7f2",
+        "color_b": "#c026ff",
+        "radius": 0.28,
+        "turbulence": 5.0,
+        "speed": 1.6
+      }
+    },
+    {
+      "id": "vortex_arcane",
+      "label": "魔法漩涡",
+      "category": "能量",
+      "type": "energy.vortex",
+      "desc": "三臂旋涡，适合传送门、召唤阵。",
+      "params": {
+        "arms": 3,
+        "twist": 1.6,
+        "thickness": 0.5,
+        "color_core": "#fff6c9",
+        "color_edge": "#8a5cff"
+      }
+    },
+    {
+      "id": "beam_laser",
+      "label": "激光束",
+      "category": "能量",
+      "type": "energy.beam",
+      "desc": "水平白热激光，带行进脉冲。",
+      "params": {
+        "color": "#7fe3ff",
+        "width": 0.04,
+        "glow": 3.2
+      }
+    },
+    {
+      "id": "smoke_soft",
+      "label": "柔烟",
+      "category": "能量",
+      "type": "energy.smoke",
+      "desc": "低对比的翻滚烟雾，可直接当遮罩。",
+      "params": {
+        "density": 1.4,
+        "scale": 2.0,
+        "opacity": 0.9
+      }
+    },
+    {
+      "id": "sparkle_dust",
+      "label": "星尘",
+      "category": "能量",
+      "type": "energy.sparkle",
+      "desc": "散布的十字星芒，缓慢明灭。",
+      "params": {
+        "count": 42,
+        "size": 0.028,
+        "color": "#ffe9a8",
+        "speed": 1.6
+      }
+    },
+    {
+      "id": "orbitals_blue",
+      "label": "环绕光点",
+      "category": "能量",
+      "type": "energy.orbitals",
+      "desc": "三颗光点绕中心转，带渐隐尾迹。",
+      "params": {
+        "count": 3,
+        "radius": 0.32,
+        "trail": 0.85,
+        "size": 0.035
+      }
+    },
+    {
+      "id": "flame_column",
+      "label": "火柱",
+      "category": "特效",
+      "type": "image.flame",
+      "desc": "向上卷的程序化火焰。",
+      "params": {}
+    },
+    {
+      "id": "shockwave_ring",
+      "label": "冲击波",
+      "category": "特效",
+      "type": "image.shockwave",
+      "desc": "向外扩张的亮环，可叠核心闪光。",
+      "params": {}
+    },
+    {
+      "id": "lightning_bolt",
+      "label": "闪电",
+      "category": "特效",
+      "type": "image.lightning",
+      "desc": "分叉的折线闪电。",
+      "params": {}
+    },
+    {
+      "id": "sparks_burst",
+      "label": "火花",
+      "category": "特效",
+      "type": "image.sparks",
+      "desc": "四散的火星。",
+      "params": {}
+    },
+    {
+      "id": "rays_fan",
+      "label": "放射光束",
+      "category": "特效",
+      "type": "image.rays",
+      "desc": "从中心放射的光束扇。",
+      "params": {}
+    },
+    {
+      "id": "starfield_deep",
+      "label": "星场",
+      "category": "特效",
+      "type": "image.starfield",
+      "desc": "深空星点背景。",
+      "params": {}
+    },
+    {
+      "id": "gradient_sky",
+      "label": "渐变底",
+      "category": "底图",
+      "type": "image.gradient",
+      "desc": "线性 / 径向渐变，做底最快。",
+      "params": {}
+    },
+    {
+      "id": "voronoi_cells",
+      "label": "细胞噪声",
+      "category": "底图",
+      "type": "image.voronoi",
+      "desc": "有机的细胞块面，适合岩浆、鳞片。",
+      "params": {}
+    },
+    {
+      "id": "swirl_warp",
+      "label": "漩涡扭曲",
+      "category": "底图",
+      "type": "image.swirl",
+      "desc": "把输入图往里拧，适合传送与黑洞。",
+      "params": {}
+    },
+    {
+      "id": "ripple_wave",
+      "label": "涟漪",
+      "category": "底图",
+      "type": "image.ripple",
+      "desc": "水面涟漪式位移。",
+      "params": {}
+    },
+    {
+      "id": "bloom_neon",
+      "label": "霓虹辉光",
+      "category": "后期",
+      "type": "post.bloom",
+      "desc": "亮部往外发光，冷色调。适合霓虹、法器、发光字。",
+      "params": {
+        "threshold": 0.55,
+        "radius": 14,
+        "intensity": 1.6,
+        "tint": "#9be8ff"
+      }
+    },
+    {
+      "id": "chromatic_lens",
+      "label": "镜头色散",
+      "category": "后期",
+      "type": "post.chromatic",
+      "desc": "中心干净、边缘红蓝分离 —— 真实镜头的感觉。",
+      "params": {
+        "amount": 6.0,
+        "mode": "radial"
+      }
+    },
+    {
+      "id": "lens_fisheye",
+      "label": "鱼眼",
+      "category": "后期",
+      "type": "post.lens",
+      "desc": "广角鼓出，四周轻微拉伸。",
+      "params": {
+        "distort": 0.45,
+        "zoom": 1.15
+      }
+    },
+    {
+      "id": "soft_dream",
+      "label": "梦幻柔焦",
+      "category": "后期",
+      "type": "post.soft_focus",
+      "desc": "亮部渗光、暗部保持干净，人像与回忆镜头。",
+      "params": {
+        "radius": 10,
+        "amount": 0.75,
+        "glow": 0.6
+      }
+    },
+    {
+      "id": "grain_film",
+      "label": "胶片颗粒",
+      "category": "后期",
+      "type": "post.grain",
+      "desc": "粗颗粒、逐帧跳动，像老胶片。",
+      "params": {
+        "amount": 0.22,
+        "size": 2
+      }
+    },
+    {
+      "id": "leak_sunset",
+      "label": "夕阳漏光",
+      "category": "后期",
+      "type": "post.light_leak",
+      "desc": "暖色光带扫过画面，胶片漏光。",
+      "params": {
+        "color": "#ff8a4c",
+        "strength": 0.8,
+        "angle": 25,
+        "speed": 0.3
+      }
+    },
+    {
+      "id": "vignette_mood",
+      "label": "压暗四周",
+      "category": "后期",
+      "type": "post.vignette",
+      "desc": "四角压暗，把视线收到中间。",
+      "params": {
+        "amount": 0.75,
+        "start": 0.55,
+        "softness": 0.5
+      }
+    },
+    {
+      "id": "pixel_nes",
+      "label": "8 位机",
+      "category": "像素",
+      "type": "pixel.dither",
+      "desc": "4 档色阶 + 4×4 网点抖动，复古游戏机。",
+      "params": {
+        "levels": 4,
+        "mode": "bayer4",
+        "amount": 0.85
+      }
+    },
+    {
+      "id": "crt_retro",
+      "label": "CRT 显示器",
+      "category": "像素",
+      "type": "pixel.crt",
+      "desc": "球面弯曲 + 扫描线 + 荧光条，老显像管。",
+      "params": {
+        "curvature": 0.22,
+        "scanline": 0.45,
+        "mask": 0.35,
+        "vignette": 0.4
+      }
+    },
+    {
+      "id": "pixel_sort_silk",
+      "label": "像素拉丝",
+      "category": "像素",
+      "type": "pixel.sort",
+      "desc": "亮部被拉成丝，经典故障美感。",
+      "params": {
+        "axis": "x",
+        "key": "luma",
+        "threshold": 0.3
+      }
+    },
+    {
+      "id": "pixel_outline",
+      "label": "像素描边",
+      "category": "像素",
+      "type": "pixel.outline",
+      "desc": "沿透明边缘加实心描边，像素角色与贴纸。",
+      "params": {
+        "color": "#101018",
+        "thickness": 2
+      }
+    },
+    {
+      "id": "mosaic_block",
+      "label": "马赛克",
+      "category": "像素",
+      "type": "pixel.mosaic",
+      "desc": "块平均合成大像素，块边缘柔和。",
+      "params": {
+        "block": 12,
+        "mode": "average"
+      }
+    },
+    {
+      "id": "pixel_grid",
+      "label": "像素网格",
+      "category": "像素",
+      "type": "pixel.grid",
+      "desc": "画出像素格线，让放大后的像素画看得出格子。",
+      "params": {
+        "cell": 6,
+        "strength": 0.35
+      }
+    },
+    {
+      "id": "glitch_split",
+      "label": "RGB 分离",
+      "category": "故障",
+      "type": "glitch.rgb_split",
+      "desc": "红蓝逐行错开，信号串扰。",
+      "params": {
+        "amount": 8.0,
+        "jitter": 0.7
+      }
+    },
+    {
+      "id": "glitch_tear",
+      "label": "行撕裂",
+      "category": "故障",
+      "type": "glitch.tear",
+      "desc": "随机若干行被横向扯开，画面同步失败。",
+      "params": {
+        "rows": 0.2,
+        "strength": 22.0,
+        "band": 3
+      }
+    },
+    {
+      "id": "glitch_datamosh",
+      "label": "数据损坏",
+      "category": "故障",
+      "type": "glitch.datamosh",
+      "desc": "整块错贴，像压缩坏掉的视频。",
+      "params": {
+        "amount": 0.28,
+        "size": 24
+      }
+    },
+    {
+      "id": "glitch_vhs",
+      "label": "VHS 录像带",
+      "category": "故障",
+      "type": "glitch.vhs",
+      "desc": "色度拖尾 + 磁带噪点 + 扫描线，老录像带。",
+      "params": {
+        "chroma": 6.0,
+        "noise": 0.22,
+        "wobble": 3.0
+      }
+    },
+    {
+      "id": "glitch_block",
+      "label": "块位移",
+      "category": "故障",
+      "type": "glitch.block",
+      "desc": "画面对齐到方块上随机错位，数字损坏。",
+      "params": {
+        "amount": 0.3,
+        "size": 20,
+        "shift": 18
+      }
+    },
+    {
+      "id": "pc_clouds_dusk",
+      "label": "黄昏云海",
+      "category": "底图",
+      "type": "pc.clouds",
+      "desc": "暖色天光下的翻涌云层，可当天空底。",
+      "params": {
+        "scale": 80.0,
+        "contrast": 1.3,
+        "warp": 0.6,
+        "color_low": "#1a1030",
+        "color_high": "#ffd9a8"
+      }
+    },
+    {
+      "id": "pc_marble_white",
+      "label": "白玉大理石",
+      "category": "底图",
+      "type": "pc.marble",
+      "desc": "浅色石材，纹路细而不抢主体。",
+      "params": {
+        "veins": 4,
+        "turbulence": 0.9,
+        "color_base": "#f4f1ea",
+        "color_vein": "#4a5166"
+      }
+    },
+    {
+      "id": "pc_wood_oak",
+      "label": "橡木纹理",
+      "category": "底图",
+      "type": "pc.wood",
+      "desc": "年轮清晰的老木头，适合木牌、标题底。",
+      "params": {
+        "rings": 12,
+        "distortion": 0.8,
+        "color_light": "#c98f57",
+        "color_dark": "#3b2411"
+      }
+    },
+    {
+      "id": "pc_brick_red",
+      "label": "红砖墙",
+      "category": "底图",
+      "type": "pc.brick",
+      "desc": "有倒角厚度的红砖，接高度打光更立体。",
+      "params": {
+        "brick_width": 44.0,
+        "brick_height": 20.0,
+        "bevel": 0.55,
+        "jitter": 0.28
+      }
+    },
+    {
+      "id": "pc_truchet_neon",
+      "label": "霓虹花砖",
+      "category": "底图",
+      "type": "pc.truchet",
+      "desc": "随机圆弧铺满的装饰底纹，冷色发光感。",
+      "params": {
+        "cell": 26.0,
+        "line_width": 5.0,
+        "color_back": "#0a0f1a",
+        "color_line": "#65e6ff"
+      }
+    },
+    {
+      "id": "pc_shape_star",
+      "label": "发光星标",
+      "category": "特效",
+      "type": "pc.shape_pro",
+      "desc": "六角星 + 描边，徽章与奖励提示直接用。",
+      "params": {
+        "shape": "star",
+        "size": [
+          110,
+          110
+        ],
+        "sides": 6,
+        "inner": 0.52,
+        "stroke_width": 3.0,
+        "color_fill": "#ffd166",
+        "color_fill2": "#ef476f",
+        "color_stroke": "#fff6d8"
+      }
+    },
+    {
+      "id": "pc_particles_ember",
+      "label": "火星喷泉",
+      "category": "特效",
+      "type": "pc.particles",
+      "desc": "向上喷的火星，叠在暗底上做能量感。",
+      "params": {
+        "count": 520,
+        "size": 4.0,
+        "speed": 70.0,
+        "gravity": [
+          0,
+          130
+        ],
+        "color_start": "#fff1b8",
+        "color_end": "#ff2d55",
+        "spread": 80.0,
+        "emit_radius": 26.0,
+        "emitter": [
+          0,
+          36
+        ]
+      }
+    },
+    {
+      "id": "pc_kaleido_checker",
+      "label": "万花筒花纹",
+      "category": "特效",
+      "type": "pc.kaleido",
+      "desc": "把输入图卷成八瓣花纹，配棋盘/渐变最出效果。",
+      "params": {
+        "segments": 8,
+        "zoom": 1.0,
+        "mirror": true
+      }
+    },
+    {
+      "id": "px_palette_4",
+      "label": "四色像素",
+      "category": "像素",
+      "type": "px.palette",
+      "desc": "把画面压到四个颜色上：像素画 / 老掌机的统一色。",
+      "params": {
+        "colors": "#0d0b1a,#3b2f63,#e39ac0,#ffd9a8",
+        "mode": "nearest",
+        "dither": 0.35
+      }
+    },
+    {
+      "id": "px_palette_8",
+      "label": "暖色八色",
+      "category": "像素",
+      "type": "px.palette",
+      "desc": "暖调八色，带一点抖动：既有像素味又不至于脏。",
+      "params": {
+        "colors": "#140d12,#3d1f2c,#7a3b3f,#b85c4a,#e08a53,#ffc06b,#ffe3a8,#fff7e0",
+        "mode": "nearest",
+        "dither": 0.2
+      }
+    },
+    {
+      "id": "atmos_halo_neon",
+      "label": "霓虹光条",
+      "category": "氛围",
+      "type": "atmos.halo",
+      "desc": "横向拉长的冷色光条 —— 赛博朋克招牌、霓虹管、逆光剪影。",
+      "params": {
+        "source": [
+          0.5,
+          0.4
+        ],
+        "radius": 30.0,
+        "stretch": 4.5,
+        "falloff": 2.2,
+        "intensity": 1.3,
+        "tint": "#9be8ff"
+      }
+    },
+    {
+      "id": "atmos_rays_window",
+      "label": "窗边光束",
+      "category": "氛围",
+      "type": "atmos.rays",
+      "desc": "从画外斜射进来的光柱 —— 清晨的窗光、林间的碎光。",
+      "params": {
+        "source": [
+          -0.1,
+          -0.05
+        ],
+        "rays": 14,
+        "length": 150.0,
+        "density": 0.8,
+        "decay": 0.965,
+        "intensity": 1.3,
+        "tint": "#fff4d0"
+      }
+    },
+    {
+      "id": "atmos_star_night",
+      "label": "夜色星芒",
+      "category": "氛围",
+      "type": "atmos.starburst",
+      "desc": "四道尖刺从亮点长出来 —— 夜景的路灯、星星、反光点。",
+      "params": {
+        "source": [
+          0.5,
+          0.5
+        ],
+        "points": 4,
+        "length": 46.0,
+        "thickness": 2.0,
+        "falloff": 1.6,
+        "intensity": 1.1,
+        "tint": "#ffffff"
+      }
+    },
+    {
+      "id": "atmos_glow_soft",
+      "label": "柔光氛围",
+      "category": "氛围",
+      "type": "atmos.glow",
+      "desc": "亮部柔和扩散开 —— 灯、霓虹、发光字周围的那层空气。",
+      "params": {
+        "threshold": 0.6,
+        "radius": 20,
+        "intensity": 1.2,
+        "tint": "#ffe6b8"
+      }
+    },
+    {
+      "id": "atmos_flare_lens",
+      "label": "镜头鬼影",
+      "category": "氛围",
+      "type": "atmos.flare",
+      "desc": "沿光轴排开的一串光斑 —— 真实镜头对着强光时会拍进来的那些。",
+      "params": {
+        "source": [
+          0.3,
+          0.3
+        ],
+        "count": 6,
+        "spread": 0.7,
+        "size": 11.0,
+        "falloff": 2.0,
+        "intensity": 1.0,
+        "tint": "#ffffff"
+      }
+    }
+  ]
+}

@@ -70,10 +70,10 @@ func toolbar() -> Array[Dictionary]:
 	return [
 		{"label": "新建", "command": "doc.new", "order": 10},
 		{"label": "打开", "command": "doc.open", "order": 20},
-		{"label": "保存", "command": "doc.save", "order": 30},
+		{"label": "保存", "command": "doc.save", "order": 30, "quick": true},
 		{"label": "", "separator": true, "order": 40},
-		{"label": "撤销", "command": "edit.undo", "order": 50, "shortcut": "Ctrl+Z"},
-		{"label": "重做", "command": "edit.redo", "order": 60, "shortcut": "Ctrl+Shift+Z"},
+		{"label": "撤销", "command": "edit.undo", "order": 50, "shortcut": "Ctrl+Z", "quick": true},
+		{"label": "重做", "command": "edit.redo", "order": 60, "shortcut": "Ctrl+Shift+Z", "quick": true},
 	]
 
 

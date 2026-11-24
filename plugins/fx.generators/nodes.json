@@ -16,24 +16,15 @@
 			],
 			"params": [
 				{
-					"id": "out_width",
-					"label": "输出宽",
-					"kind": "int",
-					"default": 0,
-					"min": 0,
-					"max": 4096,
-					"step": 1,
-					"hint": "0 = 跟随上游图像 / 文档画布"
-				},
-				{
-					"id": "out_height",
-					"label": "输出高",
-					"kind": "int",
-					"default": 0,
-					"min": 0,
-					"max": 4096,
-					"step": 1,
-					"hint": "0 = 跟随上游图像 / 文档画布"
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入；只填一边则另一边按比例",
+					"bindable": false
 				},
 				{
 					"id": "mode",
@@ -99,6 +90,32 @@
 					"max": 1.0,
 					"step": 0.01,
 					"bindable": true
+				},
+				{
+					"id": "sampling",
+					"label": "采样",
+					"kind": "enum",
+					"default": "bilinear",
+					"bindable": false,
+					"options": [
+						{
+							"value": "nearest",
+							"label": "最近邻（像素画）"
+						},
+						{
+							"value": "bilinear",
+							"label": "双线性"
+						},
+						{
+							"value": "bicubic",
+							"label": "双三次"
+						},
+						{
+							"value": "lanczos",
+							"label": "Lanczos"
+						}
+					],
+					"hint": "需要重采样时才生效（改了尺寸、或上游尺寸与目标不同）"
 				}
 			]
 		},
@@ -117,24 +134,15 @@
 			],
 			"params": [
 				{
-					"id": "out_width",
-					"label": "输出宽",
-					"kind": "int",
-					"default": 0,
-					"min": 0,
-					"max": 4096,
-					"step": 1,
-					"hint": "0 = 跟随上游图像 / 文档画布"
-				},
-				{
-					"id": "out_height",
-					"label": "输出高",
-					"kind": "int",
-					"default": 0,
-					"min": 0,
-					"max": 4096,
-					"step": 1,
-					"hint": "0 = 跟随上游图像 / 文档画布"
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入；只填一边则另一边按比例",
+					"bindable": false
 				},
 				{
 					"id": "shape",
@@ -166,7 +174,7 @@
 				},
 				{
 					"id": "size",
-					"label": "尺寸",
+					"label": "大小",
 					"kind": "float",
 					"default": 0.6,
 					"min": 0.01,
@@ -213,6 +221,32 @@
 					"max": 360.0,
 					"step": 1.0,
 					"bindable": true
+				},
+				{
+					"id": "sampling",
+					"label": "采样",
+					"kind": "enum",
+					"default": "bilinear",
+					"bindable": false,
+					"options": [
+						{
+							"value": "nearest",
+							"label": "最近邻（像素画）"
+						},
+						{
+							"value": "bilinear",
+							"label": "双线性"
+						},
+						{
+							"value": "bicubic",
+							"label": "双三次"
+						},
+						{
+							"value": "lanczos",
+							"label": "Lanczos"
+						}
+					],
+					"hint": "需要重采样时才生效（改了尺寸、或上游尺寸与目标不同）"
 				}
 			]
 		},
@@ -231,24 +265,15 @@
 			],
 			"params": [
 				{
-					"id": "out_width",
-					"label": "输出宽",
-					"kind": "int",
-					"default": 0,
-					"min": 0,
-					"max": 4096,
-					"step": 1,
-					"hint": "0 = 跟随上游图像 / 文档画布"
-				},
-				{
-					"id": "out_height",
-					"label": "输出高",
-					"kind": "int",
-					"default": 0,
-					"min": 0,
-					"max": 4096,
-					"step": 1,
-					"hint": "0 = 跟随上游图像 / 文档画布"
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入；只填一边则另一边按比例",
+					"bindable": false
 				},
 				{
 					"id": "mode",
@@ -314,6 +339,32 @@
 					"max": 10.0,
 					"step": 0.01,
 					"bindable": true
+				},
+				{
+					"id": "sampling",
+					"label": "采样",
+					"kind": "enum",
+					"default": "bilinear",
+					"bindable": false,
+					"options": [
+						{
+							"value": "nearest",
+							"label": "最近邻（像素画）"
+						},
+						{
+							"value": "bilinear",
+							"label": "双线性"
+						},
+						{
+							"value": "bicubic",
+							"label": "双三次"
+						},
+						{
+							"value": "lanczos",
+							"label": "Lanczos"
+						}
+					],
+					"hint": "需要重采样时才生效（改了尺寸、或上游尺寸与目标不同）"
 				}
 			]
 		},
@@ -332,24 +383,15 @@
 			],
 			"params": [
 				{
-					"id": "out_width",
-					"label": "输出宽",
-					"kind": "int",
-					"default": 0,
-					"min": 0,
-					"max": 4096,
-					"step": 1,
-					"hint": "0 = 跟随上游图像 / 文档画布"
-				},
-				{
-					"id": "out_height",
-					"label": "输出高",
-					"kind": "int",
-					"default": 0,
-					"min": 0,
-					"max": 4096,
-					"step": 1,
-					"hint": "0 = 跟随上游图像 / 文档画布"
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入；只填一边则另一边按比例",
+					"bindable": false
 				},
 				{
 					"id": "cells",
@@ -400,6 +442,32 @@
 					"kind": "color",
 					"default": "#7ee787",
 					"bindable": true
+				},
+				{
+					"id": "sampling",
+					"label": "采样",
+					"kind": "enum",
+					"default": "bilinear",
+					"bindable": false,
+					"options": [
+						{
+							"value": "nearest",
+							"label": "最近邻（像素画）"
+						},
+						{
+							"value": "bilinear",
+							"label": "双线性"
+						},
+						{
+							"value": "bicubic",
+							"label": "双三次"
+						},
+						{
+							"value": "lanczos",
+							"label": "Lanczos"
+						}
+					],
+					"hint": "需要重采样时才生效（改了尺寸、或上游尺寸与目标不同）"
 				}
 			]
 		},
@@ -418,24 +486,15 @@
 			],
 			"params": [
 				{
-					"id": "out_width",
-					"label": "输出宽",
-					"kind": "int",
-					"default": 0,
-					"min": 0,
-					"max": 4096,
-					"step": 1,
-					"hint": "0 = 跟随上游图像 / 文档画布"
-				},
-				{
-					"id": "out_height",
-					"label": "输出高",
-					"kind": "int",
-					"default": 0,
-					"min": 0,
-					"max": 4096,
-					"step": 1,
-					"hint": "0 = 跟随上游图像 / 文档画布"
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入；只填一边则另一边按比例",
+					"bindable": false
 				},
 				{
 					"id": "count",
@@ -473,7 +532,7 @@
 				},
 				{
 					"id": "size",
-					"label": "尺寸",
+					"label": "大小",
 					"kind": "float",
 					"default": 1.4,
 					"min": 0.2,
@@ -490,6 +549,32 @@
 					"max": 12.0,
 					"step": 0.1,
 					"bindable": true
+				},
+				{
+					"id": "sampling",
+					"label": "采样",
+					"kind": "enum",
+					"default": "bilinear",
+					"bindable": false,
+					"options": [
+						{
+							"value": "nearest",
+							"label": "最近邻（像素画）"
+						},
+						{
+							"value": "bilinear",
+							"label": "双线性"
+						},
+						{
+							"value": "bicubic",
+							"label": "双三次"
+						},
+						{
+							"value": "lanczos",
+							"label": "Lanczos"
+						}
+					],
+					"hint": "需要重采样时才生效（改了尺寸、或上游尺寸与目标不同）"
 				}
 			]
 		}

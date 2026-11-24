@@ -17,6 +17,10 @@ var shell: FxShell
 var store: FxDocumentStore
 var render: Node
 var graph: GraphEdit
+## 当前工具（AE 工具条）：select / pan / zoom。
+## 只有非 select 才拦截鼠标 —— 选择是 GraphEdit 自己的行为，接管它等于把框选拆了重写。
+var _tool: String = "select"
+var _tool_dragging: bool = false
 var node_views: Dictionary = {}
 var param_panel: FxNodeParams
 var create_dialog: FxNodePicker
@@ -67,6 +71,83 @@ var _last_preview_push_ms: int = 0
 ## 当前报给渲染服务的「展开节点」集合：只有它们需要随帧刷新的缩略图。
 var _preview_focus: Array[String] = []
 
+# ================= 布局工具条 =================
+##
+## 节点面板顶部的一行布局按钮：整理 / 左对齐 / 顶对齐 / 等距 / 吸附。
+##
+## 为什么要有它：一张图动辄上百个节点，手工把线摆整齐比做效果还费时间。
+## 这五个动作覆盖「看一眼就懂」的全部场景，并且都只改坐标 ——
+## 位置不进内容指纹，所以整理一次不会让整段帧缓存作废（不重算一帧）。
+##
+## 作用域：有选中就只动选中的那些，没选中就动整张图。这是所有编辑器里
+## 「对齐类按钮」的共识，不需要额外的「全部/选中」开关。
+func _build_layout_bar() -> Control:
+	var bar := PanelContainer.new()
+	bar.add_theme_stylebox_override("panel", FxUiKit.chrome_style("dock_bar"))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 3)
+	bar.add_child(row)
+	var title := FxUiKit.label("布局", 10, FxUiKit.MUTED)
+	title.custom_minimum_size = Vector2(28, 0)
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(title)
+	for spec in [
+		{"text": "整理", "tip": "按数据流分层：列 = 依赖深度，列内按上下顺序（有选中时只整理选中的）",
+			"mode": "flow"},
+		{"text": "左对齐", "tip": "把节点左边缘对齐", "mode": "align_left"},
+		{"text": "顶对齐", "tip": "把节点上边缘对齐", "mode": "align_top"},
+		{"text": "等距", "tip": "竖向等距：首尾不动，中间平均分（至少 3 个）", "mode": "distribute"},
+		{"text": "吸附", "tip": "坐标吸到 20 像素网格（最省事的一步）", "mode": "snap"},
+	]:
+		var button := FxUiKit.flat_button(String(spec["text"]), String(spec["tip"]), 10)
+		button.custom_minimum_size = Vector2(46, 22)
+		var mode := String(spec["mode"])
+		button.pressed.connect(func() -> void: apply_layout(mode))
+		row.add_child(button)
+	row.add_child(FxUiKit.spacer(0, true))
+	_layout_hint = FxUiKit.label("", 10, FxUiKit.MUTED)
+	_layout_hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(_layout_hint)
+	return bar
+
+
+## 执行一次布局。写回走 begin_batch -> set_node_position -> commit_batch(["positions"])：
+## 一次整理 = 一个撤销点，且「纯位置变更」不会让渲染失效（见基座失效分档）。
+func apply_layout(mode: String) -> void:
+	if store == null or graph == null:
+		return
+	var ids: Array = []
+	for id in _selection.keys():
+		ids.append(String(id))
+	if ids.is_empty() and not store.selected_id.is_empty():
+		ids.append(String(store.selected_id))
+	var moves := FxNodeLayout.arrange(store.doc, ids, mode)
+	if moves.is_empty():
+		_report_layout(mode, 0)
+		return
+	store.begin_batch()
+	for id in moves.keys():
+		store.set_node_position(String(id), moves[id])
+	store.commit_batch(["positions"])
+	# 画布上的卡片由我们自己摆：commit_batch 只改文档，不会替 GraphEdit 挪控件。
+	for id in moves.keys():
+		var view: FxGraphNodeView = node_views.get(String(id))
+		if view != null:
+			view.position_offset = moves[id]
+	graph.queue_redraw()
+	_report_layout(mode, moves.size())
+
+
+func _report_layout(mode: String, count: int) -> void:
+	var label := String({
+		"flow": "整理", "align_left": "左对齐", "align_top": "顶对齐",
+		"distribute": "等距", "snap": "吸附",
+	}.get(mode, mode))
+	if count <= 0:
+		_status("布局 · %s：没有可整理的节点（先选中几个；等距至少要 3 个）" % label)
+		return
+	_status("布局 · %s：%d 个节点" % [label, count])
+
 # ================= 文档标签条 =================
 ##
 ## 一个面板同时开多份文档，像浏览器标签：主干常驻且不可关闭，双击子图节点
@@ -83,6 +164,8 @@ var _tab_strip: Control
 var _tab_row: HBoxContainer
 var _tab_menu: PopupMenu
 var _tab_buttons: Array[Button] = []
+## 布局工具条右侧的一行小字（报「整理了几个节点」）。
+var _layout_hint: Label
 ## 切换文档时 store 会连发一串通知，这期间不要去改标签态（会自己套自己）。
 var _switching_tab: bool = false
 
@@ -140,6 +223,7 @@ func _build_ui() -> void:
 	host.add_theme_constant_override("separation", 0)
 	add_child(host)
 	host.add_child(_build_tab_strip())
+	host.add_child(_build_layout_bar())
 
 	graph = GraphEdit.new()
 	graph.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -876,7 +960,67 @@ func _on_end_node_move() -> void:
 
 ## Ctrl+C / Ctrl+X / Ctrl+V / Ctrl+D。GraphEdit 的同名请求信号也走这里，
 ## _action_stamp 保证同一个手势不会被快捷键和信号各执行一次。
+## 切换工具。未知值一律回到选择 —— 工具条的状态必须永远有一个确定值。
+func set_tool(mode: String) -> void:
+	_tool = mode if mode in ["select", "pan", "zoom", "anchor"] else "select"
+	_tool_dragging = false
+	if graph != null:
+		match _tool:
+			"pan":
+				graph.mouse_default_cursor_shape = Control.CURSOR_DRAG
+			"zoom":
+				graph.mouse_default_cursor_shape = Control.CURSOR_CROSS
+			_:
+				graph.mouse_default_cursor_shape = Control.CURSOR_ARROW
+	_status("工具：%s" % _tool_label(_tool))
+
+
+func tool_mode() -> String:
+	return _tool
+
+
+static func _tool_label(mode: String) -> String:
+	match mode:
+		"pan":
+			return "抓手（左键拖动平移）"
+		"zoom":
+			return "缩放（左键上下拖动）"
+		_:
+			return "选择"
+
+
+func _handle_tool_input(event: InputEvent) -> bool:
+	# 锚点工具作用于**预览窗**的控制柄，画布上不该抢鼠标（否则框选会失效）。
+	if _tool == "anchor":
+		return false
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_LEFT:
+			_tool_dragging = mb.pressed
+			return true
+		return false
+	if event is InputEventMouseMotion and _tool_dragging:
+		var mm := event as InputEventMouseMotion
+		if _tool == "pan":
+			graph.scroll_offset -= mm.relative / maxf(0.05, graph.zoom)
+		else:
+			# 往上拖放大、往下拖缩小：与 AE 缩放工具的直觉一致。
+			graph.zoom = clampf(graph.zoom * (1.0 + mm.relative.y * 0.006), 0.2, 2.5)
+		return true
+	return false
+
+
+## 直接插一个节点（工具条的文字/形状/蒙版按钮用）。位置沿用最近一次鼠标位置。
+func insert_node(type: String) -> void:
+	_on_node_chosen(type)
+
+
 func _on_graph_gui_input(event: InputEvent) -> void:
+	# 抓手 / 缩放工具：接管鼠标左键拖动。`gui_input` 在 GraphEdit 的 _gui_input 之前发出，
+	# 这里 accept_event() 就能挡住它自己的框选，不需要再盖一层遮罩。
+	if _tool != "select" and _handle_tool_input(event):
+		graph.accept_event()
+		return
 	if not (event is InputEventKey):
 		return
 	var key := event as InputEventKey

@@ -103,3 +103,47 @@ static func as_vec2(value: Variant, fallback: Vector2 = Vector2.ZERO) -> Vector2
 		var scalar := as_number(value, fallback.x)
 		return Vector2(scalar, scalar)
 	return fallback
+
+## 任意值 → Vector3。二维值补 0（z 默认 0 = 贴在合成平面），标量广播到三轴。
+## 与 as_vec2 一样容错：数组、Vector2/3、{"x","y","z"}、"(1, 2, 3)" 字符串都认。
+static func as_vec3(value: Variant, fallback: Vector3 = Vector3.ZERO) -> Vector3:
+	if value is Vector3:
+		return value
+	if value is Vector2:
+		return Vector3((value as Vector2).x, (value as Vector2).y, fallback.z)
+	if value is Array:
+		var arr: Array = value
+		if arr.is_empty():
+			return fallback
+		if arr.size() == 1:
+			var both := as_number(arr[0], fallback.x)
+			return Vector3(both, both, both)
+		if arr.size() == 2:
+			return Vector3(as_number(arr[0], fallback.x), as_number(arr[1], fallback.y),
+				fallback.z)
+		return Vector3(as_number(arr[0], fallback.x), as_number(arr[1], fallback.y),
+			as_number(arr[2], fallback.z))
+	if value is Dictionary:
+		var dict: Dictionary = value
+		if dict.has("x") or dict.has("y") or dict.has("z"):
+			return Vector3(as_number(dict.get("x"), fallback.x),
+				as_number(dict.get("y"), fallback.y),
+				as_number(dict.get("z"), fallback.z))
+		return fallback
+	if value is String:
+		var text := String(value).strip_edges().trim_prefix("(").trim_suffix(")")
+		var parts := text.split(",", false)
+		if parts.size() >= 3:
+			return Vector3(parts[0].strip_edges().to_float(), parts[1].strip_edges().to_float(),
+				parts[2].strip_edges().to_float())
+		if parts.size() == 2:
+			return Vector3(parts[0].strip_edges().to_float(), parts[1].strip_edges().to_float(),
+				fallback.z)
+		if parts.size() == 1 and parts[0].strip_edges().is_valid_float():
+			var only := parts[0].strip_edges().to_float()
+			return Vector3(only, only, only)
+		return fallback
+	if value is int or value is float or value is bool:
+		var scalar := as_number(value, fallback.x)
+		return Vector3(scalar, scalar, scalar)
+	return fallback

@@ -1,0 +1,729 @@
+{
+	"category": "图像/后期",
+	"nodes": [
+		{
+			"id": "post.bloom",
+			"label": "柔光辉光",
+			"op": "post.bloom",
+			"desc": "高光溢出的柔光（Bloom）。阈值以上的亮部被扩散开再加回去 —— 光和霓虹会「发胖」，暗部不脏。",
+			"inputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image",
+					"required": true
+				}
+			],
+			"outputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				}
+			],
+			"params": [
+				{
+					"id": "threshold",
+					"label": "发光阈值",
+					"kind": "float",
+					"default": 0.65,
+					"min": 0.0,
+					"max": 1.0,
+					"step": 0.01,
+					"hint": "多亮才发光：0.5 连中间调一起亮，0.8 只有高光"
+				},
+				{
+					"id": "knee",
+					"label": "过渡柔和",
+					"kind": "float",
+					"default": 0.25,
+					"min": 0.01,
+					"max": 1.0,
+					"step": 0.01,
+					"hint": "阈值上下过渡多宽；调小会出硬边，形成「亮斑切边」"
+				},
+				{
+					"id": "radius",
+					"label": "扩散半径",
+					"kind": "int",
+					"default": 8,
+					"min": 1,
+					"max": 64,
+					"hint": "光晕铺开多远（像素）。大画面配大值",
+					"unit": "px"
+				},
+				{
+					"id": "intensity",
+					"label": "强度",
+					"kind": "float",
+					"default": 1.0,
+					"min": 0.0,
+					"max": 4.0,
+					"step": 0.05,
+					"hint": "加回去多少倍；2 以上适合强逆光"
+				},
+				{
+					"id": "tint",
+					"label": "光色",
+					"kind": "color",
+					"default": "#ffffff",
+					"hint": "偏暖=夕阳、偏青=冷调科幻"
+				},
+				{
+					"id": "keep_base",
+					"label": "保留原图",
+					"kind": "bool",
+					"default": true,
+					"hint": "关掉就只剩光晕（当发光层叠加上去用）"
+				},
+				{
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入"
+				}
+			]
+		},
+		{
+			"id": "post.chromatic",
+			"label": "色差",
+			"op": "post.chromatic",
+			"desc": "镜头色散：红蓝往两边错开。中心干净、边缘越严重 —— 真实镜头的表现，不是整图偏移。",
+			"inputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image",
+					"required": true
+				}
+			],
+			"outputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				}
+			],
+			"params": [
+				{
+					"id": "amount",
+					"label": "错位量",
+					"kind": "float",
+					"default": 3.0,
+					"min": 0.0,
+					"max": 32.0,
+					"step": 0.1,
+					"hint": "最边缘的红蓝错开多少像素",
+					"unit": "px"
+				},
+				{
+					"id": "mode",
+					"label": "模式",
+					"kind": "enum",
+					"default": "radial",
+					"options": [
+						{
+							"value": "radial",
+							"label": "径向（中心干净）"
+						},
+						{
+							"value": "linear",
+							"label": "单向（整体错位）"
+						}
+					]
+				},
+				{
+					"id": "center",
+					"label": "色散中心",
+					"kind": "vec2",
+					"default": [
+						0.5,
+						0.5
+					],
+					"hint": "径向模式下的光学中心"
+				},
+				{
+					"id": "angle",
+					"label": "方向",
+					"kind": "float",
+					"default": 0.0,
+					"min": -180.0,
+					"max": 180.0,
+					"step": 1.0,
+					"hint": "单向模式下的错位方向（度）"
+				},
+				{
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入"
+				}
+			]
+		},
+		{
+			"id": "post.lens",
+			"label": "镜头畸变",
+			"op": "post.lens",
+			"desc": "鱼眼 / 枕形变形。正的往外鼓（广角、猫眼），负的往里收（老电视、望远镜）。",
+			"inputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image",
+					"required": true
+				}
+			],
+			"outputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				}
+			],
+			"params": [
+				{
+					"id": "distort",
+					"label": "畸变量",
+					"kind": "float",
+					"default": 0.25,
+					"min": -0.8,
+					"max": 0.8,
+					"step": 0.01,
+					"hint": "正=鼓出（广角），负=收缩（长焦/凸屏）"
+				},
+				{
+					"id": "zoom",
+					"label": "缩放",
+					"kind": "float",
+					"default": 1.0,
+					"min": 0.5,
+					"max": 2.0,
+					"step": 0.01,
+					"hint": "鼓出后画面会变小，用它补回来"
+				},
+				{
+					"id": "center",
+					"label": "光学中心",
+					"kind": "vec2",
+					"default": [
+						0.5,
+						0.5
+					]
+				},
+				{
+					"id": "fill",
+					"label": "边缘补色",
+					"kind": "bool",
+					"default": true,
+					"hint": "关掉则画面外围透明（叠在别的层上时用）"
+				},
+				{
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入"
+				}
+			]
+		},
+		{
+			"id": "post.sharpen",
+			"label": "锐化",
+			"op": "post.sharpen",
+			"desc": "USM 锐化：只加强「原本就有的边」，阈值以下（噪点、渐变）不动。",
+			"inputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image",
+					"required": true
+				}
+			],
+			"outputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				}
+			],
+			"params": [
+				{
+					"id": "amount",
+					"label": "强度",
+					"kind": "float",
+					"default": 0.8,
+					"min": 0.0,
+					"max": 4.0,
+					"step": 0.05,
+					"hint": "1 是正常，2 以上是「过锐」的风格"
+				},
+				{
+					"id": "radius",
+					"label": "半径",
+					"kind": "int",
+					"default": 1,
+					"min": 1,
+					"max": 8,
+					"hint": "边缘多宽算一条边（像素）",
+					"unit": "px"
+				},
+				{
+					"id": "threshold",
+					"label": "起效门槛",
+					"kind": "float",
+					"default": 0.02,
+					"min": 0.0,
+					"max": 0.5,
+					"step": 0.005,
+					"hint": "小于这个差异不动 —— 调大可以只锐轮廓、不锐颗粒"
+				},
+				{
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入"
+				}
+			]
+		},
+		{
+			"id": "post.soft_focus",
+			"label": "柔焦",
+			"op": "post.soft_focus",
+			"desc": "梦幻柔焦：亮部往暗部渗光，暗部保持干净。人像、回忆镜头、梦境常用。",
+			"inputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image",
+					"required": true
+				}
+			],
+			"outputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				}
+			],
+			"params": [
+				{
+					"id": "radius",
+					"label": "扩散半径",
+					"kind": "int",
+					"default": 6,
+					"min": 1,
+					"max": 48,
+					"hint": "越大越糊、越「发光」",
+					"unit": "px"
+				},
+				{
+					"id": "amount",
+					"label": "柔化程度",
+					"kind": "float",
+					"default": 0.6,
+					"min": 0.0,
+					"max": 1.0,
+					"step": 0.01,
+					"hint": "整体混入模糊版的比例"
+				},
+				{
+					"id": "glow",
+					"label": "高光溢出",
+					"kind": "float",
+					"default": 0.35,
+					"min": 0.0,
+					"max": 2.0,
+					"step": 0.05,
+					"hint": "只让亮部多渗一点，暗部不被冲灰"
+				},
+				{
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入"
+				}
+			]
+		},
+		{
+			"id": "post.grain",
+			"label": "胶片颗粒",
+			"op": "post.grain",
+			"desc": "胶片颗粒 / 传感器噪点。暗部更明显（真实胶片就是这样），可静止做旧照片，也可逐帧跳动。",
+			"inputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image",
+					"required": true
+				}
+			],
+			"outputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				}
+			],
+			"params": [
+				{
+					"id": "amount",
+					"label": "颗粒强度",
+					"kind": "float",
+					"default": 0.15,
+					"min": 0.0,
+					"max": 0.6,
+					"step": 0.005
+				},
+				{
+					"id": "size",
+					"label": "颗粒大小",
+					"kind": "int",
+					"default": 1,
+					"min": 1,
+					"max": 8,
+					"hint": "1 = 每像素一颗；4 以上是粗颗粒/老胶片",
+					"unit": "px"
+				},
+				{
+					"id": "mode",
+					"label": "类型",
+					"kind": "enum",
+					"default": "mono",
+					"options": [
+						{
+							"value": "mono",
+							"label": "单色（黑白颗粒）"
+						},
+						{
+							"value": "color",
+							"label": "彩色噪点"
+						},
+						{
+							"value": "shadow",
+							"label": "只压暗部"
+						}
+					]
+				},
+				{
+					"id": "animate",
+					"label": "逐帧跳动",
+					"kind": "bool",
+					"default": true,
+					"hint": "关掉是静止噪点层（做旧照片、纹理贴图）"
+				},
+				{
+					"id": "seed",
+					"label": "随机种子",
+					"kind": "int",
+					"default": 7,
+					"min": 0,
+					"max": 999,
+					"hint": "同一颗种子每次一样，方便复现"
+				},
+				{
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入"
+				}
+			]
+		},
+		{
+			"id": "post.scanline",
+			"label": "扫描线",
+			"op": "post.scanline",
+			"desc": "CRT / 监控画面的横向暗线，可带三色荧光条。配合「滚动偏移」打关键帧就是滚动扫描线。",
+			"inputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image",
+					"required": true
+				}
+			],
+			"outputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				}
+			],
+			"params": [
+				{
+					"id": "spacing",
+					"label": "线间距",
+					"kind": "int",
+					"default": 3,
+					"min": 1,
+					"max": 16,
+					"hint": "每隔几行一条",
+					"unit": "px"
+				},
+				{
+					"id": "thickness",
+					"label": "线宽",
+					"kind": "int",
+					"default": 1,
+					"min": 1,
+					"max": 8,
+					"hint": "暗线有多粗",
+					"unit": "px"
+				},
+				{
+					"id": "strength",
+					"label": "暗度",
+					"kind": "float",
+					"default": 0.35,
+					"min": 0.0,
+					"max": 1.0,
+					"step": 0.01
+				},
+				{
+					"id": "scroll",
+					"label": "滚动偏移",
+					"kind": "int",
+					"default": 0,
+					"min": 0,
+					"max": 64,
+					"hint": "整体上下挪几行；打关键帧＝滚动",
+					"unit": "px"
+				},
+				{
+					"id": "rgb_mask",
+					"label": "三色荧光",
+					"kind": "bool",
+					"default": false,
+					"hint": "开启后每三列偏红/绿/蓝，像真实荫罩"
+				},
+				{
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入"
+				}
+			]
+		},
+		{
+			"id": "post.vignette",
+			"label": "暗角",
+			"op": "post.vignette",
+			"desc": "四角压暗（或提亮）。最便宜的「把视线赶到中间」的手段。",
+			"inputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image",
+					"required": true
+				}
+			],
+			"outputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				}
+			],
+			"params": [
+				{
+					"id": "amount",
+					"label": "强度",
+					"kind": "float",
+					"default": 0.6,
+					"min": 0.0,
+					"max": 1.0,
+					"step": 0.01
+				},
+				{
+					"id": "start",
+					"label": "起始半径",
+					"kind": "float",
+					"default": 0.65,
+					"min": 0.0,
+					"max": 1.5,
+					"step": 0.01,
+					"hint": "从这里开始变暗（相对画面半径的比例）；越小范围越大"
+				},
+				{
+					"id": "softness",
+					"label": "过渡",
+					"kind": "float",
+					"default": 0.45,
+					"min": 0.001,
+					"max": 1.5,
+					"step": 0.01,
+					"hint": "越大越糊，越小越像画了个圈"
+				},
+				{
+					"id": "center",
+					"label": "中心",
+					"kind": "vec2",
+					"default": [
+						0.5,
+						0.5
+					]
+				},
+				{
+					"id": "color",
+					"label": "角上颜色",
+					"kind": "color",
+					"default": "#000000"
+				},
+				{
+					"id": "mode",
+					"label": "方式",
+					"kind": "enum",
+					"default": "multiply",
+					"options": [
+						{
+							"value": "multiply",
+							"label": "压暗（最常用）"
+						},
+						{
+							"value": "screen",
+							"label": "提亮/雾化"
+						}
+					]
+				},
+				{
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入"
+				}
+			]
+		},
+		{
+			"id": "post.light_leak",
+			"label": "漏光",
+			"op": "post.light_leak",
+			"desc": "胶片漏光 / 镜头眩光带：两条错开的暖色光带随时间扫过画面，带轻微闪烁。",
+			"inputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image",
+					"required": false
+				}
+			],
+			"outputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				}
+			],
+			"params": [
+				{
+					"id": "color",
+					"label": "光色",
+					"kind": "color",
+					"default": "#ffb45c"
+				},
+				{
+					"id": "strength",
+					"label": "强度",
+					"kind": "float",
+					"default": 0.6,
+					"min": 0.0,
+					"max": 3.0,
+					"step": 0.05
+				},
+				{
+					"id": "width",
+					"label": "光带宽度",
+					"kind": "float",
+					"default": 0.22,
+					"min": 0.01,
+					"max": 1.0,
+					"step": 0.01,
+					"hint": "相对画面对角线的比例"
+				},
+				{
+					"id": "angle",
+					"label": "角度",
+					"kind": "float",
+					"default": 35.0,
+					"min": -180.0,
+					"max": 180.0,
+					"step": 1.0
+				},
+				{
+					"id": "speed",
+					"label": "移动速度",
+					"kind": "float",
+					"default": 0.25,
+					"min": -2.0,
+					"max": 2.0,
+					"step": 0.01,
+					"hint": "每秒扫过多少次；0 = 不动"
+				},
+				{
+					"id": "mode",
+					"label": "叠加",
+					"kind": "enum",
+					"default": "add",
+					"options": [
+						{
+							"value": "add",
+							"label": "相加（发光）"
+						},
+						{
+							"value": "mix",
+							"label": "混合（染色）"
+						}
+					]
+				},
+				{
+					"id": "seed",
+					"label": "随机种子",
+					"kind": "int",
+					"default": 3,
+					"min": 0,
+					"max": 999,
+					"hint": "闪烁的相位"
+				},
+				{
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入"
+				}
+			]
+		}
+	]
+}

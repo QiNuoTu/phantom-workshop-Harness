@@ -1,0 +1,2470 @@
+{
+	"category": "程序化图形",
+	"nodes": [
+		{
+			"id": "sop.grid",
+			"label": "网格",
+			"desc": "规则点阵：阵列、粒子栅格、像素风的底子。",
+			"op": "sop.grid",
+			"category": "程序化/生成",
+			"inputs": [],
+			"outputs": [
+				{
+					"id": "geo",
+					"label": "几何",
+					"type": "geo"
+				},
+				{
+					"id": "count",
+					"label": "点数",
+					"type": "int"
+				}
+			],
+			"params": [
+				{
+					"id": "cols",
+					"label": "列数",
+					"kind": "int",
+					"default": 6,
+					"min": 1,
+					"max": 128,
+					"step": 1
+				},
+				{
+					"id": "rows",
+					"label": "行数",
+					"kind": "int",
+					"default": 4,
+					"min": 1,
+					"max": 128,
+					"step": 1
+				},
+				{
+					"id": "spacing",
+					"label": "间距",
+					"kind": "vec2",
+					"default": [
+						26,
+						22
+					],
+					"hint": "像素。两列/两行之间的距离"
+				},
+				{
+					"id": "jitter",
+					"label": "随机抖动",
+					"kind": "float",
+					"default": 0.0,
+					"min": 0.0,
+					"max": 1.0,
+					"step": 0.01,
+					"hint": "按间距的比例打散，0 = 完全规整"
+				},
+				{
+					"id": "rotate",
+					"label": "整组旋转",
+					"kind": "float",
+					"default": 0.0,
+					"min": -360.0,
+					"max": 360.0,
+					"step": 1.0
+				},
+				{
+					"id": "size",
+					"label": "点大小",
+					"kind": "float",
+					"default": 1.0,
+					"min": 0.0,
+					"max": 8.0,
+					"step": 0.05,
+					"hint": "渲染时乘描边宽度"
+				},
+				{
+					"id": "color",
+					"label": "颜色",
+					"kind": "color",
+					"default": "#ffffff"
+				},
+				{
+					"id": "seed",
+					"label": "种子",
+					"kind": "int",
+					"default": 1,
+					"min": 0,
+					"max": 99999,
+					"step": 1,
+					"bindable": false
+				}
+			]
+		},
+		{
+			"id": "sop.circle",
+			"label": "圆",
+			"desc": "圆环、圆盘、螺旋：花瓣阵列与波纹的起点。",
+			"op": "sop.circle",
+			"category": "程序化/生成",
+			"inputs": [],
+			"outputs": [
+				{
+					"id": "geo",
+					"label": "几何",
+					"type": "geo"
+				},
+				{
+					"id": "count",
+					"label": "点数",
+					"type": "int"
+				}
+			],
+			"params": [
+				{
+					"id": "segments",
+					"label": "分段",
+					"kind": "int",
+					"default": 64,
+					"min": 3,
+					"max": 512,
+					"step": 1
+				},
+				{
+					"id": "radius",
+					"label": "半径",
+					"kind": "float",
+					"default": 42.0,
+					"min": 0.0,
+					"max": 400.0,
+					"step": 0.5
+				},
+				{
+					"id": "mode",
+					"label": "形态",
+					"kind": "enum",
+					"default": "ring",
+					"options": [
+						{
+							"value": "ring",
+							"label": "圆环"
+						},
+						{
+							"value": "disc",
+							"label": "圆盘（同心环）"
+						},
+						{
+							"value": "spiral",
+							"label": "螺旋"
+						}
+					],
+					"bindable": false
+				},
+				{
+					"id": "rings",
+					"label": "环数",
+					"kind": "int",
+					"default": 4,
+					"min": 1,
+					"max": 32,
+					"step": 1
+				},
+				{
+					"id": "turns",
+					"label": "圈数",
+					"kind": "int",
+					"default": 3,
+					"min": 1,
+					"max": 32,
+					"step": 1
+				},
+				{
+					"id": "start",
+					"label": "起始角",
+					"kind": "float",
+					"default": 0.0,
+					"min": -360.0,
+					"max": 360.0,
+					"step": 1.0
+				},
+				{
+					"id": "sweep",
+					"label": "张角",
+					"kind": "float",
+					"default": 360.0,
+					"min": -720.0,
+					"max": 720.0,
+					"step": 1.0,
+					"hint": "360 = 整圈；小于 360 是圆弧"
+				},
+				{
+					"id": "rotate",
+					"label": "旋转",
+					"kind": "float",
+					"default": 0.0,
+					"min": -360.0,
+					"max": 360.0,
+					"step": 1.0
+				},
+				{
+					"id": "size",
+					"label": "点大小",
+					"kind": "float",
+					"default": 1.0,
+					"min": 0.0,
+					"max": 8.0,
+					"step": 0.05
+				},
+				{
+					"id": "color",
+					"label": "颜色",
+					"kind": "color",
+					"default": "#ffffff"
+				}
+			]
+		},
+		{
+			"id": "sop.line",
+			"label": "线",
+			"desc": "两点之间的等距点串，可弯成弧。",
+			"op": "sop.line",
+			"category": "程序化/生成",
+			"inputs": [],
+			"outputs": [
+				{
+					"id": "geo",
+					"label": "几何",
+					"type": "geo"
+				},
+				{
+					"id": "count",
+					"label": "点数",
+					"type": "int"
+				}
+			],
+			"params": [
+				{
+					"id": "count",
+					"label": "点数",
+					"kind": "int",
+					"default": 32,
+					"min": 2,
+					"max": 512,
+					"step": 1
+				},
+				{
+					"id": "length",
+					"label": "长度",
+					"kind": "float",
+					"default": 120.0,
+					"min": 0.0,
+					"max": 800.0,
+					"step": 1.0
+				},
+				{
+					"id": "angle",
+					"label": "角度",
+					"kind": "float",
+					"default": 0.0,
+					"min": -360.0,
+					"max": 360.0,
+					"step": 1.0
+				},
+				{
+					"id": "bow",
+					"label": "弯曲",
+					"kind": "float",
+					"default": 0.0,
+					"min": -200.0,
+					"max": 200.0,
+					"step": 1.0,
+					"hint": "正值朝一侧鼓，负值朝另一侧"
+				},
+				{
+					"id": "size",
+					"label": "点大小",
+					"kind": "float",
+					"default": 1.0,
+					"min": 0.0,
+					"max": 8.0,
+					"step": 0.05
+				},
+				{
+					"id": "color",
+					"label": "颜色",
+					"kind": "color",
+					"default": "#ffffff"
+				}
+			]
+		},
+		{
+			"id": "sop.path",
+			"label": "路径",
+			"desc": "直接拖控制点画一条线 —— 不需要写任何坐标。",
+			"op": "sop.path",
+			"category": "程序化/生成",
+			"inputs": [],
+			"outputs": [
+				{
+					"id": "geo",
+					"label": "几何",
+					"type": "geo"
+				},
+				{
+					"id": "count",
+					"label": "点数",
+					"type": "int"
+				}
+			],
+			"params": [
+				{
+					"id": "points",
+					"label": "控制点",
+					"kind": "sop.path",
+					"default": [
+						[
+							0.1,
+							0.72
+						],
+						[
+							0.34,
+							0.24
+						],
+						[
+							0.66,
+							0.78
+						],
+						[
+							0.9,
+							0.3
+						]
+					],
+					"bindable": false,
+					"hint": "左键拖动；空白处左键加点；右键删点"
+				},
+				{
+					"id": "samples",
+					"label": "采样点数",
+					"kind": "int",
+					"default": 96,
+					"min": 2,
+					"max": 2048,
+					"step": 1
+				},
+				{
+					"id": "tension",
+					"label": "圆滑度",
+					"kind": "float",
+					"default": 0.5,
+					"min": 0.0,
+					"max": 1.0,
+					"step": 0.01,
+					"hint": "0 = 硬折线，1 = 圆滑曲线"
+				},
+				{
+					"id": "closed",
+					"label": "闭合",
+					"kind": "bool",
+					"default": false
+				},
+				{
+					"id": "size",
+					"label": "点大小",
+					"kind": "float",
+					"default": 1.0,
+					"min": 0.0,
+					"max": 8.0,
+					"step": 0.05
+				},
+				{
+					"id": "color",
+					"label": "颜色",
+					"kind": "color",
+					"default": "#ffffff"
+				}
+			]
+		},
+		{
+			"id": "sop.polygon",
+			"label": "多边形",
+			"desc": "正多边形与星形：花瓣、雪花、碎片。",
+			"op": "sop.polygon",
+			"category": "程序化/生成",
+			"inputs": [],
+			"outputs": [
+				{
+					"id": "geo",
+					"label": "几何",
+					"type": "geo"
+				},
+				{
+					"id": "count",
+					"label": "点数",
+					"type": "int"
+				}
+			],
+			"params": [
+				{
+					"id": "sides",
+					"label": "边数",
+					"kind": "int",
+					"default": 5,
+					"min": 3,
+					"max": 64,
+					"step": 1
+				},
+				{
+					"id": "radius",
+					"label": "外半径",
+					"kind": "float",
+					"default": 42.0,
+					"min": 0.0,
+					"max": 400.0,
+					"step": 0.5
+				},
+				{
+					"id": "inner",
+					"label": "内半径比",
+					"kind": "float",
+					"default": 0.5,
+					"min": 0.02,
+					"max": 1.0,
+					"step": 0.01,
+					"hint": "1 = 凸多边形；小于 1 = 星形"
+				},
+				{
+					"id": "rotate",
+					"label": "旋转",
+					"kind": "float",
+					"default": 90.0,
+					"min": -360.0,
+					"max": 360.0,
+					"step": 1.0
+				},
+				{
+					"id": "size",
+					"label": "点大小",
+					"kind": "float",
+					"default": 1.0,
+					"min": 0.0,
+					"max": 8.0,
+					"step": 0.05
+				},
+				{
+					"id": "color",
+					"label": "颜色",
+					"kind": "color",
+					"default": "#ffffff"
+				}
+			]
+		},
+		{
+			"id": "sop.spiral",
+			"label": "螺旋",
+			"desc": "等角螺线：烟雾、漩涡、藤蔓的骨架。",
+			"op": "sop.spiral",
+			"category": "程序化/生成",
+			"inputs": [],
+			"outputs": [
+				{
+					"id": "geo",
+					"label": "几何",
+					"type": "geo"
+				},
+				{
+					"id": "count",
+					"label": "点数",
+					"type": "int"
+				}
+			],
+			"params": [
+				{
+					"id": "turns",
+					"label": "圈数",
+					"kind": "int",
+					"default": 3,
+					"min": 1,
+					"max": 64,
+					"step": 1
+				},
+				{
+					"id": "per_turn",
+					"label": "每圈点数",
+					"kind": "int",
+					"default": 48,
+					"min": 4,
+					"max": 256,
+					"step": 1
+				},
+				{
+					"id": "radius",
+					"label": "半径",
+					"kind": "float",
+					"default": 45.0,
+					"min": 0.0,
+					"max": 400.0,
+					"step": 0.5
+				},
+				{
+					"id": "start",
+					"label": "起始角",
+					"kind": "float",
+					"default": 0.0,
+					"min": -360.0,
+					"max": 360.0,
+					"step": 1.0
+				},
+				{
+					"id": "flip",
+					"label": "反向",
+					"kind": "bool",
+					"default": false
+				},
+				{
+					"id": "size",
+					"label": "点大小",
+					"kind": "float",
+					"default": 1.0,
+					"min": 0.0,
+					"max": 8.0,
+					"step": 0.05
+				},
+				{
+					"id": "color",
+					"label": "颜色",
+					"kind": "color",
+					"default": "#ffffff"
+				}
+			]
+		},
+		{
+			"id": "sop.scatter",
+			"label": "散布",
+			"desc": "用一张图当密度图撒点：亮的地方点密，黑的地方没有。",
+			"op": "sop.scatter",
+			"category": "程序化/散布",
+			"inputs": [
+				{
+					"id": "mask",
+					"label": "密度图",
+					"type": "image"
+				}
+			],
+			"outputs": [
+				{
+					"id": "geo",
+					"label": "几何",
+					"type": "geo"
+				},
+				{
+					"id": "count",
+					"label": "点数",
+					"type": "int"
+				}
+			],
+			"params": [
+				{
+					"id": "count",
+					"label": "数量",
+					"kind": "int",
+					"default": 240,
+					"min": 0,
+					"max": 20000,
+					"step": 1
+				},
+				{
+					"id": "channel",
+					"label": "读取",
+					"kind": "enum",
+					"default": "alpha",
+					"options": [
+						{
+							"value": "alpha",
+							"label": "透明度"
+						},
+						{
+							"value": "luma",
+							"label": "亮度"
+						},
+						{
+							"value": "red",
+							"label": "红通道"
+						}
+					],
+					"bindable": false
+				},
+				{
+					"id": "threshold",
+					"label": "阈值",
+					"kind": "float",
+					"default": 0.08,
+					"min": 0.0,
+					"max": 1.0,
+					"step": 0.01,
+					"hint": "低于它的地方不投点"
+				},
+				{
+					"id": "jitter",
+					"label": "抖动",
+					"kind": "float",
+					"default": 0.6,
+					"min": 0.0,
+					"max": 1.0,
+					"step": 0.01,
+					"hint": "在原像素格内散开，避免看出网格"
+				},
+				{
+					"id": "size",
+					"label": "点大小",
+					"kind": "float",
+					"default": 1.0,
+					"min": 0.0,
+					"max": 8.0,
+					"step": 0.05
+				},
+				{
+					"id": "color",
+					"label": "颜色",
+					"kind": "color",
+					"default": "#ffffff"
+				},
+				{
+					"id": "seed",
+					"label": "种子",
+					"kind": "int",
+					"default": 7,
+					"min": 0,
+					"max": 99999,
+					"step": 1,
+					"bindable": false
+				}
+			]
+		},
+		{
+			"id": "sop.distribute",
+			"label": "沿路径分布",
+			"desc": "把点等距铺在路径上，并让点朝向切线方向。",
+			"op": "sop.distribute",
+			"category": "程序化/散布",
+			"inputs": [
+				{
+					"id": "geo",
+					"label": "几何",
+					"type": "geo",
+					"required": true
+				}
+			],
+			"outputs": [
+				{
+					"id": "geo",
+					"label": "几何",
+					"type": "geo"
+				},
+				{
+					"id": "count",
+					"label": "点数",
+					"type": "int"
+				}
+			],
+			"params": [
+				{
+					"id": "count",
+					"label": "数量",
+					"kind": "int",
+					"default": 48,
+					"min": 1,
+					"max": 4096,
+					"step": 1
+				},
+				{
+					"id": "start",
+					"label": "起点",
+					"kind": "float",
+					"default": 0.0,
+					"min": 0.0,
+					"max": 1.0,
+					"step": 0.01
+				},
+				{
+					"id": "end",
+					"label": "终点",
+					"kind": "float",
+					"default": 1.0,
+					"min": 0.0,
+					"max": 1.0,
+					"step": 0.01
+				},
+				{
+					"id": "offset",
+					"label": "法线偏移",
+					"kind": "float",
+					"default": 0.0,
+					"min": -200.0,
+					"max": 200.0,
+					"step": 0.5,
+					"hint": "正负决定在路径的哪一侧"
+				},
+				{
+					"id": "orient",
+					"label": "沿切线朝向",
+					"kind": "bool",
+					"default": true,
+					"hint": "下游的图章会跟着转"
+				},
+				{
+					"id": "size",
+					"label": "点大小",
+					"kind": "float",
+					"default": 1.0,
+					"min": 0.0,
+					"max": 8.0,
+					"step": 0.05
+				},
+				{
+					"id": "color",
+					"label": "颜色",
+					"kind": "color",
+					"default": "#ffffff"
+				},
+				{
+					"id": "seed",
+					"label": "种子",
+					"kind": "int",
+					"default": 3,
+					"min": 0,
+					"max": 99999,
+					"step": 1,
+					"bindable": false
+				}
+			]
+		},
+		{
+			"id": "sop.attr_noise",
+			"label": "属性噪声",
+			"desc": "不是给画面加噪，而是逐点改位置/大小/朝向/颜色。",
+			"op": "sop.attr_noise",
+			"category": "程序化/属性",
+			"inputs": [
+				{
+					"id": "geo",
+					"label": "几何",
+					"type": "geo",
+					"required": true
+				}
+			],
+			"outputs": [
+				{
+					"id": "geo",
+					"label": "几何",
+					"type": "geo"
+				},
+				{
+					"id": "count",
+					"label": "点数",
+					"type": "int"
+				}
+			],
+			"params": [
+				{
+					"id": "mode",
+					"label": "形态",
+					"kind": "enum",
+					"default": "fbm",
+					"options": [
+						{
+							"value": "fbm",
+							"label": "起伏（fbm）"
+						},
+						{
+							"value": "curl",
+							"label": "流场（curl）"
+						}
+					],
+					"bindable": false
+				},
+				{
+					"id": "amount",
+					"label": "位置扰动",
+					"kind": "vec2",
+					"default": [
+						6,
+						6
+					],
+					"hint": "像素。每个点被推离原位的最大距离"
+				},
+				{
+					"id": "size_amount",
+					"label": "大小扰动",
+					"kind": "float",
+					"default": 0.0,
+					"min": 0.0,
+					"max": 2.0,
+					"step": 0.01
+				},
+				{
+					"id": "rot_amount",
+					"label": "朝向扰动",
+					"kind": "float",
+					"default": 0.0,
+					"min": 0.0,
+					"max": 360.0,
+					"step": 1.0
+				},
+				{
+					"id": "color_amount",
+					"label": "明暗扰动",
+					"kind": "float",
+					"default": 0.0,
+					"min": 0.0,
+					"max": 1.0,
+					"step": 0.01
+				},
+				{
+					"id": "frequency",
+					"label": "频率",
+					"kind": "float",
+					"default": 0.03,
+					"min": 0.001,
+					"max": 0.5,
+					"step": 0.001
+				},
+				{
+					"id": "octaves",
+					"label": "层数",
+					"kind": "int",
+					"default": 3,
+					"min": 1,
+					"max": 8,
+					"step": 1
+				},
+				{
+					"id": "speed",
+					"label": "流动速度",
+					"kind": "float",
+					"default": 0.0,
+					"min": -5.0,
+					"max": 5.0,
+					"step": 0.05,
+					"hint": "非零时随时间漂移（会关闭跨帧缓存）"
+				},
+				{
+					"id": "seed",
+					"label": "种子",
+					"kind": "int",
+					"default": 5,
+					"min": 0,
+					"max": 99999,
+					"step": 1,
+					"bindable": false
+				}
+			]
+		},
+		{
+			"id": "sop.attr_random",
+			"label": "随机属性",
+			"desc": "每个点一个随机大小/朝向/颜色 —— 阵列立刻不像阵列。",
+			"op": "sop.attr_random",
+			"category": "程序化/属性",
+			"inputs": [
+				{
+					"id": "geo",
+					"label": "几何",
+					"type": "geo",
+					"required": true
+				}
+			],
+			"outputs": [
+				{
+					"id": "geo",
+					"label": "几何",
+					"type": "geo"
+				},
+				{
+					"id": "count",
+					"label": "点数",
+					"type": "int"
+				}
+			],
+			"params": [
+				{
+					"id": "size",
+					"label": "大小范围",
+					"kind": "vec2",
+					"default": [
+						0.6,
+						1.4
+					]
+				},
+				{
+					"id": "rot",
+					"label": "朝向范围",
+					"kind": "vec2",
+					"default": [
+						-180,
+						180
+					],
+					"hint": "deg"
+				},
+				{
+					"id": "value",
+					"label": "属性范围",
+					"kind": "vec2",
+					"default": [
+						0,
+						1
+					],
+					"hint": "@v：色带与生长顺序读它"
+				},
+				{
+					"id": "alpha",
+					"label": "不透明范围",
+					"kind": "vec2",
+					"default": [
+						0.85,
+						1.0
+					]
+				},
+				{
+					"id": "tint_a",
+					"label": "颜色 A",
+					"kind": "color",
+					"default": "#fff4de"
+				},
+				{
+					"id": "tint_b",
+					"label": "颜色 B",
+					"kind": "color",
+					"default": "#7ee7ff"
+				},
+				{
+					"id": "mix",
+					"label": "混色强度",
+					"kind": "float",
+					"default": 1.0,
+					"min": 0.0,
+					"max": 1.0,
+					"step": 0.01
+				},
+				{
+					"id": "hue",
+					"label": "色相抖动",
+					"kind": "float",
+					"default": 0.0,
+					"min": -1.0,
+					"max": 1.0,
+					"step": 0.01
+				},
+				{
+					"id": "seed",
+					"label": "种子",
+					"kind": "int",
+					"default": 9,
+					"min": 0,
+					"max": 99999,
+					"step": 1,
+					"bindable": false
+				}
+			]
+		},
+		{
+			"id": "sop.attr_ramp",
+			"label": "色带映射",
+			"desc": "按属性或位置查一条渐变，同时决定颜色与大小。",
+			"op": "sop.attr_ramp",
+			"category": "程序化/属性",
+			"inputs": [
+				{
+					"id": "geo",
+					"label": "几何",
+					"type": "geo",
+					"required": true
+				}
+			],
+			"outputs": [
+				{
+					"id": "geo",
+					"label": "几何",
+					"type": "geo"
+				},
+				{
+					"id": "count",
+					"label": "点数",
+					"type": "int"
+				}
+			],
+			"params": [
+				{
+					"id": "source",
+					"label": "依据",
+					"kind": "enum",
+					"default": "value",
+					"options": [
+						{
+							"value": "value",
+							"label": "属性 @v"
+						},
+						{
+							"value": "along",
+							"label": "沿顺序"
+						},
+						{
+							"value": "x",
+							"label": "横向位置"
+						},
+						{
+							"value": "y",
+							"label": "纵向位置"
+						},
+						{
+							"value": "distance",
+							"label": "到中心距离"
+						}
+					],
+					"bindable": false
+				},
+				{
+					"id": "ramp",
+					"label": "渐变",
+					"kind": "sop.ramp",
+					"default": [
+						[
+							0.0,
+							"#1b2a4a"
+						],
+						[
+							0.45,
+							"#3f8cff"
+						],
+						[
+							0.75,
+							"#7ee7ff"
+						],
+						[
+							1.0,
+							"#fff4de"
+						]
+					],
+					"bindable": false,
+					"hint": "左键加点、拖动移动、右键删除"
+				},
+				{
+					"id": "target",
+					"label": "作用",
+					"kind": "enum",
+					"default": "both",
+					"options": [
+						{
+							"value": "color",
+							"label": "只上色"
+						},
+						{
+							"value": "size",
+							"label": "只改大小"
+						},
+						{
+							"value": "both",
+							"label": "颜色 + 大小"
+						}
+					],
+					"bindable": false
+				},
+				{
+					"id": "size",
+					"label": "大小范围",
+					"kind": "vec2",
+					"default": [
+						0.6,
+						2.2
+					]
+				},
+				{
+					"id": "center",
+					"label": "中心",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "「到中心距离」用的原点"
+				},
+				{
+					"id": "radius",
+					"label": "距离范围",
+					"kind": "float",
+					"default": 60.0,
+					"min": 1.0,
+					"max": 400.0,
+					"step": 1.0
+				}
+			]
+		},
+		{
+			"id": "sop.attr_from_image",
+			"label": "读图取色",
+			"desc": "点落在图上就取那里的颜色 —— 让几何穿上上游算出来的图。",
+			"op": "sop.attr_from_image",
+			"category": "程序化/属性",
+			"inputs": [
+				{
+					"id": "geo",
+					"label": "几何",
+					"type": "geo",
+					"required": true
+				},
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				}
+			],
+			"outputs": [
+				{
+					"id": "geo",
+					"label": "几何",
+					"type": "geo"
+				},
+				{
+					"id": "count",
+					"label": "点数",
+					"type": "int"
+				}
+			],
+			"params": [
+				{
+					"id": "channel",
+					"label": "通道",
+					"kind": "enum",
+					"default": "rgb",
+					"options": [
+						{
+							"value": "rgb",
+							"label": "彩色"
+						},
+						{
+							"value": "luma",
+							"label": "亮度"
+						},
+						{
+							"value": "alpha",
+							"label": "透明度"
+						}
+					],
+					"bindable": false
+				},
+				{
+					"id": "mode",
+					"label": "用法",
+					"kind": "enum",
+					"default": "color",
+					"options": [
+						{
+							"value": "color",
+							"label": "染色（与点色相乘）"
+						},
+						{
+							"value": "brightness",
+							"label": "当亮度：改大小"
+						}
+					],
+					"bindable": false
+				},
+				{
+					"id": "gain",
+					"label": "增益",
+					"kind": "float",
+					"default": 1.0,
+					"min": 0.0,
+					"max": 4.0,
+					"step": 0.01
+				},
+				{
+					"id": "offset",
+					"label": "偏移",
+					"kind": "float",
+					"default": 0.0,
+					"min": -1.0,
+					"max": 1.0,
+					"step": 0.01
+				},
+				{
+					"id": "invert",
+					"label": "反相",
+					"kind": "bool",
+					"default": false
+				}
+			]
+		},
+		{
+			"id": "sop.transform",
+			"label": "变换",
+			"desc": "移动/旋转/缩放/镜像 —— 位置、朝向、大小一起跟着走。",
+			"op": "sop.transform",
+			"category": "程序化/修改",
+			"inputs": [
+				{
+					"id": "geo",
+					"label": "几何",
+					"type": "geo",
+					"required": true
+				}
+			],
+			"outputs": [
+				{
+					"id": "geo",
+					"label": "几何",
+					"type": "geo"
+				},
+				{
+					"id": "count",
+					"label": "点数",
+					"type": "int"
+				}
+			],
+			"params": [
+				{
+					"id": "offset",
+					"label": "位移",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素"
+				},
+				{
+					"id": "rotate",
+					"label": "旋转",
+					"kind": "float",
+					"default": 0.0,
+					"min": -720.0,
+					"max": 720.0,
+					"step": 1.0
+				},
+				{
+					"id": "scale",
+					"label": "缩放",
+					"kind": "vec2",
+					"default": [
+						1,
+						1
+					]
+				},
+				{
+					"id": "pivot",
+					"label": "轴心",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					]
+				},
+				{
+					"id": "mirror_x",
+					"label": "左右镜像",
+					"kind": "bool",
+					"default": false
+				},
+				{
+					"id": "mirror_y",
+					"label": "上下镜像",
+					"kind": "bool",
+					"default": false
+				},
+				{
+					"id": "move_points",
+					"label": "移动点",
+					"kind": "bool",
+					"default": true
+				},
+				{
+					"id": "turn_points",
+					"label": "旋转朝向",
+					"kind": "bool",
+					"default": true,
+					"hint": "关掉的话，图形挪了但朝向不变（图章会露馅）"
+				},
+				{
+					"id": "scale_points",
+					"label": "缩放点大小",
+					"kind": "bool",
+					"default": true
+				}
+			]
+		},
+		{
+			"id": "sop.resample",
+			"label": "重采样",
+			"desc": "按间距或数量重新铺点，属性一起插值。",
+			"op": "sop.resample",
+			"category": "程序化/修改",
+			"inputs": [
+				{
+					"id": "geo",
+					"label": "几何",
+					"type": "geo",
+					"required": true
+				}
+			],
+			"outputs": [
+				{
+					"id": "geo",
+					"label": "几何",
+					"type": "geo"
+				},
+				{
+					"id": "count",
+					"label": "点数",
+					"type": "int"
+				}
+			],
+			"params": [
+				{
+					"id": "mode",
+					"label": "口径",
+					"kind": "enum",
+					"default": "spacing",
+					"options": [
+						{
+							"value": "spacing",
+							"label": "按间距"
+						},
+						{
+							"value": "count",
+							"label": "按数量"
+						}
+					],
+					"bindable": false
+				},
+				{
+					"id": "spacing",
+					"label": "间距",
+					"kind": "float",
+					"default": 6.0,
+					"min": 0.1,
+					"max": 200.0,
+					"step": 0.1
+				},
+				{
+					"id": "count",
+					"label": "数量",
+					"kind": "int",
+					"default": 64,
+					"min": 2,
+					"max": 8192,
+					"step": 1
+				}
+			]
+		},
+		{
+			"id": "sop.smooth",
+			"label": "平滑",
+			"desc": "把折线的尖角揉圆，端点可固定。",
+			"op": "sop.smooth",
+			"category": "程序化/修改",
+			"inputs": [
+				{
+					"id": "geo",
+					"label": "几何",
+					"type": "geo",
+					"required": true
+				}
+			],
+			"outputs": [
+				{
+					"id": "geo",
+					"label": "几何",
+					"type": "geo"
+				},
+				{
+					"id": "count",
+					"label": "点数",
+					"type": "int"
+				}
+			],
+			"params": [
+				{
+					"id": "iterations",
+					"label": "迭代",
+					"kind": "int",
+					"default": 2,
+					"min": 0,
+					"max": 64,
+					"step": 1
+				},
+				{
+					"id": "strength",
+					"label": "强度",
+					"kind": "float",
+					"default": 0.5,
+					"min": 0.0,
+					"max": 1.0,
+					"step": 0.01
+				},
+				{
+					"id": "keep_ends",
+					"label": "固定端点",
+					"kind": "bool",
+					"default": true
+				}
+			]
+		},
+		{
+			"id": "sop.cull",
+			"label": "筛选",
+			"desc": "按属性/大小/距离/随机删点 —— 相当于 Houdini 的 group。",
+			"op": "sop.cull",
+			"category": "程序化/修改",
+			"inputs": [
+				{
+					"id": "geo",
+					"label": "几何",
+					"type": "geo",
+					"required": true
+				}
+			],
+			"outputs": [
+				{
+					"id": "geo",
+					"label": "几何",
+					"type": "geo"
+				},
+				{
+					"id": "count",
+					"label": "点数",
+					"type": "int"
+				}
+			],
+			"params": [
+				{
+					"id": "field",
+					"label": "依据",
+					"kind": "enum",
+					"default": "random",
+					"options": [
+						{
+							"value": "random",
+							"label": "随机"
+						},
+						{
+							"value": "value",
+							"label": "属性 @v"
+						},
+						{
+							"value": "size",
+							"label": "大小"
+						},
+						{
+							"value": "distance",
+							"label": "到中心距离"
+						}
+					],
+					"bindable": false
+				},
+				{
+					"id": "threshold",
+					"label": "阈值",
+					"kind": "float",
+					"default": 0.5,
+					"min": -2.0,
+					"max": 2.0,
+					"step": 0.01
+				},
+				{
+					"id": "above",
+					"label": "保留大于阈值的",
+					"kind": "bool",
+					"default": true
+				},
+				{
+					"id": "center",
+					"label": "中心",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					]
+				},
+				{
+					"id": "radius",
+					"label": "半径",
+					"kind": "float",
+					"default": 50.0,
+					"min": 1.0,
+					"max": 400.0,
+					"step": 1.0
+				},
+				{
+					"id": "seed",
+					"label": "种子",
+					"kind": "int",
+					"default": 13,
+					"min": 0,
+					"max": 99999,
+					"step": 1,
+					"bindable": false
+				}
+			]
+		},
+		{
+			"id": "sop.sort",
+			"label": "排序",
+			"desc": "按位置/距离/属性重排点的顺序，并把 @v 改写成名次。",
+			"op": "sop.sort",
+			"category": "程序化/修改",
+			"inputs": [
+				{
+					"id": "geo",
+					"label": "几何",
+					"type": "geo",
+					"required": true
+				}
+			],
+			"outputs": [
+				{
+					"id": "geo",
+					"label": "几何",
+					"type": "geo"
+				},
+				{
+					"id": "count",
+					"label": "点数",
+					"type": "int"
+				}
+			],
+			"params": [
+				{
+					"id": "key",
+					"label": "依据",
+					"kind": "enum",
+					"default": "x",
+					"options": [
+						{
+							"value": "x",
+							"label": "横坐标"
+						},
+						{
+							"value": "y",
+							"label": "纵坐标"
+						},
+						{
+							"value": "distance",
+							"label": "到中心距离"
+						},
+						{
+							"value": "random",
+							"label": "随机"
+						},
+						{
+							"value": "value",
+							"label": "属性 @v"
+						}
+					],
+					"bindable": false
+				},
+				{
+					"id": "reverse",
+					"label": "反向",
+					"kind": "bool",
+					"default": false
+				},
+				{
+					"id": "normalize",
+					"label": "把 @v 改写成名次",
+					"kind": "bool",
+					"default": true,
+					"hint": "接了生长节点就能「按顺序逐个出现」"
+				},
+				{
+					"id": "center",
+					"label": "中心",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					]
+				},
+				{
+					"id": "seed",
+					"label": "种子",
+					"kind": "int",
+					"default": 17,
+					"min": 0,
+					"max": 99999,
+					"step": 1,
+					"bindable": false
+				}
+			]
+		},
+		{
+			"id": "sop.merge",
+			"label": "合并",
+			"desc": "两路几何合成一路，第二路可以偏开/转开。",
+			"op": "sop.merge",
+			"category": "程序化/修改",
+			"inputs": [
+				{
+					"id": "geo_a",
+					"label": "几何 A",
+					"type": "geo",
+					"required": true
+				},
+				{
+					"id": "geo_b",
+					"label": "几何 B",
+					"type": "geo"
+				}
+			],
+			"outputs": [
+				{
+					"id": "geo",
+					"label": "几何",
+					"type": "geo"
+				},
+				{
+					"id": "count",
+					"label": "点数",
+					"type": "int"
+				}
+			],
+			"params": [
+				{
+					"id": "offset_b",
+					"label": "B 的位移",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					]
+				},
+				{
+					"id": "rotate_b",
+					"label": "B 的旋转",
+					"kind": "float",
+					"default": 0.0,
+					"min": -360.0,
+					"max": 360.0,
+					"step": 1.0
+				}
+			]
+		},
+		{
+			"id": "sop.warp_by_image",
+			"label": "随图变形",
+			"desc": "把图像的明暗当坡度，点会朝亮处/暗处流动。",
+			"op": "sop.warp_by_image",
+			"category": "程序化/修改",
+			"inputs": [
+				{
+					"id": "geo",
+					"label": "几何",
+					"type": "geo",
+					"required": true
+				},
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				}
+			],
+			"outputs": [
+				{
+					"id": "geo",
+					"label": "几何",
+					"type": "geo"
+				},
+				{
+					"id": "count",
+					"label": "点数",
+					"type": "int"
+				}
+			],
+			"params": [
+				{
+					"id": "mode",
+					"label": "依据",
+					"kind": "enum",
+					"default": "gradient",
+					"options": [
+						{
+							"value": "gradient",
+							"label": "梯度 + 亮度"
+						},
+						{
+							"value": "luma",
+							"label": "纯亮度差"
+						}
+					],
+					"bindable": false
+				},
+				{
+					"id": "strength",
+					"label": "强度",
+					"kind": "float",
+					"default": 18.0,
+					"min": -200.0,
+					"max": 200.0,
+					"step": 0.5
+				}
+			]
+		},
+		{
+			"id": "sop.attract",
+			"label": "吸引 / 排斥",
+			"desc": "围着一点收拢或散开，还能带旋度。",
+			"op": "sop.attract",
+			"category": "程序化/修改",
+			"inputs": [
+				{
+					"id": "geo",
+					"label": "几何",
+					"type": "geo",
+					"required": true
+				}
+			],
+			"outputs": [
+				{
+					"id": "geo",
+					"label": "几何",
+					"type": "geo"
+				},
+				{
+					"id": "count",
+					"label": "点数",
+					"type": "int"
+				}
+			],
+			"params": [
+				{
+					"id": "mode",
+					"label": "方向",
+					"kind": "enum",
+					"default": "attract",
+					"options": [
+						{
+							"value": "attract",
+							"label": "吸引"
+						},
+						{
+							"value": "repel",
+							"label": "排斥"
+						}
+					],
+					"bindable": false
+				},
+				{
+					"id": "center",
+					"label": "中心",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					]
+				},
+				{
+					"id": "radius",
+					"label": "作用半径",
+					"kind": "float",
+					"default": 60.0,
+					"min": 1.0,
+					"max": 400.0,
+					"step": 1.0
+				},
+				{
+					"id": "strength",
+					"label": "强度",
+					"kind": "float",
+					"default": 12.0,
+					"min": -200.0,
+					"max": 200.0,
+					"step": 0.5
+				},
+				{
+					"id": "swirl",
+					"label": "旋度",
+					"kind": "float",
+					"default": 0.0,
+					"min": -200.0,
+					"max": 200.0,
+					"step": 0.5
+				},
+				{
+					"id": "falloff",
+					"label": "衰减",
+					"kind": "enum",
+					"default": "smooth",
+					"options": [
+						{
+							"value": "linear",
+							"label": "线性"
+						},
+						{
+							"value": "smooth",
+							"label": "平滑"
+						},
+						{
+							"value": "none",
+							"label": "不衰减"
+						}
+					],
+					"bindable": false
+				}
+			]
+		},
+		{
+			"id": "sop.copy_to_points",
+			"label": "复制到点",
+			"desc": "把一个形状复制到每个点上，位置/朝向/大小/颜色全部继承。",
+			"op": "sop.copy_to_points",
+			"category": "程序化/实例",
+			"inputs": [
+				{
+					"id": "points",
+					"label": "目标点",
+					"type": "geo",
+					"required": true
+				},
+				{
+					"id": "source",
+					"label": "形状",
+					"type": "geo",
+					"required": true
+				}
+			],
+			"outputs": [
+				{
+					"id": "geo",
+					"label": "几何",
+					"type": "geo"
+				},
+				{
+					"id": "count",
+					"label": "点数",
+					"type": "int"
+				}
+			],
+			"params": [
+				{
+					"id": "scale",
+					"label": "形状缩放",
+					"kind": "vec2",
+					"default": [
+						1,
+						1
+					]
+				},
+				{
+					"id": "rotate",
+					"label": "额外旋转",
+					"kind": "float",
+					"default": 0.0,
+					"min": -360.0,
+					"max": 360.0,
+					"step": 1.0
+				},
+				{
+					"id": "inherit_size",
+					"label": "继承点大小",
+					"kind": "bool",
+					"default": true
+				},
+				{
+					"id": "inherit_rot",
+					"label": "继承点朝向",
+					"kind": "bool",
+					"default": true
+				},
+				{
+					"id": "color",
+					"label": "颜色",
+					"kind": "enum",
+					"default": "multiply",
+					"options": [
+						{
+							"value": "multiply",
+							"label": "形状色 × 点色"
+						},
+						{
+							"value": "point",
+							"label": "用点的颜色"
+						},
+						{
+							"value": "source",
+							"label": "用形状的颜色"
+						},
+						{
+							"value": "keep",
+							"label": "保留形状色与透明度"
+						}
+					],
+					"bindable": false
+				}
+			]
+		},
+		{
+			"id": "sop.grow",
+			"label": "生长",
+			"desc": "按顺序逐点出现：顺序来自序号、属性或到中心的距离。",
+			"op": "sop.grow",
+			"category": "程序化/实例",
+			"inputs": [
+				{
+					"id": "geo",
+					"label": "几何",
+					"type": "geo",
+					"required": true
+				}
+			],
+			"outputs": [
+				{
+					"id": "geo",
+					"label": "几何",
+					"type": "geo"
+				},
+				{
+					"id": "count",
+					"label": "点数",
+					"type": "int"
+				}
+			],
+			"params": [
+				{
+					"id": "mode",
+					"label": "顺序",
+					"kind": "enum",
+					"default": "index",
+					"options": [
+						{
+							"value": "index",
+							"label": "按序号"
+						},
+						{
+							"value": "value",
+							"label": "按属性 @v"
+						},
+						{
+							"value": "distance",
+							"label": "按到中心距离"
+						}
+					],
+					"bindable": false
+				},
+				{
+					"id": "duration",
+					"label": "时长",
+					"kind": "float",
+					"default": 1.2,
+					"min": 0.05,
+					"max": 30.0,
+					"step": 0.05,
+					"hint": "秒。超过就全部显现"
+				},
+				{
+					"id": "delay",
+					"label": "先后错开",
+					"kind": "float",
+					"default": 0.4,
+					"min": 0.0,
+					"max": 0.95,
+					"step": 0.01,
+					"hint": "越大越像依次冒出来"
+				},
+				{
+					"id": "ease",
+					"label": "缓动",
+					"kind": "enum",
+					"default": "smooth",
+					"options": [
+						{
+							"value": "linear",
+							"label": "匀速"
+						},
+						{
+							"value": "smooth",
+							"label": "平滑"
+						},
+						{
+							"value": "in",
+							"label": "加速"
+						},
+						{
+							"value": "out",
+							"label": "减速"
+						},
+						{
+							"value": "back",
+							"label": "回弹"
+						}
+					],
+					"bindable": false
+				},
+				{
+					"id": "scale_from",
+					"label": "起始大小",
+					"kind": "float",
+					"default": 0.15,
+					"min": 0.0,
+					"max": 1.0,
+					"step": 0.01
+				},
+				{
+					"id": "hide",
+					"label": "未出现的先藏起来",
+					"kind": "bool",
+					"default": true
+				},
+				{
+					"id": "center",
+					"label": "中心",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					]
+				},
+				{
+					"id": "radius",
+					"label": "距离范围",
+					"kind": "float",
+					"default": 60.0,
+					"min": 1.0,
+					"max": 400.0,
+					"step": 1.0
+				}
+			]
+		},
+		{
+			"id": "sop.trail",
+			"label": "拖尾",
+			"desc": "沿朝向铺一串残影 —— 运动一快就自动拉出尾巴。",
+			"op": "sop.trail",
+			"category": "程序化/实例",
+			"inputs": [
+				{
+					"id": "geo",
+					"label": "几何",
+					"type": "geo",
+					"required": true
+				}
+			],
+			"outputs": [
+				{
+					"id": "geo",
+					"label": "几何",
+					"type": "geo"
+				},
+				{
+					"id": "count",
+					"label": "点数",
+					"type": "int"
+				}
+			],
+			"params": [
+				{
+					"id": "count",
+					"label": "残影数",
+					"kind": "int",
+					"default": 5,
+					"min": 1,
+					"max": 32,
+					"step": 1
+				},
+				{
+					"id": "spacing",
+					"label": "间隔",
+					"kind": "float",
+					"default": 4.0,
+					"min": 0.0,
+					"max": 60.0,
+					"step": 0.5
+				},
+				{
+					"id": "fade",
+					"label": "透明度衰减",
+					"kind": "float",
+					"default": 0.7,
+					"min": 0.0,
+					"max": 1.0,
+					"step": 0.01
+				},
+				{
+					"id": "shrink",
+					"label": "大小衰减",
+					"kind": "float",
+					"default": 0.5,
+					"min": 0.0,
+					"max": 1.0,
+					"step": 0.01
+				},
+				{
+					"id": "behind",
+					"label": "朝后方",
+					"kind": "bool",
+					"default": true
+				}
+			]
+		},
+		{
+			"id": "sop.render",
+			"label": "渲染几何",
+			"desc": "把点/线/面画成图：描边、填充、辉光、抗锯齿。",
+			"op": "sop.render",
+			"category": "程序化/渲染",
+			"inputs": [
+				{
+					"id": "geo",
+					"label": "几何",
+					"type": "geo",
+					"required": true
+				}
+			],
+			"outputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				},
+				{
+					"id": "count",
+					"label": "点数",
+					"type": "int"
+				}
+			],
+			"params": [
+				{
+					"id": "style",
+					"label": "画什么",
+					"kind": "enum",
+					"default": "dots",
+					"options": [
+						{
+							"value": "dots",
+							"label": "点"
+						},
+						{
+							"value": "lines",
+							"label": "线"
+						},
+						{
+							"value": "fill",
+							"label": "面（闭合图元）"
+						},
+						{
+							"value": "all",
+							"label": "点 + 线 + 面"
+						}
+					],
+					"bindable": false
+				},
+				{
+					"id": "width",
+					"label": "描边宽度",
+					"kind": "float",
+					"default": 3.0,
+					"min": 0.1,
+					"max": 60.0,
+					"step": 0.1
+				},
+				{
+					"id": "from_attr",
+					"label": "乘点大小",
+					"kind": "bool",
+					"default": true
+				},
+				{
+					"id": "color_mode",
+					"label": "颜色来自",
+					"kind": "enum",
+					"default": "point",
+					"options": [
+						{
+							"value": "const",
+							"label": "固定颜色"
+						},
+						{
+							"value": "point",
+							"label": "点属性"
+						},
+						{
+							"value": "ramp",
+							"label": "色带（按 @v）"
+						}
+					],
+					"bindable": false
+				},
+				{
+					"id": "color",
+					"label": "固定颜色",
+					"kind": "color",
+					"default": "#ffffff"
+				},
+				{
+					"id": "ramp",
+					"label": "色带",
+					"kind": "sop.ramp",
+					"default": [
+						[
+							0.0,
+							"#1b2a4a"
+						],
+						[
+							0.45,
+							"#3f8cff"
+						],
+						[
+							0.75,
+							"#7ee7ff"
+						],
+						[
+							1.0,
+							"#fff4de"
+						]
+					],
+					"bindable": false
+				},
+				{
+					"id": "alpha",
+					"label": "不透明度",
+					"kind": "float",
+					"default": 1.0,
+					"min": 0.0,
+					"max": 1.0,
+					"step": 0.01
+				},
+				{
+					"id": "blend",
+					"label": "混合",
+					"kind": "enum",
+					"default": "normal",
+					"options": [
+						{
+							"value": "normal",
+							"label": "正常"
+						},
+						{
+							"value": "add",
+							"label": "相加（发光）"
+						}
+					],
+					"bindable": false
+				},
+				{
+					"id": "softness",
+					"label": "边缘柔度",
+					"kind": "float",
+					"default": 0.9,
+					"min": 0.35,
+					"max": 4.0,
+					"step": 0.05,
+					"hint": "越大越糊，1 左右最锐"
+				},
+				{
+					"id": "glow",
+					"label": "辉光",
+					"kind": "float",
+					"default": 0.0,
+					"min": 0.0,
+					"max": 4.0,
+					"step": 0.05
+				},
+				{
+					"id": "glow_radius",
+					"label": "辉光半径",
+					"kind": "float",
+					"default": 10.0,
+					"min": 0.0,
+					"max": 120.0,
+					"step": 0.5
+				},
+				{
+					"id": "glow_tint",
+					"label": "辉光颜色",
+					"kind": "color",
+					"default": "#9be8ff"
+				},
+				{
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；只填一边则另一边按比例",
+					"bindable": false
+				},
+				{
+					"id": "sampling",
+					"label": "采样",
+					"kind": "enum",
+					"default": "bilinear",
+					"bindable": false,
+					"options": [
+						{
+							"value": "nearest",
+							"label": "最近邻（像素画）"
+						},
+						{
+							"value": "bilinear",
+							"label": "双线性"
+						},
+						{
+							"value": "bicubic",
+							"label": "双三次"
+						},
+						{
+							"value": "lanczos",
+							"label": "Lanczos"
+						}
+					],
+					"hint": "需要重采样时才生效（输出尺寸与画布不同）"
+				}
+			]
+		},
+		{
+			"id": "sop.stamp",
+			"label": "图章",
+			"desc": "把一张图按点铺满：粒子、花瓣、火星，带旋转与染色。",
+			"op": "sop.stamp",
+			"category": "程序化/渲染",
+			"inputs": [
+				{
+					"id": "geo",
+					"label": "几何",
+					"type": "geo",
+					"required": true
+				},
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				}
+			],
+			"outputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				},
+				{
+					"id": "count",
+					"label": "点数",
+					"type": "int"
+				}
+			],
+			"params": [
+				{
+					"id": "size",
+					"label": "图章尺寸",
+					"kind": "vec2",
+					"default": [
+						16,
+						16
+					],
+					"hint": "像素"
+				},
+				{
+					"id": "use_point_size",
+					"label": "乘点大小",
+					"kind": "bool",
+					"default": true
+				},
+				{
+					"id": "from_rot",
+					"label": "跟随点朝向",
+					"kind": "bool",
+					"default": true
+				},
+				{
+					"id": "tint",
+					"label": "染色",
+					"kind": "color",
+					"default": "#ffffff"
+				},
+				{
+					"id": "tint_mix",
+					"label": "染色强度",
+					"kind": "float",
+					"default": 0.35,
+					"min": 0.0,
+					"max": 1.0,
+					"step": 0.01
+				},
+				{
+					"id": "alpha",
+					"label": "不透明度",
+					"kind": "float",
+					"default": 1.0,
+					"min": 0.0,
+					"max": 1.0,
+					"step": 0.01
+				},
+				{
+					"id": "blend",
+					"label": "混合",
+					"kind": "enum",
+					"default": "normal",
+					"options": [
+						{
+							"value": "normal",
+							"label": "正常"
+						},
+						{
+							"value": "add",
+							"label": "相加（发光）"
+						}
+					],
+					"bindable": false
+				},
+				{
+					"id": "sample",
+					"label": "采样",
+					"kind": "enum",
+					"default": "bilinear",
+					"options": [
+						{
+							"value": "bilinear",
+							"label": "双线性"
+						},
+						{
+							"value": "nearest",
+							"label": "最近邻（像素画）"
+						}
+					],
+					"bindable": false
+				},
+				{
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；只填一边则另一边按比例",
+					"bindable": false
+				},
+				{
+					"id": "sampling",
+					"label": "采样",
+					"kind": "enum",
+					"default": "bilinear",
+					"bindable": false,
+					"options": [
+						{
+							"value": "nearest",
+							"label": "最近邻（像素画）"
+						},
+						{
+							"value": "bilinear",
+							"label": "双线性"
+						},
+						{
+							"value": "bicubic",
+							"label": "双三次"
+						},
+						{
+							"value": "lanczos",
+							"label": "Lanczos"
+						}
+					],
+					"hint": "需要重采样时才生效（输出尺寸与画布不同）"
+				}
+			]
+		}
+	]
+}

@@ -10,7 +10,7 @@ extends SceneTree
 ##
 ## 运行（要开窗）：godot --path . --script res://tests/_bench_res_scale.gd
 
-const PROJ := "res://examples/demo/示范工程.fxproj"
+const PROJ := "res://examples/demo/测试工程.fxproj"
 const RUNS := 2
 
 

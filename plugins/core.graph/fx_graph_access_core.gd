@@ -258,6 +258,11 @@ func catalog_refresh() -> void:
 
 ## 算子表是本插件对账本的缓存：卸载前由基座请我们清掉，避免旧 Callable 活过插件。
 func reset_runtime_tables() -> void:
+	# 算子表与包装器一起清：包装器持有插件实例的 Callable，不清就会活过 shutdown，
+	# 退出时表现为 ObjectDB 泄漏。这一步以前写在基座的 shutdown 里 —— 那让基座
+	# 直接引用了插件类名 `FxOpRegistry`（diag.blame 判为内核违约）。挪回 provider 之后，
+	# 基座只调用自己的契约方法，行为一样。
+	FxOpRegistry.reset_post_ops()
 	FxOpRegistry.clear()
 
 

@@ -1,0 +1,467 @@
+{
+	"category": "像素/复古",
+	"nodes": [
+		{
+			"id": "pixel.dither",
+			"label": "抖动量化",
+			"op": "pixel.dither",
+			"desc": "把画面压到几档颜色，用有序抖动（Bayer）补出中间的调子 —— 像素画 / 复古游戏机的味道。",
+			"inputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image",
+					"required": true
+				}
+			],
+			"outputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				}
+			],
+			"params": [
+				{
+					"id": "levels",
+					"label": "色阶数",
+					"kind": "int",
+					"default": 4,
+					"min": 2,
+					"max": 16,
+					"hint": "每通道压到几档。2 = 极硬的黑白，4~6 是常见像素风"
+				},
+				{
+					"id": "mode",
+					"label": "抖动花样",
+					"kind": "enum",
+					"default": "bayer4",
+					"options": [
+						{
+							"value": "bayer4",
+							"label": "4×4 网点（经典）"
+						},
+						{
+							"value": "bayer8",
+							"label": "8×8 网点（更细）"
+						},
+						{
+							"value": "noise",
+							"label": "随机噪点"
+						},
+						{
+							"value": "none",
+							"label": "不抖动（硬色阶）"
+						}
+					]
+				},
+				{
+					"id": "amount",
+					"label": "抖动强度",
+					"kind": "float",
+					"default": 0.6,
+					"min": 0.0,
+					"max": 1.0,
+					"step": 0.01,
+					"hint": "0 = 纯四舍五入（色带明显），1 = 整档抖动"
+				},
+				{
+					"id": "mono",
+					"label": "只量化明暗",
+					"kind": "bool",
+					"default": false,
+					"hint": "开启后丢掉颜色信息，只留灰阶像素"
+				},
+				{
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入",
+					"bindable": false
+				}
+			]
+		},
+		{
+			"id": "pixel.outline",
+			"label": "像素描边",
+			"op": "pixel.outline",
+			"desc": "沿透明边缘加一圈实心描边（外描边），或沿内侧收一圈（内描边）—— 像素角色、贴纸、图标的标准动作。",
+			"inputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image",
+					"required": true
+				}
+			],
+			"outputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				}
+			],
+			"params": [
+				{
+					"id": "color",
+					"label": "描边颜色",
+					"kind": "color",
+					"default": "#000000"
+				},
+				{
+					"id": "thickness",
+					"label": "粗细",
+					"kind": "int",
+					"default": 1,
+					"min": 1,
+					"max": 8,
+					"hint": "像素。像素风通常 1，大头贴风格用 2~3",
+					"unit": "px"
+				},
+				{
+					"id": "mode",
+					"label": "位置",
+					"kind": "enum",
+					"default": "outer",
+					"options": [
+						{
+							"value": "outer",
+							"label": "外描边（往外扩）"
+						},
+						{
+							"value": "inner",
+							"label": "内描边（往里收）"
+						}
+					]
+				},
+				{
+					"id": "opacity",
+					"label": "不透明度",
+					"kind": "float",
+					"default": 1.0,
+					"min": 0.0,
+					"max": 1.0,
+					"step": 0.01
+				},
+				{
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入",
+					"bindable": false
+				}
+			]
+		},
+		{
+			"id": "pixel.crt",
+			"label": "CRT 显示器",
+			"op": "pixel.crt",
+			"desc": "老显像管：球面弯曲、隔行扫描线、三色荧光条、四周压暗。一步把现代画面变旧。",
+			"inputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image",
+					"required": true
+				}
+			],
+			"outputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				}
+			],
+			"params": [
+				{
+					"id": "curvature",
+					"label": "球面弯曲",
+					"kind": "float",
+					"default": 0.12,
+					"min": 0.0,
+					"max": 0.9,
+					"step": 0.01,
+					"hint": "0 = 平面；0.3 以上是明显的弧面（四角露黑）"
+				},
+				{
+					"id": "scanline",
+					"label": "扫描线",
+					"kind": "float",
+					"default": 0.35,
+					"min": 0.0,
+					"max": 1.0,
+					"step": 0.01,
+					"hint": "隔行压暗的强度"
+				},
+				{
+					"id": "mask",
+					"label": "荧光条",
+					"kind": "float",
+					"default": 0.25,
+					"min": 0.0,
+					"max": 1.0,
+					"step": 0.01,
+					"hint": "每三列偏红/绿/蓝，像真实荫罩"
+				},
+				{
+					"id": "vignette",
+					"label": "四周压暗",
+					"kind": "float",
+					"default": 0.35,
+					"min": 0.0,
+					"max": 1.0,
+					"step": 0.01
+				},
+				{
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入",
+					"bindable": false
+				}
+			]
+		},
+		{
+			"id": "pixel.sort",
+			"label": "像素排序",
+			"op": "pixel.sort",
+			"desc": "把亮于门槛的像素沿一行/一列按明暗重排 —— 经典的「像素被拉成丝」故障美感。",
+			"inputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image",
+					"required": true
+				}
+			],
+			"outputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				}
+			],
+			"params": [
+				{
+					"id": "axis",
+					"label": "方向",
+					"kind": "enum",
+					"default": "x",
+					"options": [
+						{
+							"value": "x",
+							"label": "横向（左右拉丝）"
+						},
+						{
+							"value": "y",
+							"label": "纵向（上下拉丝）"
+						}
+					]
+				},
+				{
+					"id": "key",
+					"label": "排序依据",
+					"kind": "enum",
+					"default": "luma",
+					"options": [
+						{
+							"value": "luma",
+							"label": "明暗"
+						},
+						{
+							"value": "hue",
+							"label": "色相"
+						},
+						{
+							"value": "red",
+							"label": "红"
+						},
+						{
+							"value": "green",
+							"label": "绿"
+						},
+						{
+							"value": "blue",
+							"label": "蓝"
+						}
+					]
+				},
+				{
+					"id": "threshold",
+					"label": "参与门槛",
+					"kind": "float",
+					"default": 0.05,
+					"min": 0.0,
+					"max": 1.0,
+					"step": 0.01,
+					"hint": "只有亮于此的像素参与排序。0 附近＝整行都排（最经典的拉丝）；调高只留下亮部，暗部保持原样"
+				},
+				{
+					"id": "reverse",
+					"label": "反向",
+					"kind": "bool",
+					"default": false,
+					"hint": "反过来排，亮部跑前面"
+				},
+				{
+					"id": "keep_alpha",
+					"label": "保留透明",
+					"kind": "bool",
+					"default": true,
+					"hint": "关掉会连 alpha 一起重排（做撕裂的透明洞）"
+				},
+				{
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入",
+					"bindable": false
+				}
+			]
+		},
+		{
+			"id": "pixel.grid",
+			"label": "像素网格",
+			"op": "pixel.grid",
+			"desc": "按像素格画网格线，让放大后的像素画「看得出格子」，也能当 UI 网格叠层。",
+			"inputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image",
+					"required": true
+				}
+			],
+			"outputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				}
+			],
+			"params": [
+				{
+					"id": "cell",
+					"label": "格子大小",
+					"kind": "int",
+					"default": 8,
+					"min": 2,
+					"max": 64,
+					"hint": "每格多少像素；与「马赛克」的块大小对齐才整齐",
+					"unit": "px"
+				},
+				{
+					"id": "thickness",
+					"label": "线宽",
+					"kind": "int",
+					"default": 1,
+					"min": 1,
+					"max": 8,
+					"unit": "px"
+				},
+				{
+					"id": "color",
+					"label": "线颜色",
+					"kind": "color",
+					"default": "#000000"
+				},
+				{
+					"id": "strength",
+					"label": "不透明度",
+					"kind": "float",
+					"default": 0.6,
+					"min": 0.0,
+					"max": 1.0,
+					"step": 0.01
+				},
+				{
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入",
+					"bindable": false
+				}
+			]
+		},
+		{
+			"id": "pixel.mosaic",
+			"label": "马赛克",
+			"op": "pixel.mosaic",
+			"desc": "按块平均（或取块中心）合成大像素。平均是「缩图再放大」的正确做法，中心取样更硬。",
+			"inputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image",
+					"required": true
+				}
+			],
+			"outputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				}
+			],
+			"params": [
+				{
+					"id": "block",
+					"label": "块大小",
+					"kind": "int",
+					"default": 8,
+					"min": 2,
+					"max": 64,
+					"hint": "越大越糊,像素越大",
+					"unit": "px"
+				},
+				{
+					"id": "mode",
+					"label": "取样",
+					"kind": "enum",
+					"default": "average",
+					"options": [
+						{
+							"value": "average",
+							"label": "块平均（柔和）"
+						},
+						{
+							"value": "nearest",
+							"label": "块中心（硬边）"
+						}
+					]
+				},
+				{
+					"id": "output_size",
+					"label": "输出尺寸",
+					"kind": "vec2",
+					"default": [
+						0,
+						0
+					],
+					"hint": "像素。0×0 = 跟随画布；-1×-1 = 跟随输入",
+					"bindable": false
+				}
+			]
+		}
+	]
+}

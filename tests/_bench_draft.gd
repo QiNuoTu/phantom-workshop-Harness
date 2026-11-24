@@ -25,7 +25,7 @@ func _run() -> void:
 		await process_frame
 	var store: FxDocumentStore = shell.store
 	var actions: Object = shell.service("document")
-	actions.call("open_path", "res://examples/demo/示范工程.fxproj")
+	actions.call("open_path", "res://examples/demo/测试工程.fxproj")
 	for i in range(900):
 		await process_frame
 		if (store.doc.get("nodes", []) as Array).size() > 50:

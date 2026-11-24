@@ -1,0 +1,19 @@
+; 程序化几何族的原生实现（插件 fx.sop-native）。
+;
+; 这五个族**不再提供 GDScript 实现**：算子表里只有原生绑定。
+; 因此这个库编不出来或加载失败时，25 个几何节点会报「算子没有实现」——
+; 这是刻意的取舍：同一段几何逻辑只留一份实现，不存在「脚本慢一点但能跑」的
+; 第二条路径可以悄悄漂移。诊断会把这条错误判给 fx.sop-native，而不是内核。
+;
+; 库路径必须与 build.sh 产出的 `native/<name><suffix>.dll` 逐字一致。
+
+[configuration]
+
+entry_symbol = "fx_sop_native_library_init"
+compatibility_minimum = "4.7"
+reloadable = false
+
+[libraries]
+
+windows.debug.x86_64 = "res://plugins/fx.sop-native/native/fx_sop_native.windows.template_debug.x86_64.dll"
+windows.release.x86_64 = "res://plugins/fx.sop-native/native/fx_sop_native.windows.template_release.x86_64.dll"

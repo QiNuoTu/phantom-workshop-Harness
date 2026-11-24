@@ -4,7 +4,7 @@
 		{
 			"id": "output.final",
 			"label": "最终输出",
-			"desc": "背景 + 图层堆栈（从底到顶）。图层端口随 layers 数组动态生成，每层可设混合模式、透明度与位移。",
+			"desc": "背景 + 图层堆栈（从底到顶）。图层端口随 layers 数组动态生成，每层可设混合模式、透明度与位移。接一台摄像机就让所有开了「深度 Z / 俯仰 / 偏航」的图层按透视投影 —— 2D 图层不受相机影响（与 AE 一致）。",
 			"op": "output.final",
 			"is_output": true,
 			"port_provider": "output_layers",
@@ -13,6 +13,12 @@
 					"id": "background",
 					"label": "背景图",
 					"type": "image"
+				},
+				{
+					"id": "camera",
+					"label": "摄像机",
+					"type": "camera",
+					"required": false
 				}
 			],
 			"outputs": [
@@ -80,6 +86,7 @@
 			"desc": "把任意图像接到这里，节点内实时预览这一帧；不参与最终合成，可以放在图的旁支。",
 			"op": "output.preview",
 			"evaluate_always": true,
+			"preview_sink": true,
 			"inputs": [
 				{
 					"id": "image",
