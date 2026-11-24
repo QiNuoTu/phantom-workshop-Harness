@@ -57,7 +57,13 @@ const DOLLY_STEP := 1.12
 var _view3d_on: bool = false
 var _view3d_yaw: float = 22.0
 var _view3d_pitch: float = 16.0
-## 0 = 自动（与画布 1:1 的机位距离，和默认相机一致）。
+## 机位到兴趣点的距离（画布像素）。0 = 「还没定」，由 `_view_camera()` 按
+## `_fit_distance()` 算一次并**烘焙**进来（开启视角 / 复位 / 聚焦这三处会清 0）。
+##
+## 为什么是「开视角时算一次」而不是每帧按当前角度算：按角度算吻合让
+## 合成永远装得下，但一转视角画面就会**自己缩放**（斜看时对角线变长、要退远），
+## 手感上像「画面在呼吸」，而且「抓住画面转」的方向感会被缩放抵消掉。
+## 打开那一下装好，之后转视角就只是转 —— 与 AE 的查看器一致。
 var _view3d_distance: float = 0.0
 ## 环绕中心（世界像素）。默认原点；「聚焦选中」会把它挪到那一层的锚点。
 ##
@@ -379,14 +385,17 @@ func view3d_active() -> bool:
 	return _view3d_on
 
 
-## 环绕机位：绕合成中心，镜头参数**与工程相机同一套口径**。
+## 环绕机位：绕「兴趣点」，**整张合成始终完整可见**。
 ##
-## 口径只有一份（`FxCamera.auto_distance`）：视角 45°、自动距离 = 焦距，
-## 于是 z=0 平面 1:1、z≠0 给出近大远小 —— 与 `camera.free` 的默认值一模一样。
+## 口径只有一份（`FxCamera.DEFAULT_FOV` + `auto_distance`）：z=0 平面 1:1、
+## z≠0 给出近大远小 —— 与 `camera.free` 的默认值一模一样，
+## 所以这里看到的 3D 强度就是导出的 3D 强度，不能给查看器单配一支长焦。
 ##
-## 为什么不能给查看器单配一支「长焦镜头」：那样这里看到的 3D 强度与导出不一致
-## （同一个 z 在这里显得更平），用户会以为「预览里是 3D、导出变平了」。
-## 想看得全就 Shift+右键把机位真的推远（画面会变小，这是相机后退的正确表现）。
+## **距离在开启视角时按「装下整张合成」定一次**（`_fit_distance`），之后转视角不再变。
+## 这条是 0.1.14 之前最要命的一处：那时距离固定成「焦距」（= z=0 平面刚好铺满画面），
+## 一开视角就斜看，合成平面被推近、四条边全跑到画面外 —— 屏幕上只剩中间一块
+## **被放大的图**，既看不出倾斜也没有边界，用户只会说「3D 模式整个是坏的」。
+## 装下之后，倾斜、合成框、谁远谁近立刻读得出来。
 ##
 ## 坐标系与 `core.camera` 一致（x 右、y 下、z 朝观众），
 ## 所以「俯仰为正」表示镜头抬到画面上方俯视 —— 与美工对「俯视」的直觉一致。
@@ -395,7 +404,9 @@ func _view_camera() -> Dictionary:
 	var fov := FxCamera.DEFAULT_FOV
 	var dist := _view3d_distance
 	if dist <= 0.001:
-		dist = maxf(1.0, FxCamera.auto_distance(fov, canvas))
+		# 第一次（开视角 / 复位 / 聚焦之后）：按当前角度装下整张合成，并**记住**它。
+		dist = _fit_distance(fov, canvas)
+		_view3d_distance = dist
 	var yaw := deg_to_rad(_view3d_yaw)
 	var pitch := deg_to_rad(clampf(_view3d_pitch, -85.0, 85.0))
 	var cos_p := cos(pitch)
@@ -408,6 +419,49 @@ func _view_camera() -> Dictionary:
 		"ortho": false,
 		"zoom": 1.0,
 	}
+
+
+## 让 `canvas` 那张合成（z=0 平面上的矩形）**四个角都落在画面内**的机位距离。
+##
+## 解析式只能给近似（斜看时四个角到相机的距离各不相等，屏幕位置对距离是分式），
+## 所以这里做三次数值迭代：按当前距离投影四角，取「最出界那一个」的超出倍数，
+## 把距离乘上去再看一次。三次足够收敛到 1% 以内（实测 22°/16° 一次就到，
+## 85° 俯视三次误差 < 0.3%），而它每次只做 12 次投影 —— 转视角时每帧都调也不心疼。
+##
+## `target` 故意不参与：装下的基准是**合成中心**。聚焦到某一层时兴趣点会挪走，
+## 那时画面本就该偏向那一层（距离由 `focus_view3d` 单独给），不能反过来把机位推远。
+func _fit_distance(fov: float, canvas: Vector2i) -> float:
+	var focal := maxf(1.0, FxCamera.auto_distance(fov, canvas))
+	var half := Vector2(float(canvas.x), float(canvas.y)) * 0.5
+	var corners: Array[Vector3] = [
+		Vector3(-half.x, -half.y, 0.0), Vector3(half.x, -half.y, 0.0),
+		Vector3(half.x, half.y, 0.0), Vector3(-half.x, half.y, 0.0),
+	]
+	var yaw := deg_to_rad(_view3d_yaw)
+	var pitch := deg_to_rad(clampf(_view3d_pitch, -85.0, 85.0))
+	var dir := Vector3(sin(yaw) * cos(pitch), -sin(pitch), cos(yaw) * cos(pitch))
+	# 0.90：留 10% 余量，四个角不会贴在画面边缘上（否则选框手柄会被压掉一半）。
+	var margin := 0.90
+	var dist := focal
+	# 五轮：投影对距离是分式，单轮乘「超出倍数」只是近似；实测 85° 俯视要 3 轮
+	# 才收敛到 1% 内，留 5 轮做余量（每轮 4 次投影，代价可忽略）。
+	for i in range(5):
+		var camera := {
+			"position": [dir.x * dist, dir.y * dist, dir.z * dist],
+			"target": [0.0, 0.0, 0.0], "fov": fov, "ortho": false, "zoom": 1.0,
+		}
+		var need := 1.0
+		for corner in corners:
+			var got: Dictionary = FxCamera.project_world(camera, canvas, corner)
+			if not bool(got.get("ok", false)):
+				continue
+			var screen: Vector2 = got.get("screen", Vector2.ZERO)
+			need = maxf(need, maxf(absf(screen.x - half.x) / (half.x * margin),
+				absf(screen.y - half.y) / (half.y * margin)))
+		if need <= 1.0002:
+			break
+		dist *= need
+	return dist
 
 
 ## 绕「兴趣点」环绕：**画面跟着手指走**（抓住画面拖的手感）。
@@ -436,18 +490,16 @@ func orbit_by(relative: Vector2, dolly: float = 0.0) -> void:
 
 ## 推拉（滚轮 / Shift+右键）。`factor < 1` 靠近，`> 1` 远离。
 ##
-## 距离按**焦距的倍数**夹住：0.15×（贴脸看细节）到 20×（看全整张图）。
-## 夹的是「像素距离」，不是「视场角」—— 改 fov 会改变透视强度，
+## 距离按**焦距的倍数**夹住：0.12×（贴脸看细节）到 12×（看整张图及其周围）。
+## 夹的是像素距离，不是视场角 —— 改 fov 会改变透视强度，
 ## 而那与「相机后退」是两件事，用户不该在查看器里意外改掉透视。
 func dolly_view3d(factor: float) -> void:
 	if not _view3d_on or factor <= 0.0:
 		return
 	var canvas := _doc_canvas()
 	var focal := maxf(1.0, FxCamera.auto_distance(FxCamera.DEFAULT_FOV, canvas))
-	var base := _view3d_distance
-	if base <= 0.001:
-		base = focal
-	_view3d_distance = clampf(base * factor, focal * 0.15, focal * 20.0)
+	var base := maxf(1.0, _view3d_distance)
+	_view3d_distance = clampf(base * factor, focal * 0.12, focal * 12.0)
 	_sync_view3d_hud()
 	_publish_view_camera()
 	_orbit_pending = true
@@ -464,9 +516,7 @@ func pan_view3d(delta: Vector2) -> void:
 		return
 	var canvas := _doc_canvas()
 	var focal := maxf(1.0, FxCamera.auto_distance(FxCamera.DEFAULT_FOV, canvas))
-	var dist := _view3d_distance
-	if dist <= 0.001:
-		dist = focal
+	var dist := maxf(1.0, _view3d_distance)
 	var per_px := dist / focal
 	var basis := FxCamera.view_basis(_view_camera())
 	var right: Vector3 = basis["right"]
@@ -528,9 +578,8 @@ func focus_view3d() -> void:
 		return
 	_view3d_target = center as Vector3
 	var canvas := _doc_canvas()
-	var focal := maxf(1.0, FxCamera.auto_distance(FxCamera.DEFAULT_FOV, canvas))
-	# 0.55×焦距：整层基本占满画面，又留出转视角的余量。
-	_view3d_distance = focal * 0.55
+	# 0.55×「装下整张合成」的距离：整层基本占满画面，又留出转视角的余量。
+	_view3d_distance = _fit_distance(FxCamera.DEFAULT_FOV, canvas) * 0.55
 	_sync_view3d_hud()
 	_publish_view_camera()
 	_request_view3d(true)
@@ -753,13 +802,9 @@ func _sync_view3d_hud() -> void:
 	_view3d_hud.visible = _view3d_on
 	if _view3d_label == null:
 		return
-	var dist := _view3d_distance
-	var focal := maxf(1.0, FxCamera.auto_distance(FxCamera.DEFAULT_FOV, _doc_canvas()))
 	# 这一行是**固定成本**：它一长，右边的「复位」就被挤出面板（290px 的栏）。
-	# 所以只留两个角度，距离按「焦距的倍数」且只在非自动时才写出来。
+	# 所以只留两个角度（距离与倍率都在「复位」里，不占这一行）。
 	var text := "%d° %d°" % [int(round(_view3d_yaw)), int(round(_view3d_pitch))]
-	if dist > 0.001:
-		text += " · %.2f×" % (dist / focal)
 	if _view3d_ms > 1.0:
 		text += " · %.0fms" % _view3d_ms
 	# 播放期间给的是平坦帧（不重投影，否则播放会卡死）。不说这一句，

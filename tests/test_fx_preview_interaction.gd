@@ -276,6 +276,10 @@ func _test_view3d() -> void:
 ## 顺带钉住镜头口径：查看器必须用与工程相机同一个 fov、同一个「距离 = 焦距」，
 ## 否则这里看到的 3D 强度与导出不一致（旧实现给查看器单配了 35°/3× 的镜头）。
 func _test_z_handle() -> void:
+	# 先把机位摆到默认角度再读：否则读到的是上一个测试留下的角度/距离，
+	# 「装得下整张合成」这条断言就变成在测另一台机位。
+	preview.set_view3d(true)
+	preview.reset_view3d()
 	var cam := preview._view_camera()
 	var canvas: Vector2i = preview._doc_canvas()
 	var fov := float(cam.get("fov", 0.0))
@@ -285,13 +289,22 @@ func _test_z_handle() -> void:
 	var auto := FxCamera.auto_distance(FxCamera.DEFAULT_FOV, canvas)
 	_check(absf(fov - FxCamera.DEFAULT_FOV) < 0.001, "查看器视角 = 工程相机视角（%.1f°）" % fov)
 	_check(absf(zoom - 1.0) < 0.001, "查看器不加额外镜头缩放（%.2f×）" % zoom)
-	_check(absf(radius - auto) < 1.0,
-		"查看器默认距离 = 焦距（%.1f vs %.1f）" % [radius, auto])
+	# **不再是「距离 = 焦距」**：焦距口径在 z=0 平面刚好铺满画面，一开视角就斜看，
+	# 合成四条边全被推出画面 —— 屏幕上只剩中间一块被放大的图（用户说的「3D 坏了」）。
+	# 现在默认距离 = 「装下整张合成」的距离，于是判据换成「四角都在画面内」。
+	_check(radius >= auto - 1.0,
+		"查看器距离不小于焦距（装下整张合成，%.1f ≥ %.1f）" % [radius, auto])
+	var half := Vector2(float(canvas.x), float(canvas.y)) * 0.5
+	var outside := 0
+	for corner in [Vector3(-half.x, -half.y, 0.0), Vector3(half.x, -half.y, 0.0),
+			Vector3(half.x, half.y, 0.0), Vector3(-half.x, half.y, 0.0)]:
+		var got: Dictionary = FxCamera.project_world(cam, canvas, corner)
+		var screen: Vector2 = got.get("screen", Vector2.ZERO)
+		if not bool(got.get("ok", false)) or screen.x < -1.0 or screen.x > canvas.x + 1.0 \
+				or screen.y < -1.0 or screen.y > canvas.y + 1.0:
+			outside += 1
+	_check(outside == 0, "默认机位下合成四角都在画面内（越界 %d 个）" % outside)
 
-	preview.set_view3d(true)
-	# 回到默认角度：上一个测试把机位转到了 85°，那是「贴着侧面看」，
-	# 画布平面有一大半在镜头背后 —— 网格会被裁得很短，测不出该有的样子。
-	preview.reset_view3d()
 	await _select("pose_2d")
 	await _wait(4)
 	_check(gizmo._has_depth_handle, "3D 视角下 3D 图层出现 Z 手柄")
@@ -591,7 +604,9 @@ func _test_view3d_camera() -> void:
 	preview._view3d_pitch = 0.0
 	preview._publish_view_camera()
 	await _wait(2)
-	var probe_point := Vector3(50.0, 0.0, 0.0)
+	# 探针点在**合成边界外一点**：离中心太近时，转角带来的位移会被
+	# 「近了所以变大」抵消掉（实测 1px 以内，判不出方向）。
+	var probe_point := Vector3(110.0, 0.0, 0.0)
 	var before_x := _screen_x(preview, probe_point)
 	preview.orbit_by(Vector2(60.0, 0.0))
 	var after_x := _screen_x(preview, probe_point)
@@ -602,9 +617,9 @@ func _test_view3d_camera() -> void:
 	preview._view3d_pitch = 0.0
 	preview._publish_view_camera()
 	await _wait(2)
-	var before_y := _screen_y(preview, Vector3(0.0, 40.0, 0.0))
+	var before_y := _screen_y(preview, Vector3(0.0, 80.0, 0.0))
 	preview.orbit_by(Vector2(0.0, 40.0))
-	var after_y := _screen_y(preview, Vector3(0.0, 40.0, 0.0))
+	var after_y := _screen_y(preview, Vector3(0.0, 80.0, 0.0))
 	_check(after_y > before_y + 0.5,
 		"下拖 → 画面向下移（屏幕 y %.1f → %.1f）" % [before_y, after_y])
 

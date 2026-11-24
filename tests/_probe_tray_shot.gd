@@ -23,6 +23,13 @@ func _initialize() -> void:
 	_run.call_deferred(shell)
 
 
+## 存一张整窗截图。
+func _save(path: String) -> void:
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(path.get_base_dir()))
+	var image := root.get_texture().get_image()
+	print("截图 %s：%s" % [path, error_string(image.save_png(path))])
+
+
 func _quit(code: int) -> void:
 	FxPluginHost.shutdown()
 	quit(code)
@@ -50,8 +57,14 @@ func _run(shell: Control) -> void:
 	# 选一个真的开了 3D、并且倾斜过的层 —— 这样环、Z 手柄、轴指示器会同时出现。
 	store.set_selection("pose_3d_tilt")
 	preview.set_view3d(true)
-	for i in range(4):
+	# 开视角那一下：装下整张合成的机位，**先截一张**（这正是用户按下 3D 时看到的东西）。
+	for i in range(240):
 		await process_frame
+		if preview._shown != null and preview._shown != preview._flat_image:
+			break
+	for i in range(10):
+		await process_frame
+	await _save("user://graph_test/tray_open.png")
 	preview.orbit_by(Vector2(38.0, -14.0))
 	# 转视角是异步合并求值的：等到真有一张 3D 帧上屏再截。
 	for i in range(240):

@@ -68,15 +68,20 @@ const RING_MIN := 46.0
 ## 环的抓取带宽（向内外各扩一点）：细线太窄，美工抓不住。
 const RING_GRAB := 8.0
 ## 轴指示器：右下角的小三轴。半径与离边距都按「不挡画面」取。
-const AXIS_GIZMO_R := 26.0
-const AXIS_GIZMO_PAD := 44.0
-const AXIS_GIZMO_GRAB := 11.0
+## 三轴指示器：半径 20（≈ 画面宽的 8%）。再大就会压住画面内容，
+## 而它只是「我在从哪看」的参考，不该抢主体。
+const AXIS_GIZMO_R := 20.0
+const AXIS_GIZMO_GRAB := 10.0
 ## 轴指示器的颜色与字母：红/绿/蓝是全世界 3D 工具的通用约定，别自创。
 const AXIS_X_COLOR := Color(0.98, 0.36, 0.38)
 const AXIS_Y_COLOR := Color(0.42, 0.92, 0.44)
 const AXIS_Z_COLOR := Color(0.42, 0.62, 1.0)
 ## 托盘翻转的灵敏度：每像素多少度。0.6 → 拖 150 px 约 90°。
 const TUMBLE_DEG_PER_PX := 0.6
+## 3D 视角下把屏幕位移换成合成平面位移的放大上限（≈4 倍）。
+## 60° 俯仰约 2 倍、75° 约 4 倍、85° 约 11 倍 —— 超过 4 倍时宁可让层「慢半拍」，
+## 也不能让它一步飞出画布（那才是「3D 下拖动整个是坏的」的由来）。
+const MAX_DRAG_GAIN := 4.0
 
 var shell: FxShell
 var store: FxDocumentStore
@@ -468,6 +473,11 @@ func _draw() -> void:
 		# 框没了不等于什么都不画：轴指示器是「我现在从哪看」的唯一参考。
 		_draw_axis_gizmo()
 		return
+	# 合成框：3D 视角下内容被裁在这条边界上，画一条细线，「倾斜」与「裁切」
+	# 才读得出来。不画的话，整画的合成斜看时就是一大块被切掉的图 ——
+	# 用户没法判断它是「在空间里斜看」还是「画面坏了」。
+	if _tour_3d_active():
+		draw_rect(_picture_rect(), Color(0.55, 0.68, 0.86, 0.45), false, 1.0)
 	var c := _corners
 	# 选框：四点闭合。2D 是矩形，3D 是投影后的四边形 —— 同一段代码。
 	draw_polyline(PackedVector2Array([c[0], c[1], c[2], c[3], c[0]]), ACCENT, 1.4, true)
@@ -669,12 +679,19 @@ func _update_tray_geometry() -> void:
 	_has_ring = false
 	_ring_radius = 0.0
 	_axis_screen = {}
+	var picture := _picture_rect()
 	# **轴指示器只看机位**，与「有没有选中层」无关：转视角时它是唯一的方向参考，
 	# 选中被清掉（或选中层被转到侧面看不见了）时更需要它。
 	if _tour_3d_active():
-		# 小视口（面板被拖窄）时贴左上角，而不是跑到负坐标去。
-		_axis_origin = Vector2(maxf(AXIS_GIZMO_PAD, size.x - AXIS_GIZMO_PAD),
-			maxf(AXIS_GIZMO_PAD, size.y - AXIS_GIZMO_PAD))
+		# 贴在**画面**右下角，不是整个视口的右下角。
+		#
+		# 这两个不是同一个矩形：预览面板比合成图高得多（画布宽高比 16:9 时，
+		# 图像只占视口中间的一条），贴视口底部会让三轴跑到画面下方一大截空白里 ——
+		# 看起来像「一个飘在外面的装饰」，而不是「我在从哪看这张图」。
+		var inset := Vector2(AXIS_GIZMO_R + 9.0, AXIS_GIZMO_R + 9.0)
+		_axis_origin = Vector2(
+			maxf(picture.position.x + inset.x, picture.end.x - inset.x),
+			maxf(picture.position.y + inset.y, picture.end.y - inset.y))
 		var basis := _camera_basis()
 		var right: Vector3 = basis["right"]
 		var up: Vector3 = basis["up"]
@@ -692,19 +709,37 @@ func _update_tray_geometry() -> void:
 		for corner in _corners:
 			far = maxf(far, corner.distance_to(_anchor_screen))
 		_ring_center = _anchor_screen
-		# **半径必须夹在视口内**：层被推近 / 放大之后「包住整个选框」的圆心半径
-		# 可能是两百多像素，那样的环在 290px 宽的预览里只露出一段弧 ——
-		# 用户看到的是一条莫名其妙的曲线，而不是「可以抓住转的环」。
-		# 夹住之后：框小 → 环绕在框外；框比视口还大 → 环落在框里，仍然抓得到。
-		# 上限按**圆心到最近的边**算，而不是按视口尺寸 —— 圆心是锚点投影，
-		# 它经常不居中：只用 size/2 夹的话，锚点偏右时环照样会被面板右边缘裁掉
-		# （第一版就是这样：锚点偏右 80px，圆右边整段消失，看着像"装饰弧"）。
-		var limit := minf(minf(_ring_center.x, size.x - _ring_center.x),
-			minf(_ring_center.y, size.y - _ring_center.y)) - 6.0
+		# **半径夹在画面矩形内**（不是视口矩形）：环是「绕这一层转」的手柄，
+		# 它必须整圈看得见才算手柄。层被推近/放大后「包住整个选框」的半径
+		# 可能有两百多像素，那样的环在 250px 宽的画面里只露出一段弧 ——
+		# 用户看到的是一条莫名其妙的曲线。
+		#
+		# 上限按「圆心到画面四条边的最近距离」算：圆心是锚点投影，经常不居中，
+		# 只用短边的一半去夹的话，锚点偏右时环照样会被画面右边缘裁掉。
+		var limit := minf(minf(_ring_center.x - picture.position.x,
+			picture.end.x - _ring_center.x),
+			minf(_ring_center.y - picture.position.y, picture.end.y - _ring_center.y)) - 4.0
 		if limit < RING_MIN:
-			limit = maxf(12.0, limit)
+			limit = maxf(10.0, limit)
 		_ring_radius = clampf(far + RING_PAD, minf(RING_MIN, limit), limit)
 		_has_ring = true
+
+
+## **画面矩形**（合成图在本控件里的位置与尺寸，控件局部坐标）。
+##
+## 它与控件矩形不是一回事：控件铺满整个预览视口，而合成图按「适应/倍率」
+## 居中放在里面。所有「贴边」的元素（环、三轴、播放期提示）都必须按这个矩形
+## 定位 —— 按视口算就会飘到画面外的空白里，而且屏幕越大飘得越远。
+func _picture_rect() -> Rect2:
+	if not _has_view_host() or _canvas.x <= 0 or _canvas.y <= 0:
+		return Rect2(Vector2.ZERO, size)
+	var origin := _to_screen(Vector2.ZERO)
+	var far := _to_screen(Vector2(_canvas))
+	var box := Rect2(origin, far - origin)
+	# 极端倍率下可能退化成零面积：退回控件矩形，别让调用方除出 NaN。
+	if box.size.x < 2.0 or box.size.y < 2.0:
+		return Rect2(Vector2.ZERO, size)
+	return box
 
 ## 当前用于「屏幕平面」的相机基。
 ##
@@ -752,8 +787,8 @@ func _draw_axis_gizmo() -> void:
 	if _axis_screen.is_empty():
 		return
 	var origin := _axis_origin
-	draw_circle(origin, AXIS_GIZMO_R + 11.0, Color(0.04, 0.06, 0.09, 0.5))
-	draw_arc(origin, AXIS_GIZMO_R + 11.0, 0.0, TAU, 44, Color(0.52, 0.6, 0.7, 0.22), 1.0, true)
+	draw_circle(origin, AXIS_GIZMO_R + 8.0, Color(0.04, 0.06, 0.09, 0.38))
+	draw_arc(origin, AXIS_GIZMO_R + 8.0, 0.0, TAU, 40, Color(0.52, 0.6, 0.7, 0.20), 1.0, true)
 	# 从远到近画：朝画面里的先画，朝观众的压在最后 —— 这样三根轴有前后关系。
 	var keys := ["x", "y", "z"]
 	keys.sort_custom(func(a: String, b: String) -> bool:
@@ -1207,9 +1242,10 @@ func _drag_to(at: Vector2) -> void:
 				var dz := _world_along(pose, Vector3(0.0, 0.0, 1.0), delta_screen)
 				moved["position"] = Vector3(position.x, position.y, position.z + dz)
 			else:
-				# 沿「拖动轴」移动整层。3D 视角下轴是相机的 right/up，
-				# 于是屏幕平面里拖动可能同时改到 z —— 那正是「在空间里挪这张纸」。
-				moved["position"] = position + _screen_delta_to_world(pose, delta_screen)
+				# 在**合成平面**里移动整层：z 一动不动（见 `_screen_delta_to_world`）。
+				var plane := _screen_delta_to_world(pose, delta_screen)
+				moved["position"] = Vector3(position.x + plane.x, position.y + plane.y,
+					position.z)
 		"roll":
 			# 屏幕环：绕**视线**滚转。枢轴是锚点的投影 —— 与
 			# `rotation_about` 的旋转中心（图层锚点）同源，所以锚点在屏幕上不会漂。
@@ -1320,46 +1356,40 @@ func _screen_per_world(pose: Dictionary, axis: Vector3) -> Vector2:
 	return b - a
 
 
-## 拖动的两条世界轴。
+## 屏幕位移 → **合成平面**（世界 X/Y）里的位移。改的只有 position.x / position.y。
 ##
-##   平视（2D 图层，或 3D 图层但没开 3D 视角）→ 世界 X / Y。
-##     与参数面板上那两个数字一一对应，用户心里也是「左右、上下」。
-##   3D 视角下的 3D 图层 → 相机的 right / up（**屏幕平面**）。
+## 为什么**不**沿「屏幕平面」（相机的 right / up）：
+## 那样拖一层会顺带改它的 z。斜看 16° 时往右拖 100px，z 就会前后跑近 30px，
+## 层跟着近大远小地缩放 —— 手上明明是横着拖，画面却在变大小，而且越斜越明显。
+## 这不是「手感差一点」，是「拖动整个是错的」：AE 的查看器也把 3D 图层的拖动
+## 限制在合成平面内（想改深度用 Shift + 上下拖，或参数面板里的 Z）。
 ##
-## 为什么 3D 视角下不能继续用世界 X/Y：机位俯到接近头顶时，世界 X 在屏幕上被
-## 压成一个很短的向量，2×2 求解接近奇异 —— 手一抖图层就飞出去（实测 75° 俯仰下
-## 放大 4 倍、85° 下 11 倍）。屏幕平面对任何机位都不退化，而且「抓住它拖」
-## 本来就是用户的本意（AE 的 3D 视图也是这样）。
-func _drag_axes(pose: Dictionary) -> Array[Vector3]:
-	if not bool(pose.get("is_3d", false)) or view_camera.is_empty():
-		return [Vector3(1.0, 0.0, 0.0), Vector3(0.0, 1.0, 0.0)]
-	var basis := FxCamera.view_basis(view_camera)
-	return [basis["right"], basis["up"]]
-
-
-## 屏幕位移 → 世界位移。解一个 2×2 线性方程：屏幕 = J · 世界。
-##
-## 为什么能直接解：沿两条轴平移不改变锚点的深度（z 与倾角都没变），
-## 所以在锚点处「世界 → 屏幕」对这两个方向是**线性**的。J 由两条轴各探一次得到。
+## 代价：近乎贴着平面看（俯仰 85°）时，世界 X 在屏幕上被压成一条短线，
+## 求解会放大十几倍。放大倍数在这里设上限（`MAX_DRAG_GAIN`）——
+## 那种机位本来就「拖不动」，宁可慢一点，也不让层飞出画布。
+## 判据仍是「锚点跟着鼠标」：60° 俯仰下仍然精确 1:1（见 test_fx_gizmo_geometry）。
 func _screen_delta_to_world(pose: Dictionary, delta_screen: Vector2) -> Vector3:
-	var axes := _drag_axes(pose)
-	var a := _screen_per_world(pose, axes[0])
-	var b := _screen_per_world(pose, axes[1])
+	var a := _screen_per_world(pose, Vector3(1.0, 0.0, 0.0))
+	var b := _screen_per_world(pose, Vector3(0.0, 1.0, 0.0))
 	var det := a.x * b.y - a.y * b.x
-	if absf(det) < 1e-6:
-		# 退化（两条轴在屏幕上重合）：退回画布像素口径，至少不会跳。
-		var flat := _screen_to_canvas(_start_mouse + delta_screen) - _screen_to_canvas(_start_mouse)
-		return Vector3(flat.x, flat.y, 0.0)
+	var naive := _screen_to_canvas(_start_mouse + delta_screen) - _screen_to_canvas(_start_mouse)
+	if absf(det) < 1e-7:
+		# 平面正对视线（世界 X/Y 在屏幕上退化成一条线）：退回画布像素口径，至少不会跳。
+		return Vector3(naive.x, naive.y, 0.0)
 	var ca := (delta_screen.x * b.y - delta_screen.y * b.x) / det
 	var cb := (a.x * delta_screen.y - a.y * delta_screen.x) / det
-	return axes[0] * ca + axes[1] * cb
+	var gain := Vector2(ca, cb).length() / maxf(0.001, naive.length())
+	if gain > MAX_DRAG_GAIN:
+		var k := MAX_DRAG_GAIN / gain
+		ca *= k
+		cb *= k
+	return Vector3(ca, cb, 0.0)
 
 
-## 「改了锚点之后，画面被挪走了多少」（画布像素）。锚点不跳画面关着时才用得上。
 ## 屏幕位移在**某一根世界轴**上的分量（Z 推拉 / Shift 轴约束用它）。
 ##
-## 与 `_screen_delta_to_world` 的分工：那个把位移**分解到两条轴**上（跟手移动），
-## 这个只沿一根轴取投影（轴约束）。两者用的是同一把尺子
+## 与 `_screen_delta_to_world` 的分工：那个解一个 2×2 方程、把位移落到合成平面里
+## （跟手移动），这个只沿一根轴取投影（轴约束）。两者用的是同一把尺子
 ## `_screen_per_world`（世界 +1 在屏幕上有多长）。
 func _world_along(pose: Dictionary, axis: Vector3, delta_screen: Vector2) -> float:
 	var per := _screen_per_world(pose, axis)

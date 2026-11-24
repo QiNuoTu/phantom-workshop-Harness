@@ -674,9 +674,19 @@ func _test_drag_extreme_camera() -> void:
 	_press(center, true)
 	_check(gizmo._drag_mode == "move", "极端机位下按内部进入移动（%s）" % gizmo._drag_mode)
 	_motion(center + delta)
-	_check(gizmo._anchor_screen.distance_to(anchor_before + delta) <= 1.5,
-		"极端机位下锚点标记仍跟手（偏 %.2f px）"
-			% gizmo._anchor_screen.distance_to(anchor_before + delta))
+	# **判据变了**：3D 视角下的拖动落在**合成平面**里（z 不动），
+	# 所以它不再精确跟手 —— 俯仰 60° 时往右拖，层同时在往前/后走，
+	# 透视会让屏幕位移略小于鼠标（这正是 AE 的行为）。
+	# 这里只判三件事：方向对、幅度同量级、**z 一个字节都没变**。
+	var moved_anchor: Vector2 = gizmo._anchor_screen - anchor_before
+	_check(moved_anchor.x > 8.0 and moved_anchor.y < 0.0,
+		"极端机位下方向正确（%s）" % str(moved_anchor))
+	_check(moved_anchor.length() > delta.length() * 0.4 \
+		and moved_anchor.length() < delta.length() * 2.0,
+		"极端机位下幅度同量级（鼠标 %.1f px / 锚点 %.1f px）"
+			% [delta.length(), moved_anchor.length()])
+	var kept_z := _layer_pos("n_front").z
+	_check(absf(kept_z - 30.0) < 0.01, "极端机位下拖动不改深度 z（%.3f）" % kept_z)
 	_press(center + delta, false)
 	# 拖完框还得和画面对得上（同一台机位）。
 	var got := PackedVector2Array()
@@ -754,8 +764,17 @@ func _test_tray_ring() -> void:
 	var far := 0.0
 	for corner in gizmo._corners:
 		far = maxf(far, corner.distance_to(gizmo._ring_center))
-	_check(absf(gizmo._ring_radius - (far + FxPreviewGizmo.RING_PAD)) < 0.01,
-		"小框时环贴着框外（r=%.1f，最远角 %.1f）" % [gizmo._ring_radius, far])
+	# 环要么贴着框外，要么被画面边界夹住 —— 两者都必须「整圈看得见」。
+	var picture := gizmo._picture_rect()
+	_check(gizmo._ring_radius >= far - 0.5,
+		"环半径盖住选框（r=%.1f，最远角 %.1f）" % [gizmo._ring_radius, far])
+	_check(gizmo._ring_radius <= far + FxPreviewGizmo.RING_PAD + 0.01,
+		"环不会过分远离选框（r=%.1f）" % gizmo._ring_radius)
+	var ring_inside := gizmo._ring_center.x - gizmo._ring_radius >= picture.position.x - 0.5 \
+		and gizmo._ring_center.x + gizmo._ring_radius <= picture.end.x + 0.5 \
+		and gizmo._ring_center.y - gizmo._ring_radius >= picture.position.y - 0.5 \
+		and gizmo._ring_center.y + gizmo._ring_radius <= picture.end.y + 0.5
+	_check(ring_inside, "环完整落在画面内（画面 %s）" % str(picture))
 	_check(gizmo._ring_center.distance_to(_anchor_screen()) < 0.01,
 		"环心 = 锚点的投影（旋转中心）")
 
@@ -787,13 +806,14 @@ func _test_tray_ring() -> void:
 	store.apply_param("n_front", "layer_scale", [3.0, 3.0, 1.0])
 	store.set_selection("n_front")
 	gizmo.refresh()
-	# 不变量：环**完整**落在视口内（圆心 ± 半径都在 [0, 视口]）。
+	# 不变量：环**完整**落在**画面**内（圆心 ± 半径都在画面矩形内）。
 	# 不复刻产品的夹紧公式 —— 那等于自己证明自己；判「画出来看不看得全」。
 	var c := gizmo._ring_center
 	var r := gizmo._ring_radius
-	_check(c.x - r >= -0.5 and c.x + r <= gizmo.size.x + 0.5
-		and c.y - r >= -0.5 and c.y + r <= gizmo.size.y + 0.5,
-		"大框时环完整落在视口内（圆心 %s r=%.1f 视口 %s）" % [str(c), r, str(gizmo.size)])
+	var frame := gizmo._picture_rect()
+	_check(c.x - r >= frame.position.x - 0.5 and c.x + r <= frame.end.x + 0.5
+		and c.y - r >= frame.position.y - 0.5 and c.y + r <= frame.end.y + 0.5,
+		"大框时环完整落在画面内（圆心 %s r=%.1f 画面 %s）" % [str(c), r, str(frame)])
 
 	# 平视时不出环（四个小圆点仍是自转手柄）；2D 图层也不出环。
 	gizmo.view_camera = {}
