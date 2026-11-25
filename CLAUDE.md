@@ -57,6 +57,9 @@ python tools/audit_project.py
 # 带显示：3D 视角下真实手势走一遍（左键拖层 / 右键环绕 / 滚轮推拉），打印状态变化
 "$GODOT" --path . --script res://tests/_probe_3d_input.gd
 
+# 带显示：只留一个 layer_3d 层，滚轮在画面左下角滚 3 格，截图 + 打印锚点漂移
+"$GODOT" --path . --script res://tests/_probe_layer3d_shot.gd
+
 # 带显示：3D 视角下选 2D 图层，截图看选框有没有贴住内容
 "$GODOT" --path . --script res://tests/_probe_2d_in_3d.gd
 
@@ -128,7 +131,7 @@ python tools/audit_project.py
 
 ---
 
-## 必须先知道的 73 条不变量（编号 18/19 各有一处重复，第二处记作 18b/19b）
+## 必须先知道的 75 条不变量（编号 18/19 各有一处重复，第二处记作 18b/19b）
 
 1. **基座零插件类名。** `scripts/graph/**` 不许出现 `FxRenderService` / `FxFrameCache` /
    `FxGraphDoc` / `FxCatalog` 等。
@@ -462,6 +465,17 @@ python tools/audit_project.py
     打开的层调投影器，2D 层只做仿射（AE 同）。`project_layer` 若对 2D 层用传进来的
     相机，选框就会是斜的、画面是正的，拖动还按斜矩阵换算（实测偏 47 px）。
     `project_layer` 对非 3D 位姿一律换成 `default_camera()`，与渲染侧同源。
+
+74. **滚轮缩放必须以「光标下的那个点」为锚。** 以兴趣点（通常就是合成中心）为锚，
+    滚轮一动画面就从中心往外胀，光标下那一层反而跑掉；2D 的 `zoom_at` 一直是光标锚定的，
+    3D 不锚定就是「同一个滚轮两种手感」。
+    做法：`T' = P + (T − P)·d'/d`（等价于整台机位以 P 为中心等比缩放，P 的投影不动）。
+    P 由 `gizmo.world_at()` 反算，**不能**把视口位置当线性 uv 用 ——
+    斜看时两者差 40 px（实测）。反算走「帧内像素 → 投影矩阵求逆 → 源 uv → 世界」。
+75. **暂停时的 3D 重算走精确档，只有播放期降草稿。** 草稿档在「暂停看细节」里
+    没有意义，却会让人以为「暂停和播放不是一个画面」。`_request_view3d(exact)` 内部
+    已经按 `render.playing` 降档，所以调用方一律传 `true`。诊断计数在
+    `view3d_exact_runs`（断言就是看它在暂停时增长）。
 
 ## 测试纪律
 

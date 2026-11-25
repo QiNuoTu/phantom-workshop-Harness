@@ -112,6 +112,7 @@ func _run() -> void:
 	await _test_view3d()
 	await _test_z_handle()
 	await _test_view3d_camera()
+	await _test_layer3d_param_in_view()
 	await _test_playback_resume()
 	await _test_playback_3d()
 	await _test_orbit_reuse()
@@ -634,6 +635,49 @@ func _test_view3d_camera() -> void:
 			"聚焦把兴趣点移到选中层（%s）" % str(preview._view3d_target))
 	_check(preview._view3d_distance > 0.0 and preview._view3d_distance < focal,
 		"聚焦把机位拉近（%.1f < 焦距 %.1f）" % [preview._view3d_distance, focal])
+	# ---- 5.5 滚轮以**光标下的那个点**为中心（2D 的 zoom_at 一直是这么做的）
+	#
+	# 不锚定时，滚轮以兴趣点（合成中心）缩放：画面从中心往外胀，光标下的那一层
+	# 反而跑掉。判据只有一条：缩放前后，**那个点还在原处**。
+	preview.set_view3d(true)
+	preview.reset_view3d()
+	preview._view3d_yaw = 34.0
+	preview._view3d_pitch = 21.0
+	preview._publish_view_camera()
+	await _wait(2)
+	var probe_world := Vector3(62.0, -35.0, 0.0)
+	var screen_before := _world_screen(preview, probe_world)
+	var local_before: Vector2 = preview.gizmo._to_screen(screen_before)
+	var exact_before: int = preview.view3d_exact_runs
+	# 落点反算必须能回到原点（这是锚定缩放的前提，单独钉一条）
+	_check((preview.gizmo.world_at(local_before) as Vector3).distance_to(probe_world) < 0.5,
+		"光标落点反算回到同一个世界点（%s）" % str(preview.gizmo.world_at(local_before)))
+	preview.dolly_view3d(1.0 / 1.35, local_before)
+	await _wait(2)
+	var local_after: Vector2 = preview.gizmo._to_screen(_world_screen(preview, probe_world))
+	_check(local_before.distance_to(local_after) <= 1.0,
+		"滚轮以光标为中心：那个点不动（偏 %.2f px）"
+			% local_before.distance_to(local_after))
+	# 反向也要成立（推远）。
+	var local_b2: Vector2 = preview.gizmo._to_screen(_world_screen(preview, probe_world))
+	preview.dolly_view3d(1.35, local_b2)
+	await _wait(2)
+	var local_a2: Vector2 = preview.gizmo._to_screen(_world_screen(preview, probe_world))
+	_check(local_b2.distance_to(local_a2) <= 1.0,
+		"推远同样以光标为中心（偏 %.2f px）" % local_b2.distance_to(local_a2))
+	# 暂停时滚轮之后那一帧是**精确档**：草稿档在「暂停看细节」里没意义，
+	# 还会让人以为「暂停和播放不是一个画面」。
+	# 等它真的算完：`_orbit_pending` 的节流间隔按实测耗时走（可能到 0.4s）。
+	for i in range(120):
+		await process_frame
+		if not preview._orbit_pending:
+			break
+	_check(preview.view3d_exact_runs > exact_before,
+		"暂停时滚轮之后那一帧走精确档（精确帧 %d → %d）"
+			% [exact_before, preview.view3d_exact_runs])
+	preview.reset_view3d()
+	await _wait(2)
+
 	# ---- 6. 轴指示器端点 → 正交视角（再点一次回默认）
 	preview.look_along("x")
 	await _wait(2)
@@ -651,6 +695,46 @@ func _test_view3d_camera() -> void:
 	preview.reset_view3d()
 	preview.set_view3d(false)
 	await _wait(4)
+
+
+## **layer_3d 的参数改动，在 3D 视角下必须立刻反映到画面上**。
+##
+## 这条是用户报的「layer_3d 的 3D 视角也一起修」的判据：判「屏幕上的那张图
+## 与同一机位、同一文档的**全量重算**逐字节一致」，而不是「看起来动了」。
+## 它同时守住两条路：改内容 → 平坦帧 → `_flat_frame_pending` → 3D 重投影；
+## 以及「暂停时必须给精确档」（否则那条路会一直停在草稿）。
+func _test_layer3d_param_in_view() -> void:
+	print("-- layer_3d 参数 → 3D 视角")
+	preview.set_view3d(true)
+	preview.reset_view3d()
+	await _select("pose_3d_tilt")
+	await _wait(8)
+	var node_id := "pose_3d_tilt"
+	var z0 := _layer_pos(node_id).z
+	store.apply_param(node_id, "layer_position", [12.0, 6.0, z0 + 26.0])
+	# 等它算完：判据是「屏幕那张图 == 该机位全量」，最多等 3 秒。
+	var got: Image = null
+	var want: Image = null
+	for i in range(180):
+		await process_frame
+		if preview._shown == null or preview._orbit_pending:
+			continue
+		got = preview._shown
+		var fresh: Variant = preview.render.call("render_once", -1.0, false, true,
+			{"camera_override": preview._view_camera()})
+		if fresh is Image:
+			want = fresh
+			if _diff(got, want) == 0:
+				break
+	_check(got != null and want != null, "3D 视角下改 layer_3d 参数后出图")
+	if got != null and want != null:
+		_check(_diff(got, want) == 0,
+			"改 layer_3d 的参数后：屏幕 == 该机位全量（差异 %d 字节）" % _diff(got, want))
+	_check(absf(_layer_pos(node_id).z - (z0 + 26.0)) < 0.01,
+		"参数确实改了（z %.1f → %.1f）" % [z0, _layer_pos(node_id).z])
+	store.apply_param(node_id, "layer_position", [12.0, 6.0, z0])
+	preview.reset_view3d()
+	await _wait(6)
 
 
 func _wheel(button: int, at: Vector2) -> InputEventMouseButton:
@@ -674,6 +758,13 @@ func _mm_event(at: Vector2, relative: Vector2) -> InputEventMouseMotion:
 	mm.position = at
 	mm.relative = relative
 	return mm
+
+
+## 世界点 → **画布像素**（不是视口像素）：锚定的判据在画布口径上更直观。
+func _world_screen(panel: FxPreviewPanel, world: Vector3) -> Vector2:
+	var got: Dictionary = FxCamera.project_world(panel._view_camera(),
+		panel._doc_canvas(), world)
+	return got.get("screen", Vector2.ZERO)
 
 
 func _screen_x(panel: FxPreviewPanel, world: Vector3) -> float:

@@ -94,6 +94,9 @@ var _play_3d_interval: float = 0.25
 var _play_3d_hz: float = 0.0
 ## 播放期一共重投影了几次（诊断与测试读它）。
 var _play_3d_runs: int = 0
+## 3D 视角下算过多少张**精确帧**（诊断与断言用）。
+## 暂停时它应当持续增长（滚轮/环绕之后给的就是精确帧），播放期不增长（降草稿）。
+var view3d_exact_runs: int = 0
 ## 图层图集：上一张 3D 帧里每个图层节点的「未投影原图」。
 ##
 ## 只在「同一时刻、同一份文档」内有效 —— 换时间就要重采集，因为图画内容变了。
@@ -493,13 +496,28 @@ func orbit_by(relative: Vector2, dolly: float = 0.0) -> void:
 ## 距离按**焦距的倍数**夹住：0.12×（贴脸看细节）到 12×（看整张图及其周围）。
 ## 夹的是像素距离，不是视场角 —— 改 fov 会改变透视强度，
 ## 而那与「相机后退」是两件事，用户不该在查看器里意外改掉透视。
-func dolly_view3d(factor: float) -> void:
+##
+## `at` = 光标位置（视口坐标）。给了就以**光标下的那个点**为中心缩放：
+## 把整台机位绕它做等比缩放（`T' = P + (T − P)·d'/d`），那个点的投影**一点都不动**。
+## 推导很短：机位 E = T + dir·d，换完之后 E' = P + (E − P)·(d'/d)，
+## 也就是「整台机位以 P 为中心缩放了 d'/d」—— 透视里的相似变换不改变投影位置。
+##
+## 为什么必须做：以兴趣点（通常就是合成中心）为中心缩放，滚轮一动，
+## 画面内容就从中心往外「胀」，光标下的那一层反而跑掉了。2D 的 `zoom_at`
+## 一直是光标锚定的，3D 这边不锚定就是「同一个滚轮两种手感」。
+func dolly_view3d(factor: float, at: Variant = null) -> void:
 	if not _view3d_on or factor <= 0.0:
 		return
 	var canvas := _doc_canvas()
 	var focal := maxf(1.0, FxCamera.auto_distance(FxCamera.DEFAULT_FOV, canvas))
 	var base := maxf(1.0, _view3d_distance)
-	_view3d_distance = clampf(base * factor, focal * 0.12, focal * 12.0)
+	var target := clampf(base * factor, focal * 0.12, focal * 12.0)
+	if absf(target - base) > 0.001 and at is Vector2 and gizmo != null:
+		var anchor: Variant = gizmo.call("world_at", at as Vector2)
+		if anchor is Vector3:
+			_view3d_target = (anchor as Vector3) \
+				+ (_view3d_target - (anchor as Vector3)) * (target / base)
+	_view3d_distance = target
 	_sync_view3d_hud()
 	_publish_view_camera()
 	_orbit_pending = true
@@ -622,6 +640,8 @@ func _run_view3d(exact: bool) -> int:
 		_bag_stamp = _stamp_now()
 	var cost := Time.get_ticks_msec() - started
 	_view3d_ms = float(cost)
+	if exact and image is Image:
+		view3d_exact_runs += 1
 	if image is Image:
 		_show_image(image as Image)
 		_update_info((image as Image).get_size(), render.last_stats())
@@ -937,14 +957,14 @@ func handle_preview_input(event: InputEvent) -> bool:
 					# 放大像素在 3D 里是错的：透视一点没变，只是图变大了 ——
 					# 用户会读成「缩放不生效 / 一缩放框就和画面对不上」。
 					if _view3d_on:
-						dolly_view3d(1.0 / DOLLY_STEP)
+						dolly_view3d(1.0 / DOLLY_STEP, mb.position)
 					else:
 						zoom_at(mb.position, ZOOM_STEP)
 				return true
 			MOUSE_BUTTON_WHEEL_DOWN:
 				if mb.pressed:
 					if _view3d_on:
-						dolly_view3d(DOLLY_STEP)
+						dolly_view3d(DOLLY_STEP, mb.position)
 					else:
 						zoom_at(mb.position, 1.0 / ZOOM_STEP)
 				return true
@@ -1140,7 +1160,10 @@ func _process(delta: float) -> void:
 		if _orbit_wait <= 0.0:
 			_orbit_pending = false
 			_orbit_wait = clampf(_view3d_ms / 1000.0, 0.04, 0.4)
-			_request_view3d(false)
+			# **暂停时给精确帧**：草稿档在「暂停看细节」这个场景里没有意义，
+			# 而它会让人以为「暂停和播放不是一个画面」。播放期仍降草稿
+			# （`_request_view3d` 里 `exact and not playing` 会自己降）。
+			_request_view3d(true)
 	# 常规通道刚推来一张平坦帧（改参数 / 换帧）：3D 视角下换成同机位的重投影。
 	# 等一帧再做，避免和同一次 `_process` 里的拖动求值抢主线程。
 	if _flat_frame_pending and not _orbit_pending:
@@ -1148,7 +1171,7 @@ func _process(delta: float) -> void:
 		# 播放期间不吃这一位：播放器每帧都会推平坦帧，这里跟着算就等于每帧
 		# 一次全图重投影（130ms × 30 = 卡死）。播放期的重投影由下面的 tick 负责。
 		if _view3d_on and (render == null or not render.playing):
-			_request_view3d(false)
+			_request_view3d(true)
 	# 播放期间：按实测成本低频率重投影，让 3D 视角一直是**对的**画面。
 	if _view3d_on and render != null and render.playing:
 		_tick_playback_3d()

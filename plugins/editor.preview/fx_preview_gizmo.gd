@@ -725,6 +725,57 @@ func _update_tray_geometry() -> void:
 		_has_ring = true
 
 
+## 视口里的一个点，落在**合成平面**（z=0）上的世界坐标。滚动缩放要以它为中心。
+##
+## 为什么不能拿 `screen_to_canvas()` 顶替：那个换算假设「正对着看」（画布矩形与
+## 屏幕矩形线性对应）。3D 视角下相机是斜的，屏幕上一点对应的射线打到 z=0 平面的
+## 落点与那个线性换算差得很远 —— 以它为锚点缩放，被缩的东西会「跑」，正是
+## 「滚轮缩放是错的」那种手感。
+##
+## 做法：拿一个**3D 恒等位姿**（z=0 的正满画布矩形）问同一条投影管线，
+## 把它的逆作用在光标的归一化坐标上，就得到落点。与画面用的是同一台机位，
+## 不存在「两套换算各自漂」。
+func world_at(local: Vector2) -> Variant:
+	var picture := _picture_rect()
+	if picture.size.x < 2.0 or picture.size.y < 2.0:
+		return null
+	# 光标落在画面外（预览的黑边里）时，把落点夹回画面边界再反算：
+	# 不夹的话，射线会打到很远的平面上，`T' = P + (T−P)·k` 会把兴趣点拽走一大截 ——
+	# 表现为「滚轮一滚画面就跳」，而用户只是把鼠标放在了黑边上。
+	var inside := Vector2(
+		clampf(local.x, picture.position.x, picture.end.x),
+		clampf(local.y, picture.position.y, picture.end.y))
+	# 先在**帧内像素**口径上定位：画面矩形 ↔ 画布是线性对应的（同一张图被拉伸）。
+	var px := (inside - picture.position) / picture.size \
+		* Vector2(float(_canvas.x), float(_canvas.y))
+	var forward := _forward_matrix(_plane_pose())
+	if forward.is_empty():
+		return null
+	# 再问「这个帧内像素是**源 uv** 的哪一点」—— 必须走投影的逆，
+	# **不能**把屏幕位置当线性 uv 用：斜看时两者差得很远（实测 world 差 40 px）。
+	var inverse := _mat3_inv(forward)
+	if inverse.is_empty():
+		return null
+	var uv := _apply(inverse, px)
+	if absf(uv.x) > 1e4 or absf(uv.y) > 1e4:
+		return null
+	# 满画布的平面上：uv 0..1 ↔ 世界 (−W/2..W/2, −H/2..H/2)。
+	return Vector3((uv.x - 0.5) * float(_canvas.x), (uv.y - 0.5) * float(_canvas.y), 0.0)
+
+
+## 合成平面（z=0）上「正满画布」的一个 3D 位姿：只用来问投影，不落盘。
+##
+## 必须是 `is_3d = true`：2D 位姿按设计不吃相机（见 `project_layer`），
+## 拿它问出来的会是恒等矩阵 —— 斜看时落点全错。
+func _plane_pose() -> Dictionary:
+	return {
+		"is_3d": true, "follow": true,
+		"position": Vector3.ZERO, "rotation": Vector3.ZERO, "scale": Vector3.ONE,
+		"anchor": Vector3(0.5, 0.5, 0.0), "anchor_preset": "center",
+		"opacity": 1.0, "sampling": 1, "canvas": _canvas,
+	}
+
+
 ## **画面矩形**（合成图在本控件里的位置与尺寸，控件局部坐标）。
 ##
 ## 它与控件矩形不是一回事：控件铺满整个预览视口，而合成图按「适应/倍率」

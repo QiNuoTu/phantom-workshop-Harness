@@ -501,7 +501,14 @@ func _test_threaded_render() -> void:
 	var image: Image = service.call("last_image")
 	_check(image != null and image.get_width() == FxGraphDoc.canvas(shell.store.doc).x,
 		"线程求出的帧是全分辨率（没有降采样）")
+	# 参数表与「帧上屏」不是同一个瞬间的事：`rendered` 一到不代表 `node_params`
+	# 已经落到服务上（并行回归里工作线程的交回顺序会变）。等墙钟，别赌顺序 ——
+	# 前面那条「等帧」已经踩过一次同样的坑。
 	var params: Dictionary = service.call("last_node_params")
+	var params_deadline := Time.get_ticks_msec() + 4000
+	while params.is_empty() and Time.get_ticks_msec() < params_deadline:
+		await process_frame
+		params = service.call("last_node_params")
 	_check(not params.is_empty(), "线程路径同样回传每节点解析后的参数")
 	_check(got_preview[0], "节点预览也在工作线程算好后回到界面")
 	# 关掉线程 → 回落主线程同步求帧，行为一致
