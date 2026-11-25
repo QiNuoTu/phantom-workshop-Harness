@@ -83,6 +83,10 @@ var _orbit_wait: float = 0.0
 var _flat_frame_pending: bool = false
 ## 上一次 3D 求值花了多久：视角越转越贵时自动降频，别把界面卡死。
 var _view3d_ms: float = 0.0
+## 参考网格（3D 视角的地面）。由控制柄算好、交到这里画 —— 必须画在画面**下面**。
+var _grid_back: Control
+var _grid_lines := PackedVector2Array()
+var _grid_axes := PackedVector2Array()
 ## 播放期间的 3D 重投影节流（按**墙钟**，不按帧数）。
 ##
 ## 为什么不用帧计数：播放器一帧的真实耗时从 2ms（缓存命中）到 130ms（现场求值）
@@ -253,6 +257,15 @@ func _build() -> void:
 	checker.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stage.add_child(checker)
 
+	# 参考网格挂在**图像下面**（checker 之上、画面之下）：它是「地面」，
+	# 必须被画面挡住。挂在覆盖层（gizmo）里最先画也没用 —— 那个控件整块在
+	# 画面之上，网格会盖在图层内容上：斜看时图像上浮着一层线，看着就是「画坏了」。
+	_grid_back = Control.new()
+	_grid_back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_grid_back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_grid_back.draw.connect(_draw_grid_back)
+	stage.add_child(_grid_back)
+
 	preview_rect = TextureRect.new()
 	# 位置与尺寸完全由视图状态算：缩小/放大/平移都是同一个公式，
 	# 不再靠 stretch_mode 的「适应/1:1」两档（那样没法自由缩放，也没法平移）。
@@ -384,6 +397,24 @@ func set_view3d(on: bool) -> void:
 			render.request_render()
 
 
+## 控制柄算完网格后交过来（同一套视口坐标，直接画）。
+## 空数组 = 收起网格（关掉 3D 视角 / 没选中层）。
+func set_grid(lines: PackedVector2Array, axes: PackedVector2Array) -> void:
+	_grid_lines = lines
+	_grid_axes = axes
+	if _grid_back != null:
+		_grid_back.queue_redraw()
+
+
+func _draw_grid_back() -> void:
+	if _grid_back == null:
+		return
+	if not _grid_lines.is_empty():
+		_grid_back.draw_multiline(_grid_lines, Color(0.55, 0.62, 0.72, 0.10), 1.0)
+	if not _grid_axes.is_empty():
+		_grid_back.draw_multiline(_grid_axes, Color(0.55, 0.62, 0.72, 0.26), 1.0)
+
+
 func view3d_active() -> bool:
 	return _view3d_on
 
@@ -467,14 +498,21 @@ func _fit_distance(fov: float, canvas: Vector2i) -> float:
 	return dist
 
 
-## 绕「兴趣点」环绕：**画面跟着手指走**（抓住画面拖的手感）。
+## 绕「兴趣点」环绕：**相机跟着手走**（AE / Maya 的轨道手感）。
 ##
-## 符号是实测定的，不是推的 —— 这一件事最容易「想对了做反了」，而且不会报错，
-## 只会被描述成「3D 视角不直观」。判据只有一条：拖动之后，
-## **原来在画面右上方的那个点，应该继续往右/往下走**。
-##   · 右拖 → yaw 增：绕到目标右侧，画面上偏右的点继续向右（实测 146 → 150 px）；
-##   · 下拖 → pitch 减：镜头压低，画面上偏下的点继续向下。
-## `test_fx_preview_interaction` 的「环绕跟手」两条断言把这两个方向钉住了。
+## 方向是这一节唯一容易搞反、而且不会报错的事 —— 反了只会被描述成
+## 「相机的控制不直观 / 视口和画面反了」。所以先把口径写死在这里：
+##
+##   · 右拖 → 相机绕到右侧 → **画面往左走**；
+##   · 下拖 → 相机降低 → **画面往上走**（近的下边缘退回去）。
+##
+## 也就是画面朝**手指的反方向**移动 —— 这是「转相机」，不是「抓纸」。
+## 图层自己的托盘翻转（Alt + 拖）是「抓纸」：那张纸跟着手转。两种模型故意不同，
+## 因为一个是动相机、一个是动对象。
+##
+## 判据写在 `test_fx_preview_interaction` 里，用的是**合成四角**（左右缘 / 上下缘），
+## 不是某一个点：整幅合成在斜看时，中心点的位移会被透视缩放抵消（实测不到 1 px），
+## 拿它当判据会得出「方向对」的假结论。
 ##
 ## 这里**只改角度、不立刻求值**：鼠标事件一秒几十个，每次都同步算一帧
 ## （测试工程上百毫秒）会让界面彻底卡住。真正的求值在 `_process` 里按实测耗时
@@ -482,8 +520,8 @@ func _fit_distance(fov: float, canvas: Vector2i) -> float:
 func orbit_by(relative: Vector2, dolly: float = 0.0) -> void:
 	if not _view3d_on:
 		return
-	_view3d_yaw = fmod(_view3d_yaw + relative.x * ORBIT_DEG_PER_PX, 360.0)
-	_view3d_pitch = clampf(_view3d_pitch - relative.y * ORBIT_DEG_PER_PX, -85.0, 85.0)
+	_view3d_yaw = fmod(_view3d_yaw - relative.x * ORBIT_DEG_PER_PX, 360.0)
+	_view3d_pitch = clampf(_view3d_pitch + relative.y * ORBIT_DEG_PER_PX, -85.0, 85.0)
 	if absf(dolly) > 0.0001:
 		dolly_view3d(1.0 + dolly * 0.01)
 	_sync_view3d_hud()
@@ -491,20 +529,6 @@ func orbit_by(relative: Vector2, dolly: float = 0.0) -> void:
 	_orbit_pending = true
 
 
-## 推拉（滚轮 / Shift+右键）。`factor < 1` 靠近，`> 1` 远离。
-##
-## 距离按**焦距的倍数**夹住：0.12×（贴脸看细节）到 12×（看整张图及其周围）。
-## 夹的是像素距离，不是视场角 —— 改 fov 会改变透视强度，
-## 而那与「相机后退」是两件事，用户不该在查看器里意外改掉透视。
-##
-## `at` = 光标位置（视口坐标）。给了就以**光标下的那个点**为中心缩放：
-## 把整台机位绕它做等比缩放（`T' = P + (T − P)·d'/d`），那个点的投影**一点都不动**。
-## 推导很短：机位 E = T + dir·d，换完之后 E' = P + (E − P)·(d'/d)，
-## 也就是「整台机位以 P 为中心缩放了 d'/d」—— 透视里的相似变换不改变投影位置。
-##
-## 为什么必须做：以兴趣点（通常就是合成中心）为中心缩放，滚轮一动，
-## 画面内容就从中心往外「胀」，光标下的那一层反而跑掉了。2D 的 `zoom_at`
-## 一直是光标锚定的，3D 这边不锚定就是「同一个滚轮两种手感」。
 func dolly_view3d(factor: float, at: Variant = null) -> void:
 	if not _view3d_on or factor <= 0.0:
 		return

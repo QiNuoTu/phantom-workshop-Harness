@@ -60,6 +60,9 @@ python tools/audit_project.py
 # 带显示：只留一个 layer_3d 层，滚轮在画面左下角滚 3 格，截图 + 打印锚点漂移
 "$GODOT" --path . --script res://tests/_probe_layer3d_shot.gd
 
+# 带显示：画面（红块 bbox）与覆盖层（preview_rect / _picture_rect / 选框）是否重合
+"$GODOT" --path . --script res://tests/_probe_rect_alignment.gd
+
 # 带显示：3D 视角下选 2D 图层，截图看选框有没有贴住内容
 "$GODOT" --path . --script res://tests/_probe_2d_in_3d.gd
 
@@ -131,7 +134,7 @@ python tools/audit_project.py
 
 ---
 
-## 必须先知道的 75 条不变量（编号 18/19 各有一处重复，第二处记作 18b/19b）
+## 必须先知道的 77 条不变量（编号 18/19 各有一处重复，第二处记作 18b/19b）
 
 1. **基座零插件类名。** `scripts/graph/**` 不许出现 `FxRenderService` / `FxFrameCache` /
    `FxGraphDoc` / `FxCatalog` 等。
@@ -476,6 +479,18 @@ python tools/audit_project.py
     没有意义，却会让人以为「暂停和播放不是一个画面」。`_request_view3d(exact)` 内部
     已经按 `render.playing` 降档，所以调用方一律传 `true`。诊断计数在
     `view3d_exact_runs`（断言就是看它在暂停时增长）。
+
+76. **环绕是「转相机」，不是「抓纸」：右拖 → 画面往左。** 方向判错不会报错，
+    只会被描述成「相机控制不直观 / 视口和画面反了」。判据必须用**合成四角**
+    （左右缘中点 / 下缘），不能用某一个世界点：整幅合成斜看时中心点的位移会被
+    透视缩放抵消到 1 px 以内，拿它当判据会得出**反的**结论（这条被写反过一次，
+    而当时的断言还「通过」）。
+    图层自己的托盘翻转（Alt + 拖）反过来是「抓纸」：那张纸跟着手转 —— 两种模型
+    故意不同，因为一个动相机、一个动对象。
+77. **覆盖层的绘制层级：网格在画面**下面**，选框/环/三轴在上面。**
+    控制柄控件整块挂在画面之上，所以在它的 `_draw()` 里画网格 = 网格盖在图层内容上
+    （斜看时图像浮着一层线，像画面坏了）。网格改由面板的 `_grid_back`（checker 与
+    preview_rect 之间）绘制，控制柄算好后 `set_grid()` 交过去。
 
 ## 测试纪律
 

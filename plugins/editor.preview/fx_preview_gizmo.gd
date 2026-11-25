@@ -223,6 +223,7 @@ func _clear() -> void:
 	_depth_dir = Vector2.ZERO
 	_grid_lines = PackedVector2Array()
 	_grid_axes = PackedVector2Array()
+	_push_grid()
 	_has_ring = false
 	_ring_radius = 0.0
 	# 轴指示器与选中无关：清框时重算一次，3D 视角下它要继续显示。
@@ -463,12 +464,9 @@ func _fitting() -> bool:
 # ================= 绘制 =================
 
 func _draw() -> void:
-	# 参考网格在**最底层**：它是「地面」，不该盖住选框和手柄。
-	# 只在 3D 视角下画 —— 平视时 z=0 平面正好铺满画布，网格只是一层脏东西。
-	if not _grid_lines.is_empty():
-		draw_multiline(_grid_lines, Color(0.55, 0.62, 0.72, 0.10), 1.0)
-	if not _grid_axes.is_empty():
-		draw_multiline(_grid_axes, Color(0.55, 0.62, 0.72, 0.26), 1.0)
+	# 参考网格不在这里画：本控件整块在画面**之上**，画在这儿网格会盖住图层内容
+	# （斜看时图像上浮着一层线，看着像「画面画坏了」）。它由面板的 `_grid_back`
+	# 画在图像下面，见 `set_grid()`。
 	if not _has_box or _corners.size() != 4:
 		# 框没了不等于什么都不画：轴指示器是「我现在从哪看」的唯一参考。
 		_draw_axis_gizmo()
@@ -543,10 +541,8 @@ func _draw_anchor(active: bool) -> void:
 func _build_grid() -> void:
 	_grid_lines = PackedVector2Array()
 	_grid_axes = PackedVector2Array()
-	_has_ring = false
-	_ring_radius = 0.0
-	_axis_screen = {}
 	if view_camera.is_empty() or _canvas.x <= 0 or _canvas.y <= 0:
+		_push_grid()
 		return
 	var step := maxf(6.0, float(_canvas.y) / 6.0)
 	# 范围取画布的 0.9 倍：网格比画面大一圈，转到侧面时仍看得出「地平面延伸出去」。
@@ -560,6 +556,13 @@ func _build_grid() -> void:
 	for k in range(-ny, ny + 1):
 		var y := float(k) * step
 		_append_grid(Vector3(-half_x, y, 0.0), Vector3(half_x, y, 0.0), k == 0)
+	_push_grid()
+
+
+## 把网格交给面板，画在**画面下面**（本控件整块在画面之上，画在这儿会盖住内容）。
+func _push_grid() -> void:
+	if _has_view_host() and view_host.has_method("set_grid"):
+		view_host.call("set_grid", _grid_lines, _grid_axes)
 
 
 func _append_grid(from_world: Vector3, to_world: Vector3, axis: bool) -> void:

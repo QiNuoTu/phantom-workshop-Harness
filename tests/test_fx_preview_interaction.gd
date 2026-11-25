@@ -599,30 +599,35 @@ func _test_view3d_camera() -> void:
 	_check(preview._view_pan.is_equal_approx(pan_before),
 		"3D 视角下中键不再平移 2D 视图（%s）" % str(preview._view_pan))
 
-	# ---- 4. 环绕跟手：拖右 → 画面上的点往右走
+	# ---- 4. 环绕方向：**相机跟手**（画面朝手指的反方向走）
+	#
+	# 判据用**合成四角**（左右缘 / 上下缘），不是某一个点：整幅合成斜看时，
+	# 中心点的位移会被透视缩放抵消（实测不到 1 px），拿它当判据会得出
+	# 「方向对」的假结论 —— 这正是这个方向被写反过一次、却一直「测试通过」的原因。
 	preview.reset_view3d()
 	preview._view3d_yaw = 0.0
 	preview._view3d_pitch = 0.0
 	preview._publish_view_camera()
 	await _wait(2)
-	# 探针点在**合成边界外一点**：离中心太近时，转角带来的位移会被
-	# 「近了所以变大」抵消掉（实测 1px 以内，判不出方向）。
-	var probe_point := Vector3(110.0, 0.0, 0.0)
-	var before_x := _screen_x(preview, probe_point)
+	var edges_before := _comp_edges(preview)
 	preview.orbit_by(Vector2(60.0, 0.0))
-	var after_x := _screen_x(preview, probe_point)
-	_check(after_x > before_x + 0.5,
-		"右拖 → 画面向右移（屏幕 x %.1f → %.1f）" % [before_x, after_x])
+	await _wait(2)
+	var edges_right := _comp_edges(preview)
+	_check(float(edges_right["cx"]) < float(edges_before["cx"]) - 0.5,
+		"右拖 → 画面往左（中心 x %.1f → %.1f）"
+			% [float(edges_before["cx"]), float(edges_right["cx"])])
 	preview.reset_view3d()
 	preview._view3d_yaw = 0.0
 	preview._view3d_pitch = 0.0
 	preview._publish_view_camera()
 	await _wait(2)
-	var before_y := _screen_y(preview, Vector3(0.0, 80.0, 0.0))
+	var edges_up0 := _comp_edges(preview)
 	preview.orbit_by(Vector2(0.0, 40.0))
-	var after_y := _screen_y(preview, Vector3(0.0, 80.0, 0.0))
-	_check(after_y > before_y + 0.5,
-		"下拖 → 画面向下移（屏幕 y %.1f → %.1f）" % [before_y, after_y])
+	await _wait(2)
+	var edges_down := _comp_edges(preview)
+	_check(float(edges_down["bottom"]) < float(edges_up0["bottom"]) - 0.5,
+		"下拖 → 画面往上（下缘 y %.1f → %.1f）"
+			% [float(edges_up0["bottom"]), float(edges_down["bottom"])])
 
 	# ---- 5. 聚焦：兴趣点挪到选中层的锚点，距离拉近
 	await _select("pose_2d")
@@ -758,6 +763,27 @@ func _mm_event(at: Vector2, relative: Vector2) -> InputEventMouseMotion:
 	mm.position = at
 	mm.relative = relative
 	return mm
+
+
+## 合成四角投影后的四条缘（画布像素）。环绕方向的判据用它。
+##
+## 返回 `{left, right, top, bottom, cx, cy}`：`cx` 是左右缘的中点，
+## `bottom` 是下缘中点的 y —— 这两个数就是「画面整体往哪走」。
+func _comp_edges(panel: FxPreviewPanel) -> Dictionary:
+	var canvas: Vector2i = panel._doc_canvas()
+	var half := Vector2(float(canvas.x), float(canvas.y)) * 0.5
+	var camera: Dictionary = panel._view_camera()
+	var corners: Array[Vector2] = []
+	for w in [Vector3(-half.x, -half.y, 0.0), Vector3(half.x, -half.y, 0.0),
+			Vector3(half.x, half.y, 0.0), Vector3(-half.x, half.y, 0.0)]:
+		var got: Dictionary = FxCamera.project_world(camera, canvas, w)
+		corners.append(got.get("screen", Vector2.ZERO))
+	var left := (corners[0].x + corners[3].x) * 0.5
+	var right := (corners[1].x + corners[2].x) * 0.5
+	var top := (corners[0].y + corners[1].y) * 0.5
+	var bottom := (corners[2].y + corners[3].y) * 0.5
+	return {"left": left, "right": right, "top": top, "bottom": bottom,
+		"cx": (left + right) * 0.5, "cy": (top + bottom) * 0.5}
 
 
 ## 世界点 → **画布像素**（不是视口像素）：锚定的判据在画布口径上更直观。
