@@ -57,6 +57,12 @@ python tools/audit_project.py
 # 带显示：3D 视角下真实手势走一遍（左键拖层 / 右键环绕 / 滚轮推拉），打印状态变化
 "$GODOT" --path . --script res://tests/_probe_3d_input.gd
 
+# 带显示：3D 视角下选 2D 图层，截图看选框有没有贴住内容
+"$GODOT" --path . --script res://tests/_probe_2d_in_3d.gd
+
+# 无头：真实工程上「图集重合成 vs 全量重算」逐字节对拍 + 复用等级明细 + 两条路耗时
+"$GODOT" --headless --path . --script res://tests/_probe_recompose_parity.gd
+
 # 带显示：在真实工程上验收（会占窗口，看起来像卡住是正常的）
 "$GODOT" --path . --script res://tests/runtime_accept_lookdev.gd
 ```
@@ -122,7 +128,7 @@ python tools/audit_project.py
 
 ---
 
-## 必须先知道的 71 条不变量（编号 18/19 各有一处重复，第二处记作 18b/19b）
+## 必须先知道的 73 条不变量（编号 18/19 各有一处重复，第二处记作 18b/19b）
 
 1. **基座零插件类名。** `scripts/graph/**` 不许出现 `FxRenderService` / `FxFrameCache` /
    `FxGraphDoc` / `FxCatalog` 等。
@@ -444,6 +450,18 @@ python tools/audit_project.py
     一大截空白里，环也会大得吓人。画面矩形 = `_picture_rect()`（画布四点映射），
     环半径夹在它内部，三轴贴在它右下角内缩。轴指示器还与「有没有选中」解耦：
     框转到侧面看不见时它仍要在，那时它才是唯一的方向参考。
+
+72. **图集里存的是「投影前」的图，复用必须再投影一次。** 采集点在图层包装器把
+    投影写回 `out["image"]` **之前**（`core.layer` 的 `_hook`），所以袋里每一张
+    都是原图。按复用等级 CLEAN 档「原样放进去」= 把这层自己的 2D 变换与机位投影
+    一起丢掉。表现极其阴险：**暂停错、播放对** —— 播放每帧图号不同、图集必然
+    miss，走的是全量重算；暂停走图集，于是画面与选框对不上、拖图层像没反应。
+    实测真实工程同一机位差 1915 个采样点（51 799 字节）。`test_fx_plate_reuse`
+    现在拿真实工程对拍「重合成 vs 全量」，必须逐字节为 0。
+73. **2D 图层不吃机位 —— 选框也不许吃。** `core.layer.apply` 只对 `layer_3d`
+    打开的层调投影器，2D 层只做仿射（AE 同）。`project_layer` 若对 2D 层用传进来的
+    相机，选框就会是斜的、画面是正的，拖动还按斜矩阵换算（实测偏 47 px）。
+    `project_layer` 对非 3D 位姿一律换成 `default_camera()`，与渲染侧同源。
 
 ## 测试纪律
 

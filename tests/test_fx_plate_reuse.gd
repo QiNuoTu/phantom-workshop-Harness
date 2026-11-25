@@ -37,6 +37,8 @@ func _initialize() -> void:
 	_test_capture()
 	_test_same_camera()
 	_test_other_camera()
+	_test_moved_2d_layer()
+	_test_real_project()
 	_test_reuse_kind()
 	_test_really_reused()
 	_test_empty_bag()
@@ -105,6 +107,72 @@ func _test_other_camera() -> void:
 	# 顺带确认这一组机位真的会改画面，否则上一条是空转。
 	_check(_diff(at_a, composed_b) > 0,
 		"换机位确实换了画面（差异 %d 字节）" % _diff(at_a, composed_b))
+
+
+# ================= 3.4 带 2D 变换的图层（图集里存的是**投影前**的图） =================
+
+## 最小复现：一层「只带 2D 位移/旋转/缩放」的图层。
+##
+## 图集的采集点在图层包装器把投影写回 `out["image"]` **之前**（见 core.layer 的 `_hook`），
+## 所以袋里每一张图都是**投影前**的原图。旧实现按 `reuse_kind` 的 CLEAN 档
+## 「原样放进去」，等于把这层自己的 2D 变换整段丢掉 —— 于是：
+##   · 暂停时（走图集这条路）画面与选框对不上、拖图层像没反应；
+##   · 播放时（每帧图号不同，图集必然 miss，走全量）一切正常。
+## 真实工程里这一条差 1915 个采样点，肉眼只觉得「3D 模式整个坏了」。
+func _test_moved_2d_layer() -> void:
+	var cam := _default_camera()
+	var bag: Dictionary = {}
+	var full := _run(_doc_moved(), cam, bag)
+	var again := _recompose(_doc_moved(), bag, cam)
+	_check(full != null and again != null, "带 2D 变换：两条路都出图")
+	var diff := _diff(full, again)
+	_check(diff == 0, "带 2D 变换：同机位重合成 == 全量（差异 %d 字节）" % diff)
+	# 换机位同样要对得上（2D 层不随机位变，但它自己的变换必须还在）。
+	var orbit := _orbit_camera()
+	var full_b := _run(_doc_moved(), orbit, {})
+	var composed_b := _recompose(_doc_moved(), bag, orbit)
+	_check(_diff(full_b, composed_b) == 0,
+		"带 2D 变换：换机位重合成 == 全量（差异 %d 字节）" % _diff(full_b, composed_b))
+
+
+## 同一个合成，但其中一层带 2D 位移 + 自转 + 缩放（不带 3D）。
+func _doc_moved() -> Dictionary:
+	var doc := _doc()
+	for node in doc["nodes"]:
+		var data: Dictionary = node
+		if String(data["id"]) == "bg":
+			data["params"] = {
+				"cell": 12, "color_a": "#101828", "color_b": "#243b53",
+				"layer_position": [14.0, -8.0], "layer_rotation": [0.0, 0.0, 12.0],
+				"layer_scale": [0.7, 0.7, 1.0],
+			}
+	return doc
+
+
+# ================= 3.45 真实工程：两条路必须逐字节一致 =================
+
+## 合成里同时有 2D 层、3D 层、子图、滤镜链 —— 只在小案例上对拍，
+## 漏掉的正是「某类节点在图集里被原样复用」这种错（真实工程实测差 1915 点）。
+func _test_real_project() -> void:
+	var path := "res://examples/demo/测试工程.fxgraph"
+	if not FileAccess.file_exists(path):
+		_check(false, "真实工程存在（%s）" % path)
+		return
+	var doc: Dictionary = FxGraphDoc.load_json(path)
+	var cam := _default_camera()
+	var bag: Dictionary = {}
+	var full := _run(doc, cam, bag)
+	_check(bag.size() >= 20, "真实工程采集到图层图集（%d 层）" % bag.size())
+	var again := _recompose(doc, bag, cam)
+	_check(full != null and again != null, "真实工程：两条路都出图")
+	_check(_diff(full, again) == 0,
+		"真实工程：同机位重合成 == 全量（差异 %d 字节）" % _diff(full, again))
+	var orbit := _orbit_camera()
+	var full_b := _run(doc, orbit, {})
+	var composed_b := _recompose(doc, bag, orbit)
+	_check(_diff(full_b, composed_b) == 0,
+		"真实工程：换机位重合成 == 全量（差异 %d 字节）" % _diff(full_b, composed_b))
+	_check(_diff(full, composed_b) > 0, "真实工程：换机位确实换了画面")
 
 
 # ================= 3.5 复用等级必须看整条上游链 =================

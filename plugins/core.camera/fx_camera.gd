@@ -168,6 +168,17 @@ static func project_layer(raw_pose: Variant, camera: Dictionary,
 		canvas: Vector2i, dst_size: Vector2i = Vector2i.ZERO) -> Dictionary:
 	var pose := normalize_pose(raw_pose)
 	var target := dst_size if dst_size.x > 0 and dst_size.y > 0 else canvas
+	# **2D 图层不吃相机。** 这条必须与 `core.layer` 的 `apply()` 严格一致：
+	# 那边只有 `layer_3d` 打开才走 `_project_3d`，关着就只做 2D 仿射
+	# （AE 同：2D 层永远正对观众，机位当它不存在）。
+	#
+	# 这里曾经用「传进来的相机」投 2D 层，于是 3D 视角下：
+	#   · 画面里的 2D 层是正的（渲染侧不看相机）；
+	#   · 选框却是斜的（这里看了相机）；
+	#   · 拖动还按斜的矩阵换算 —— 用户看到的就是「框和画面对不上、层会飘」。
+	# 用默认机位 = 恒等投影，2D 层的框就与像素同源了。
+	if not bool(pose["is_3d"]):
+		camera = default_camera(canvas)
 	var w := maxf(1.0, float(canvas.x))
 	var h := maxf(1.0, float(canvas.y))
 	var anchor: Vector3 = pose["anchor"]

@@ -1260,9 +1260,20 @@ func _reuse_kind_map(t: float) -> Dictionary:
 ## 把图层图集变成「预置结果表」：`{node_id: 与 _eval 同构的结果字典}`。
 ##
 ## 规则由 `kinds`（能力键 `layer.reuse_kind`）决定：
-##   · CLEAN —— 原样放进去（结果与机位无关，连投影都不用做）；
-##   · SELF  —— 把原图按当前机位的 `ctx` 重投影一次再放进去；
-##   · DIRTY —— **不放**（它的旧图里已经含着上游的投影，必须让执行器重算）。
+##   · CLEAN / SELF —— 都**必须**按当前位姿与机位重投影一次再放进去；
+##   · DIRTY       —— **不放**（它的旧图里已经含着上游的投影，必须让执行器重算）。
+##
+## **CLEAN 不是「原样放进去」**（0.1.14 之前是，那个错法很隐蔽）：
+## 图集的采集点在图层包装器把投影写回 `out["image"]` **之前**
+## （见 core.layer 的 `_hook`），所以袋里每一张图都是**投影前**的原图。
+## 原样放进去就等于把这层自己的 2D 变换与机位投影一起丢掉 ——
+## 于是在真实工程里表现为：
+##   · 暂停时（走到图集这条路）画面与选框对不上、拖图层像没反应；
+##   · 播放时（每帧图号不同，图集必然 miss，走全量）一切正常。
+## 实测：同一机位、同一时刻，真实工程两条路差 1915 个采样点。
+##
+## 重投影对「本来就没有变换」的层是零开销（`apply` 里 `is_identity` 直接原样返回），
+## 所以统一投影既正确也不慢。
 ##
 ## 这条规则是这整套复用里唯一容易写错的地方，所以抽成静态函数、让预览与测试
 ## 调同一份 —— 测试自己复刻一遍逻辑，两边迟早漂开，而漂开的表现是「换机位后
@@ -1285,13 +1296,13 @@ static func seeded_from_bag(ctx: FxEvalContext, bag: Dictionary, kinds: Dictiona
 		# 浅拷贝：端口结构原样保留（有节点会同时输出 image 与 value），
 		# 只把 image 换成按新机位重投影的那一张。
 		var seeded: Dictionary = (raw_result as Dictionary).duplicate(false)
-		if kind == REUSE_SELF_KIND:
-			var raw_image: Variant = seeded.get("image")
-			if handler.is_valid() and raw_image is Image:
-				var projected: Variant = handler.call(ctx, entry.get("params", {}),
-					raw_image)
-				if projected is Image:
-					seeded["image"] = projected
+		# **不分 CLEAN / SELF：一律重投影。** 袋里存的是投影前的图（见上面的说明），
+		# 原样复用会丢掉这层自己的变换与投影。
+		var raw_image: Variant = seeded.get("image")
+		if handler.is_valid() and raw_image is Image:
+			var projected: Variant = handler.call(ctx, entry.get("params", {}), raw_image)
+			if projected is Image:
+				seeded["image"] = projected
 		out[node_id] = seeded
 	return out
 

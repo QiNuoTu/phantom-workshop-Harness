@@ -133,6 +133,7 @@ func _run() -> void:
 	_test_drag_depth()
 	_test_drag_extreme_camera()
 	_test_rotate_in_3d_view()
+	_test_2d_layer_ignores_camera()
 	await _test_tray_ring()
 	# tumble 里有 `await process_frame`（等注入的 Alt 生效），所以必须 await 调用 ——
 	# 不然它挂起、后面的测试插队跑，断言数会悄悄少一截而「全部通过」。
@@ -739,6 +740,44 @@ func _test_rotate_in_3d_view() -> void:
 		"俯仰/偏航没被顺带改掉（%s）" % str(after))
 	gizmo.view_camera = {}
 	_reset("n_front")
+
+
+# ================= 2D 图层不吃机位 =================
+
+## 2D 图层（`layer_3d` 关）在 3D 视角下的选框，必须与平视时**一模一样**。
+##
+## 渲染侧的铁律是「2D 层不吃相机」（`core.layer.apply` 里只有 `layer_3d` 打开
+## 才走 `_project_3d`，AE 同）。选框若自己看了相机，就会：
+##   · 框是斜的、画面是正的 —— 「对不上」；
+##   · 拖动按斜矩阵换算 —— 「层会飘」。
+## 所以这里判的不是「差不多」，是**逐点相同**（≤0.01 px）。
+func _test_2d_layer_ignores_camera() -> void:
+	print("-- 2D 图层不吃机位")
+	_reset("n_back")
+	store.apply_param("n_back", "layer_position", [16.0, -10.0, 0.0])
+	store.apply_param("n_back", "layer_rotation", [0.0, 0.0, 18.0])
+	store.apply_param("n_back", "layer_scale", [0.8, 0.8, 1.0])
+	store.set_selection("n_back")
+	gizmo.view_camera = {}
+	gizmo.refresh()
+	var flat := gizmo._corners.duplicate()
+	_check(flat.size() == 4, "平视下画得出 2D 选框")
+	gizmo.view_camera = {
+		"position": [70.0, -46.0, 165.0], "target": [0.0, 0.0, 0.0],
+		"fov": FxCamera.DEFAULT_FOV, "ortho": false, "zoom": 1.0,
+	}
+	gizmo.refresh()
+	var worst := 0.0
+	for i in range(mini(flat.size(), gizmo._corners.size())):
+		worst = maxf(worst, flat[i].distance_to(gizmo._corners[i]))
+	_check(gizmo._corners.size() == 4 and worst <= 0.01,
+		"3D 视角下 2D 选框与平视逐点相同（最大偏 %.3f px）" % worst)
+	# 投影档位必须是仿射：透视档说明它还是看了相机。
+	var proj: Dictionary = gizmo._projection_of(gizmo._pose)
+	_check(String(proj.get("mode", "")) == "affine",
+		"2D 层的投影档 = affine（%s）" % String(proj.get("mode", "")))
+	gizmo.view_camera = {}
+	_reset("n_back")
 
 
 # ================= 托盘式旋转：屏幕环 =================
