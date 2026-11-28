@@ -19,6 +19,42 @@
 			"to_port": "image"
 		},
 		{
+			"from": "v3d_floor",
+			"from_port": "image",
+			"to": "v3d_floor_blur",
+			"to_port": "image"
+		},
+		{
+			"from": "v3d_floor_blur",
+			"from_port": "image",
+			"to": "v3d_floor_glow",
+			"to_port": "image"
+		},
+		{
+			"from": "v3d_floor_glow",
+			"from_port": "image",
+			"to": "v3d_floor_tint",
+			"to_port": "image"
+		},
+		{
+			"from": "v3d_floor_tint",
+			"from_port": "image",
+			"to": "prev_v3d_floor_tint",
+			"to_port": "image"
+		},
+		{
+			"from": "v3d_near_card",
+			"from_port": "image",
+			"to": "prev_v3d_near_card",
+			"to_port": "image"
+		},
+		{
+			"from": "v3d_far_card",
+			"from_port": "image",
+			"to": "prev_v3d_far_card",
+			"to_port": "image"
+		},
+		{
 			"from": "gen_noise",
 			"from_port": "image",
 			"to": "gen_ramp",
@@ -1468,6 +1504,27 @@
 		{
 			"id": "sec_2",
 			"nodes": [
+				"v3d_floor",
+				"v3d_floor_blur",
+				"v3d_floor_glow",
+				"v3d_floor_tint",
+				"v3d_near_card",
+				"v3d_far_card",
+				"prev_v3d_floor_tint",
+				"prev_v3d_near_card",
+				"prev_v3d_far_card"
+			],
+			"rect": [
+				100.0,
+				3900.0,
+				1890.0,
+				676.0
+			],
+			"title": "⑯ 3D 视角（机位跟随测试台）"
+		},
+		{
+			"id": "sec_3",
+			"nodes": [
 				"gen_grad",
 				"gen_stars",
 				"gen_noise",
@@ -1487,7 +1544,7 @@
 			"title": "③ 生成器：无输入的图从哪来"
 		},
 		{
-			"id": "sec_3",
+			"id": "sec_4",
 			"nodes": [
 				"flt_blur",
 				"flt_invert",
@@ -1512,7 +1569,7 @@
 			"title": "④ 滤镜与合成"
 		},
 		{
-			"id": "sec_4",
+			"id": "sec_5",
 			"nodes": [
 				"col_hue",
 				"col_duo",
@@ -1538,7 +1595,7 @@
 			"title": "⑤ 调色与风格化"
 		},
 		{
-			"id": "sec_5",
+			"id": "sec_6",
 			"nodes": [
 				"key_green",
 				"key_subject",
@@ -1566,7 +1623,7 @@
 			"title": "⑥ 抠像与通道"
 		},
 		{
-			"id": "sec_6",
+			"id": "sec_7",
 			"nodes": [
 				"dst_wave",
 				"dst_swirl",
@@ -1585,7 +1642,7 @@
 			"title": "⑦ 变形（fx.distort）"
 		},
 		{
-			"id": "sec_7",
+			"id": "sec_8",
 			"nodes": [
 				"sop_a_ring",
 				"sop_a_petal",
@@ -1639,7 +1696,7 @@
 			"title": "⑧ 程序化几何（SOP，25 节点）"
 		},
 		{
-			"id": "sec_8",
+			"id": "sec_9",
 			"nodes": [
 				"px_mosaic",
 				"px_dither",
@@ -1671,7 +1728,7 @@
 			"title": "⑨ 像素族（像素画 / 像素操作 / 像素合成）"
 		},
 		{
-			"id": "sec_9",
+			"id": "sec_10",
 			"nodes": [
 				"en_plasma",
 				"prev_en_plasma",
@@ -1695,7 +1752,7 @@
 			"title": "⑩ 能量族（fx.energy，6 节点）"
 		},
 		{
-			"id": "sec_10",
+			"id": "sec_11",
 			"nodes": [
 				"atm_glow",
 				"atm_halo",
@@ -1741,7 +1798,7 @@
 			"title": "⑪ 氛围 / 后期 / 故障"
 		},
 		{
-			"id": "sec_11",
+			"id": "sec_12",
 			"nodes": [
 				"drv_osc",
 				"drv_hue",
@@ -1777,7 +1834,7 @@
 			"title": "⑫ 驱动与动画（anim / math / logic / graph）"
 		},
 		{
-			"id": "sec_12",
+			"id": "sec_13",
 			"nodes": [
 				"fl_branch",
 				"fl_seq",
@@ -1800,7 +1857,7 @@
 			"title": "⑬ 流程与导出（run 全关）"
 		},
 		{
-			"id": "sec_13",
+			"id": "sec_14",
 			"nodes": [
 				"sub_ring",
 				"prev_sub_ring"
@@ -1814,7 +1871,7 @@
 			"title": "⑭ 子图（边界：进强度 / 出进度）"
 		},
 		{
-			"id": "sec_14",
+			"id": "sec_15",
 			"nodes": [
 				"comp"
 			],
@@ -1827,7 +1884,7 @@
 			"title": "主干：合成输出（打开工程看到的就是它）"
 		},
 		{
-			"id": "sec_15",
+			"id": "sec_16",
 			"nodes": [
 				"tour_camera_orbit",
 				"tour_image_stage3d",
@@ -2191,6 +2248,175 @@
 			"pos": [
 				-640.0,
 				940.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "v3d_floor",
+			"params": {
+				"cell": 10,
+				"color_a": "#0a1226",
+				"color_b": "#25406e",
+				"layer_3d": true,
+				"layer_position": [
+					0.0,
+					34.0,
+					-26.0
+				],
+				"layer_rotation": [
+					72.0,
+					0.0,
+					0.0
+				],
+				"layer_scale": [
+					1.6,
+					1.6,
+					1.0
+				]
+			},
+			"pos": [
+				140.0,
+				3960.0
+			],
+			"type": "image.checker"
+		},
+		{
+			"collapsed": false,
+			"id": "v3d_floor_blur",
+			"params": {
+				"radius": 2
+			},
+			"pos": [
+				480.0,
+				3960.0
+			],
+			"type": "image.blur"
+		},
+		{
+			"collapsed": false,
+			"id": "v3d_floor_glow",
+			"params": {
+				"amount": 0.6,
+				"radius": 4,
+				"threshold": 0.4
+			},
+			"pos": [
+				820.0,
+				3960.0
+			],
+			"type": "image.bloom"
+		},
+		{
+			"collapsed": false,
+			"id": "v3d_floor_tint",
+			"params": {
+				"amount": 0.3,
+				"color": "#6ea8ff",
+				"preserve_luma": true
+			},
+			"pos": [
+				1160.0,
+				3960.0
+			],
+			"type": "image.tint"
+		},
+		{
+			"collapsed": false,
+			"id": "v3d_near_card",
+			"params": {
+				"angle": 30.0,
+				"color_a": "#ff9a3c",
+				"color_b": "#2a1040",
+				"layer_3d": true,
+				"layer_position": [
+					-26.0,
+					-10.0,
+					54.0
+				],
+				"layer_rotation": [
+					0.0,
+					-22.0,
+					6.0
+				],
+				"layer_scale": [
+					0.55,
+					0.7,
+					1.0
+				],
+				"mode": "linear"
+			},
+			"pos": [
+				140.0,
+				4180.0
+			],
+			"type": "image.gradient"
+		},
+		{
+			"collapsed": false,
+			"id": "v3d_far_card",
+			"params": {
+				"cells": 7,
+				"color_a": "#08101f",
+				"color_b": "#59f0c0",
+				"jitter": 0.6,
+				"layer_3d": true,
+				"layer_position": [
+					30.0,
+					12.0,
+					-54.0
+				],
+				"layer_rotation": [
+					0.0,
+					26.0,
+					-8.0
+				],
+				"layer_scale": [
+					0.5,
+					0.62,
+					1.0
+				],
+				"seed": 12
+			},
+			"pos": [
+				140.0,
+				4360.0
+			],
+			"type": "image.voronoi"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_v3d_floor_tint",
+			"params": {
+				"note": "地面：3D 倾斜 + 下游 模糊/辉光/调色（DIRTY 档）"
+			},
+			"pos": [
+				1160.0,
+				4180.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_v3d_near_card",
+			"params": {
+				"note": "近卡片 z=+54"
+			},
+			"pos": [
+				480.0,
+				4180.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_v3d_far_card",
+			"params": {
+				"note": "远卡片 z=−54"
+			},
+			"pos": [
+				480.0,
+				4360.0
 			],
 			"type": "output.preview"
 		},

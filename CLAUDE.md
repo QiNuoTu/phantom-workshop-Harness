@@ -7,7 +7,7 @@
 
 ## 项目一句话
 
-Godot **4.7.2** 的节点式 2D 特效工坊。基座 `scripts/graph/`（10.1k 行）只提供机制，
+Godot **4.7.2** 的节点式 2D 特效工坊。基座 `scripts/graph/`（10.2k 行）只提供机制，
 其余 76 个插件在 `plugins/`。核心设计来自论文
 *[A Programming Paradigm for Spatiotemporal Composability](https://arxiv.org/abs/2608.25512)*：
 空间（图）与时间（帧）正交，只在 `core.render` 组合。
@@ -38,7 +38,7 @@ bash tools/smoke.sh
 # 装配诊断（插件 / 节点 / 面板 / 设置 / 语言包 / 缓存位置）
 "$GODOT" --headless --path . -- --fx-diagnose
 
-# 重新生成测试工程（16 块板块；它会逐块跑预览，打印出图 ok/FAIL 与类型覆盖）
+# 重新生成测试工程（17 块板块；它会逐块跑预览，打印出图 ok/FAIL 与类型覆盖）
 "$GODOT" --headless --path . --script res://tools/make_bench.gd
 
 # 工程整洁度（版本 / 清单 / 契约 / 文件卫生 / 测试工程 / 文档路径）
@@ -111,7 +111,7 @@ python tools/audit_project.py
 | 3D 视角的相机（环绕/推拉/平移机位/聚焦/正交视角） | `fx_preview_panel.gd` 的 `_view_camera` / `orbit_by` / `dolly_view3d` / `pan_view3d` / `focus_view3d` |
 | 相机的右/上/前与欧拉换算（唯一一份） | `plugins/core.camera/fx_camera.gd` 的 `view_basis` / `rotation_basis` / `rotation_euler` |
 | 选框的几何（唯一约定：uv → 画布像素） | `fx_preview_gizmo.gd` 的 `_forward_matrix` / `_screen_per_world`；对拍见 `tests/test_fx_gizmo_geometry.gd` |
-| 测试工程（16 块板块） | `tools/make_bench.gd` → `examples/demo/测试工程.fxproj`；说明见 `docs/测试工程.md` |
+| 测试工程（17 块板块） | `tools/make_bench.gd` → `examples/demo/测试工程.fxproj`；说明见 `docs/测试工程.md` |
 | 工程整洁度门禁 | `tools/audit_project.py` |
 | 拖动时只算当前帧（交互模式） | `plugins/core.render/fx_render_service.gd` 的 `begin_interaction`（草稿通道同样要让路） |
 | 图集多帧 LRU（按帧号存几份） | `plugins/editor.preview/fx_preview_panel.gd` 的 `_bags` / `_bag_for` / `_store_bag` |
@@ -134,7 +134,7 @@ python tools/audit_project.py
 
 ---
 
-## 必须先知道的 77 条不变量（编号 18/19 各有一处重复，第二处记作 18b/19b）
+## 必须先知道的 78 条不变量（编号 18/19 各有一处重复，第二处记作 18b/19b）
 
 1. **基座零插件类名。** `scripts/graph/**` 不许出现 `FxRenderService` / `FxFrameCache` /
    `FxGraphDoc` / `FxCatalog` 等。
@@ -492,10 +492,27 @@ python tools/audit_project.py
     （斜看时图像浮着一层线，像画面坏了）。网格改由面板的 `_grid_back`（checker 与
     preview_rect 之间）绘制，控制柄算好后 `set_grid()` 交过去。
 
+78. **相机手势：每帧一张 + 预渲染让路；暂停态一律全量重算。**
+    选框 / 网格 / 三轴是跟着鼠标**每帧**重画的，画面却要重算 —— 一旦画面被攒批
+    （旧实现 `_orbit_wait` = 上次实测耗时，最多 0.4s），两者就被撕开：用户看到的是
+    「画面静止、框在图上被拉扯」。两条缺一不可：
+    · `render.interaction(true)` 必须在**求值之前**报（能力键是计数式，三处出口
+      —— 关视角 / 开始播放 / 面板退出 —— 都要显式收回，漏一次预渲染永久停摆且不报错）；
+    · `_orbit_pending` **每帧消费一次**，不看成本；手势期间不要再兑现
+      `_flat_frame_pending`（那一帧刚按当前机位算过），松手只在「最后一次机位还没算」时补一张。
+    **暂停态不许复用「图层图集」。** 图集复用的本质是把上一帧的层图重新采样后合成 ——
+    数学上与全量等价（真实工程 0°~350° 对拍 0 差异），但美工看到的是「把上一帧那张成图
+    变形」，用户原话：「没有触发重绘，这是完全错误的」。判据用计数器
+    `view3d_full_runs` / `view3d_reuse_runs`：暂停态前者与帧数同量级、后者纹丝不动。
+    复用只留给播放期（每帧图号不同、命中率本来就低，是兜底不是主路径）。
+    代价如实说：279 节点一次全量 220~330 ms（≈3 fps）。要压下去只能做「机位盐按节点」
+    （只给 3D 层的下游闭包带相机盐，其余命中跨帧缓存）——本轮没做，
+    别用假复用换帧率。
+
 ## 测试纪律
 
 - 行为改动 → 必须有断言，且断言总数不能减少。
-- 性能结论 → **只认** `examples/demo/测试工程.fxproj`（270 节点 / 192×108 / 60 帧 / 50 预览），
+- 性能结论 → **只认** `examples/demo/测试工程.fxproj`（279 节点 / 192×108 / 60 帧 / 53 预览），
   给改前 / 改后数字，禁止用小案例。
 - 带显示的探针（`tests/_probe_*.gd`、`_probe_tray_shot.gd`、`capture_ui.gd`）会占满主线程连续渲染，
   看起来像卡死；跑之前先告诉用户，别连着跑多个。

@@ -15,6 +15,16 @@ extends SceneTree
 
 const DEFAULT_DIST := "../dist"
 
+## 不搬运的构建中间产物。
+##
+## 便携目录是给用户「打开就能改」的，不是把编译现场也给他：`build/` 里是
+## godot-cpp 的头文件副本与 .obj（每族 20MB 上下，十三族就是 250MB+），
+## `.lib / .exp` 是链接中间物 —— 它们对使用者没有任何用处，只会把包撑到 670MB。
+## 判据只有一条：**exe 运行时不读的东西不搬**。`native/*.dll` 与 `src/*.cpp` 必须留：
+## 前者是真正被加载的库，后者是「用户可以自己重编」的前提。
+const SKIP_DIRS := ["build"]
+const SKIP_EXT := ["obj", "lib", "exp", "pdb", "log", "ilk", "tmp"]
+
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -31,15 +41,74 @@ func _initialize() -> void:
 
 	# 插件只有一种形态：整个 plugins/ 目录原样搬到便携目录，
 	# 用户可以直接打开、修改、替换任何插件（素材也各自在插件目录里）。
-	_copy_tree("res://plugins", abs_dist.path_join("plugins"))
+	# **只搬 assets**，不搬插件代码。
+	#
+	# 插件代码与 .gdextension 描述已经打进 PCK；再拷一份到 <exe>/plugins/ 会让
+	# 插件宿主把它当**外部插件根**再扫一遍 —— 实测 76 个插件被扫成 160 个，
+	# 原生库被加载两次，退出时一串 `Attempt to unregister unexisting extension class`。
+	# 而 assets/ 是唯一「不该进 PCK」的东西（.gdignore + 大文件），必须留着。
+	_copy_side("res://plugins", abs_dist.path_join("plugins"))
 	_prepare_plugin_dir(abs_dist.path_join("plugins"))
-	# 插件契约文档随包发布，用户在外置目录里就能查
+	# README 与说明随包发布：用户在外置目录里就能查契约，不必回仓库。
 	if FileAccess.file_exists("res://README.md"):
 		DirAccess.copy_absolute(ProjectSettings.globalize_path("res://README.md"),
 			abs_dist.path_join("README.md"))
 	_write_readme(abs_dist)
 	print("完成。把整个目录拷走，双击 exe 即可；插件放 plugins/<id>/ 下。")
 	quit(0)
+
+
+## 抄两类东西，别的一律不搬：`assets/` 与 `native/*.dll`。
+##
+## 判据全部来自**导出后的实测**，不是推测：
+##
+##   · `assets/` —— `FxResourceRoot` 按 `<exe>/plugins/<id>/assets/...` 解析素材，
+##     它们带 `.gdignore`，不进 PCK，只能外置；
+##   · `native/*.dll` —— 导出时 Godot 会把库**拍平**拷到 exe 旁，但 PCK 里的
+##     `.gdextension` 仍写着 `res://plugins/<id>/native/<lib>.dll`。运行期 `res://`
+##     对非打包文件会回落到 exe 目录，于是必须在这个路径上真的有一份 —— 少了它
+##     就是「原生库加载失败（架构不符 / 依赖缺失 / 引擎版本不兼容）」，13 个族全灭；
+##   · **插件代码（plugin.json / *.gd / nodes*.json / *.gdextension）不搬** ——
+##     搬了宿主就把它当第二个插件根再扫一遍，实测 76 个插件被扫成 160 个、
+##     原生库被加载两次，退出时一串 `Attempt to unregister unexisting extension class`。
+func _copy_side(root: String, dst: String) -> void:
+	var dir := DirAccess.open(root)
+	if dir == null:
+		push_warning("找不到插件根：%s" % root)
+		return
+	dir.list_dir_begin()
+	var name := dir.get_next()
+	while not name.is_empty():
+		if name == "." or name == "..":
+			name = dir.get_next()
+			continue
+		if dir.current_is_dir():
+			var plugin := root.path_join(name)
+			var assets := plugin.path_join("assets")
+			if DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(assets)):
+				_copy_tree(assets, dst.path_join(name).path_join("assets"))
+			# 只抄 .dll；同目录的 .lib / .exp 是链接中间物。
+			var native_dir := plugin.path_join("native")
+			if DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(native_dir)):
+				_copy_dlls(native_dir, dst.path_join(name).path_join("native"))
+		name = dir.get_next()
+	dir.list_dir_end()
+
+
+## 只抄 `*.dll`：同一个目录里还有 .lib / .exp（链接中间物，几十 MB，运行时不读）。
+func _copy_dlls(src: String, dst: String) -> void:
+	var dir := DirAccess.open(src)
+	if dir == null:
+		return
+	DirAccess.make_dir_recursive_absolute(dst)
+	dir.list_dir_begin()
+	var name := dir.get_next()
+	while not name.is_empty():
+		if name != "." and name != ".." and name.get_extension().to_lower() == "dll":
+			DirAccess.copy_absolute(ProjectSettings.globalize_path(src.path_join(name)),
+				dst.path_join(name))
+		name = dir.get_next()
+	dir.list_dir_end()
 
 
 func _copy_tree(src: String, dst: String) -> void:
@@ -58,8 +127,9 @@ func _copy_tree(src: String, dst: String) -> void:
 		var from := src.path_join(name)
 		var to := dst.path_join(name)
 		if dir.current_is_dir():
-			_copy_tree(from, to)
-		else:
+			if not SKIP_DIRS.has(name):
+				_copy_tree(from, to)
+		elif not SKIP_EXT.has(name.get_extension().to_lower()):
 			DirAccess.copy_absolute(ProjectSettings.globalize_path(from), to)
 			files += 1
 		name = dir.get_next()

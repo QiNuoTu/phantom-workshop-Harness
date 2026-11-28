@@ -76,9 +76,27 @@ var _view3d_label: Label
 var _orbiting: bool = false
 ## 3D 视角下中键拖动 = 平移机位（不是平移 2D 视图）。
 var _panning_view3d: bool = false
-## 角度变了、还没求值。拖动中按「上一次实测耗时」合并成一次，松手再出精确帧。
+## 机位变了、还没求值。**每帧最多消费一次**（一帧一张），不按成本攒批。
 var _orbit_pending: bool = false
-var _orbit_wait: float = 0.0
+## 相机手势（环绕 / 推拉 / 平移机位 / 滚轮）的空闲计时。
+##
+## 为什么需要它：转视角时**选框与网格每一帧都在动**，画面却要重算。
+## 画面跟不上，两者就被撕开 —— 用户的原话是「画面是静止的，被旋转的变换拉扯」。
+## 所以手势期间必须：
+##   1. 向渲染服务报「正在交互」（能力键 `render.interaction`）—— 预渲染立刻让路，
+##      否则 6 条预渲染线程把渲染闸门与 CPU 占着，一次重投影能等上几百毫秒；
+##   2. **每帧出一张**，不按「上一次实测耗时」攒批（旧实现最多攒到 0.4s，
+##      相当于选框领先画面十几帧）；
+##   3. 停手 0.15s 之后再退出交互，让整段预渲染重新排上。
+const CAMERA_SETTLE := 0.15
+var _camera_interacting: bool = false
+var _camera_idle: float = 0.0
+## 手势期间一共出了多少张（诊断与断言用：它必须与帧数同量级，而不是「每 0.4s 一张」）。
+var view3d_follow_runs: int = 0
+## 3D 帧的两条来源各跑了几次。**暂停态必须是 `full` 一路涨、`reuse` 纹丝不动** ——
+## 「转视角只是把上一帧的图变形」这条投诉就用这两个数当判据，不靠肉眼。
+var view3d_full_runs: int = 0
+var view3d_reuse_runs: int = 0
 ## 常规通道刚推来一张平坦帧：3D 视角下要在 `_process` 里换成同机位的重投影。
 var _flat_frame_pending: bool = false
 ## 上一次 3D 求值花了多久：视角越转越贵时自动降频，别把界面卡死。
@@ -384,6 +402,10 @@ func set_view3d(on: bool) -> void:
 		_bag.clear()
 		_bag_stamp = ""
 		_clear_bags()
+		# 关掉视角必须把「正在交互」收回：手势通道是计数式的，
+		# 漏一次就永久停在交互态，预渲染再也不起（时间轴再也不变绿）。
+		_release_camera_gesture()
+		_orbit_pending = false
 	_sync_view3d_hud()
 	if on:
 		_publish_view_camera()
@@ -514,9 +536,9 @@ func _fit_distance(fov: float, canvas: Vector2i) -> float:
 ## 不是某一个点：整幅合成在斜看时，中心点的位移会被透视缩放抵消（实测不到 1 px），
 ## 拿它当判据会得出「方向对」的假结论。
 ##
-## 这里**只改角度、不立刻求值**：鼠标事件一秒几十个，每次都同步算一帧
-## （测试工程上百毫秒）会让界面彻底卡住。真正的求值在 `_process` 里按实测耗时
-## 合并成一次 —— 拖动中看到的是「比手指慢半拍但连续」，松手后才出精确帧。
+## 这里**只改角度、不在事件里求值**：鼠标事件一秒几十个，每个都同步算一帧
+## （测试工程一百多毫秒）会把界面彻底卡住。真正的求值在 `_process` 里，
+## **一帧一次**（见那里的说明）—— 事件只负责记下「机位变了」。
 func orbit_by(relative: Vector2, dolly: float = 0.0) -> void:
 	if not _view3d_on:
 		return
@@ -526,7 +548,7 @@ func orbit_by(relative: Vector2, dolly: float = 0.0) -> void:
 		dolly_view3d(1.0 + dolly * 0.01)
 	_sync_view3d_hud()
 	_publish_view_camera()
-	_orbit_pending = true
+	_touch_camera_gesture()
 
 
 func dolly_view3d(factor: float, at: Variant = null) -> void:
@@ -544,7 +566,7 @@ func dolly_view3d(factor: float, at: Variant = null) -> void:
 	_view3d_distance = target
 	_sync_view3d_hud()
 	_publish_view_camera()
-	_orbit_pending = true
+	_touch_camera_gesture()
 
 
 ## 3D 视角下中键拖动 = **平移机位（兴趣点）**，不是平移 2D 视图。
@@ -566,7 +588,58 @@ func pan_view3d(delta: Vector2) -> void:
 	_view3d_target -= (right * delta.x + up * delta.y) * per_px
 	_sync_view3d_hud()
 	_publish_view_camera()
+	_touch_camera_gesture()
+
+
+## 停手：把「最后一次改动之后的机位」补算出来。
+##
+## 只在 `_orbit_pending` 为真时补 —— 每帧都出图之后，松手时绝大多数情况下
+## 最后那一张已经上屏了，无条件补一张只是白花一次全量（实测 40+ ms）。
+func _flush_pending_camera() -> void:
+	if not _orbit_pending:
+		return
+	_orbit_pending = false
+	_hold_camera_gesture()
+	_request_view3d(true)
+	view3d_follow_runs += 1
+
+
+## 相机手势开始/继续：报「正在交互」并重置空闲计时。
+##
+## 为什么手势要报交互（不只是拖控制柄才报）：预渲染按帧并行，**渲染闸门**是它与
+## 主线程共用的那把锁。用户转视角时那 6 条线程还在算「与这一眼无关的帧」，
+## 主线程的 `_lock_gate` 就得一边泵一边等 —— 实测同一段环绕手势：
+##   内容空闲 45 ms/帧，刚改过参数（整段缓存正在重建）**122 ms/帧、最慢一帧 370 ms**。
+## 于是选框每帧都在转、画面 0.3s 才跳一张，看起来就是「画面静止 + 被旋转拉扯」。
+func _touch_camera_gesture() -> void:
 	_orbit_pending = true
+	_hold_camera_gesture()
+
+
+## 只续期 / 建交互，**不**碰 `_orbit_pending`。
+##
+## 分成两个函数不是洁癖：`_process` 消费掉 `_orbit_pending` 之后要续期，
+## 若那里也调 `_touch_camera_gesture()`，它会把这个位重新置真 ——
+## 于是每帧都排一次求值，永远停不下来（画面在转、CPU 100%）。
+func _hold_camera_gesture() -> void:
+	_camera_idle = CAMERA_SETTLE
+	if _camera_interacting:
+		return
+	_camera_interacting = true
+	FxCapabilities.dispatch("render.interaction", true)
+
+
+## 停手：退出交互，让整段预渲染重新排上。
+##
+## **必须配对**（能力键是计数式的）：漏一次就永久停在交互态，预渲染再也不起，
+## 表现是「转完视角之后时间轴再也不变绿」。所以关视角、开始播放、面板退出
+## 三处都显式收回。
+func _release_camera_gesture() -> void:
+	_camera_idle = 0.0
+	if not _camera_interacting:
+		return
+	_camera_interacting = false
+	FxCapabilities.dispatch("render.interaction", false)
 
 
 ## 从某一根世界轴看过去（点轴指示器的端点）。再点同一根 = 回到默认斜视。
@@ -646,22 +719,32 @@ func _run_view3d(exact: bool) -> int:
 	var started := Time.get_ticks_msec()
 	var camera := _view_camera()
 	var image: Variant = null
-	# **按帧号**取图集（多帧 LRU）：来回拖时间轴时，刚算过的那几帧还在，
-	# 拖回去就能命中 —— 不用把整条上游链重算一遍。
+	# **暂停态不复用图集：每一帧都是一次真正的全量重算。**
+	#
+	# 「图集复用」的本质是把上一帧采到的**层图**按新机位重新采样一遍，再重新合成。
+	# 数学上与全量重算等价（对拍 0 差异），但在美工眼里它只有一个意思：
+	# **把上一帧那张成图变形** —— 那正是用户报的
+	# 「暂停转视角会直接变换那一张成图，没有触发重绘」。
+	#
+	# 所以这里按「看得见的行为」定规矩，不按「数学等价」定：
+	# 暂停（= 你在看一张静止的画面）时，转一下视角就必须**重新渲染这一帧**。
+	# 复用只留给播放期：那时每帧图号不同、命中率本来就低，它是兜底而不是主路径。
+	var reuse := render.playing
 	var frame := _frame_index()
-	var bag := _bag_for(frame)
+	var bag := _bag_for(frame) if reuse else {}
 	if not bag.is_empty():
-		# 转视角：时刻与文档都没变，只有相机变了 —— 每层只需要重采样一次，
-		# 上游那两百多个算子一个都不用重跑（实测 27~48ms vs 165~190ms）。
 		image = render.call("recompose_once", bag, {"camera_override": camera}, exact)
+		if image is Image:
+			view3d_reuse_runs += 1
 	if not image is Image:
-		# 没有可用图集（首次 / 刚改过内容 / 刚换过时刻）：全量算一张，顺手采集。
 		var fresh: Dictionary = {}
 		image = render.call("render_once", -1.0, false, exact,
 			{"camera_override": camera}, fresh)
 		_store_bag(frame, fresh)
 		_bag = fresh
 		_bag_stamp = _stamp_now()
+		if image is Image:
+			view3d_full_runs += 1
 	var cost := Time.get_ticks_msec() - started
 	_view3d_ms = float(cost)
 	if exact and image is Image:
@@ -1051,7 +1134,9 @@ func _input(event: InputEvent) -> void:
 			if rm.button_index == MOUSE_BUTTON_RIGHT and not rm.pressed:
 				_orbiting = false
 				mouse_default_cursor_shape = Control.CURSOR_ARROW
-				_request_view3d(true)
+				# 只在「最后一次机位还没算」时补一张：每帧都出图的现在，
+				# 无条件补一张等于松手时白花一次全量（实测 40+ ms）。
+				_flush_pending_camera()
 		return
 	if _panning_view3d:
 		if event is InputEventMouseMotion:
@@ -1062,7 +1147,7 @@ func _input(event: InputEvent) -> void:
 			if pm.button_index == MOUSE_BUTTON_MIDDLE and not pm.pressed:
 				_panning_view3d = false
 				mouse_default_cursor_shape = Control.CURSOR_ARROW
-				_request_view3d(true)
+				_flush_pending_camera()
 		return
 	if not _panning:
 		return
@@ -1175,22 +1260,37 @@ func _transport_button(text: String, tip: String, command: String) -> Button:
 ## 播放按钮的状态是**幂等同步**（set_pressed_no_signal），不会和用户点击打架。
 func _process(delta: float) -> void:
 	_sync_gizmo_rect()
-	# 3D 视角：拖动中的角度合并成一次求值。间隔取「上一次实测耗时」，
-	# 于是慢工程自动变低频、快工程自然更连续，不需要用户调任何参数。
-	# 播放期间转视角也交给 tick：这里 40ms 一次的下限在播放时会变成
-	# 「每 40ms 一次 130ms 的求值」，播放直接躺平。
+	# 相机手势：**每帧最多出一张**。
+	#
+	# 旧实现按「上一次实测耗时」当间隔（`_orbit_wait`，夹在 0.04~0.4s）攒批。
+	# 攒批的代价不是「慢一点」，而是**选框与画面被撕开**：选框、网格、三轴
+	# 跟着鼠标每帧都在动，画面却要等到窗口到点才重算 —— 最多差 0.4s，也就是
+	# 十几帧。用户看到的就是「画面是静止的，被旋转的变换拉扯」。
+	#
+	# 播放期间仍走 `_tick_playback_3d`（逐帧重投影会把播放拖死，见那里）。
 	if _orbit_pending and (render == null or not render.playing):
-		_orbit_wait -= delta
-		if _orbit_wait <= 0.0:
-			_orbit_pending = false
-			_orbit_wait = clampf(_view3d_ms / 1000.0, 0.04, 0.4)
-			# **暂停时给精确帧**：草稿档在「暂停看细节」这个场景里没有意义，
-			# 而它会让人以为「暂停和播放不是一个画面」。播放期仍降草稿
-			# （`_request_view3d` 里 `exact and not playing` 会自己降）。
-			_request_view3d(true)
+		_orbit_pending = false
+		# 先把「正在交互」报上去再算：否则这次求值就要和预渲染抢闸门。
+		_hold_camera_gesture()
+		# **暂停时给精确帧**：草稿档在「暂停看细节」这个场景里没有意义，
+		# 而它会让人以为「暂停和播放不是一个画面」。播放期仍降草稿
+		# （`_request_view3d` 里 `exact and not playing` 会自己降）。
+		_request_view3d(true)
+		view3d_follow_runs += 1
+		# 这一张已经按「当前机位 + 当前内容」算过，平坦帧那一位就不必再兑现一次。
+		_flat_frame_pending = false
+	# 停手 0.15s 之后退出交互：太早会让「滚一格停一下」反复起停预渲染，
+	# 太晚则用户已经想接着干活、整段缓存却还停着。
+	if _camera_interacting and not _orbiting and not _panning_view3d:
+		_camera_idle -= delta
+		if _camera_idle <= 0.0:
+			_release_camera_gesture()
 	# 常规通道刚推来一张平坦帧（改参数 / 换帧）：3D 视角下换成同机位的重投影。
 	# 等一帧再做，避免和同一次 `_process` 里的拖动求值抢主线程。
-	if _flat_frame_pending and not _orbit_pending:
+	#
+	# 手势期间不吃这一位：那一帧刚按**当前**机位与**当前**内容算过，
+	# 再算一次只是把同一张图重算一遍（实测每次 40+ ms，白白让手势掉一半帧）。
+	if _flat_frame_pending and not _orbit_pending and not _camera_interacting:
 		_flat_frame_pending = false
 		# 播放期间不吃这一位：播放器每帧都会推平坦帧，这里跟着算就等于每帧
 		# 一次全图重投影（130ms × 30 = 卡死）。播放期的重投影由下面的 tick 负责。
@@ -1206,7 +1306,7 @@ func _process(delta: float) -> void:
 	if _panning_view3d and not Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE):
 		_panning_view3d = false
 		mouse_default_cursor_shape = Control.CURSOR_ARROW
-		_request_view3d(true)
+		_flush_pending_camera()
 	if _panning and not Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE):
 		_panning = false
 		mouse_default_cursor_shape = Control.CURSOR_ARROW
@@ -1244,6 +1344,9 @@ func _on_playback_changed(playing: bool) -> void:
 	if playing:
 		# 只在**开始**时清零：停下也清的话，诊断与测试读到的永远是 0。
 		_play_3d_runs = 0
+		# 播放期间预渲染要照常补帧（那时才最需要缓存）。所以手势通道必须让开：
+		# 否则「转着视角按了播放」会让预渲染一直停着，播放只能吃存量。
+		_release_camera_gesture()
 	else:
 		_play_3d_hz = 0.0
 	_sync_view3d_hud()
@@ -1334,6 +1437,9 @@ func _show_image(image: Image) -> void:
 ## 所以这里在 `_exit_tree` 里断开：这是「可逆效果」的逆操作 ——
 ## 订阅是效果，断开就是它的逆（CLAUDE.md 提到的论文范式里那条不变量）。
 func _exit_tree() -> void:
+	# 手势通道是计数式的：面板走了却还挂着「正在交互」，渲染服务就永久停在
+	# 「用户在拖」的状态 —— 预渲染再也不起，而且没有任何报错。
+	_release_camera_gesture()
 	if store != null and store.changed.is_connected(_on_store_changed):
 		store.changed.disconnect(_on_store_changed)
 	if render != null:

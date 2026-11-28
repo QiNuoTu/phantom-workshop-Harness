@@ -112,10 +112,11 @@ func _run() -> void:
 	await _test_view3d()
 	await _test_z_handle()
 	await _test_view3d_camera()
+	await _test_camera_follow()
 	await _test_layer3d_param_in_view()
 	await _test_playback_resume()
 	await _test_playback_3d()
-	await _test_orbit_reuse()
+	await _test_orbit_full_rerender()
 	await _test_bag_lru()
 	await _test_exit_unsubscribes()
 
@@ -401,52 +402,39 @@ func _test_playback_3d() -> void:
 	await _wait(6)
 
 
-## 转视角应当复用「图层图集」：同一时刻只有相机变，每层重采样一次就够。
+## **暂停态转视角必须每帧全量重算 —— 不许复用上一帧的图层图。**
 ##
-## 判据用**同一进程内的相对耗时**：首次必须全量（顺便采集），之后应当明显更快。
-## 同时验证正确性前提 —— 图集的身份戳与当前内容/时刻一致，不一致就必须作废
-## （否则画面会停在旧时刻，而时间在走）。
-func _test_orbit_reuse() -> void:
+## 用户的原话：「暂停状态下会输出一张成图，等于没有刷新这一帧；3D 视角下暂停时
+## 转动视角，会直接变换那一张成图，没有触发重绘，这是完全错误的」。
+##
+## 「图层图集复用」的本质就是把上一帧采到的层图按新机位重新采样一遍再合成 ——
+## 数学上与全量重算等价（对拍 0 差异），但在美工眼里就是「把那张成图变形」。
+## 所以这里按**看得见的行为**定规矩：暂停时转视角 = 重新渲染这一帧。
+##
+## 判据用两个计数器，不靠肉眼：一圈环绕下来 `view3d_full_runs` 必须与帧数同量级，
+## 而 `view3d_reuse_runs` 一个都不许涨。
+func _test_orbit_full_rerender() -> void:
+	print("-- 暂停转视角：每帧全量重算")
 	preview.set_view3d(true)
 	preview.reset_view3d()
-	await _wait(12)
-
-	# 量「全量」基准：把图集清掉，下一次重算只能全量。不能拿「刚开视角那一帧」
-	# 当基准 —— 那时可能已经命中图集了（开视角、复位、改参数都会顺手采集）。
-	preview._bag.clear()
-	preview._bag_stamp = ""
-	preview._clear_bags()
-	var before := preview._shown
-	preview.orbit_by(Vector2(70.0, -24.0))
-	await _wait_for_frame(before)
-	var full_ms := float(preview._view3d_ms)
-	_check(not preview._bag.is_empty(), "全量求值顺手采集了图层图集（%d 层）" % preview._bag.size())
-	_check(preview._bag_usable(), "图集身份戳与当前内容/时刻一致")
-
-	# 再转一次：这一次应当走图集重投影。
-	var between := preview._shown
-	preview.orbit_by(Vector2(70.0, -24.0))
-	await _wait_for_frame(between)
-	var reuse_ms := float(preview._view3d_ms)
-	_check(preview._shown != between, "转视角后画面变了")
-	_check(reuse_ms < full_ms * 0.85,
-		"转视角走图集重投影，比全量快（%.0f ms vs %.0f ms）" % [reuse_ms, full_ms])
-
-	# 改内容 → 图集必须立刻不可用。
-	# 判据用「可用性」而不是「身份戳字段变没变」：后者取决于渲染什么时候回来，
-	# 机器忙的时候 8 帧都可能还没出图，断言就会假红。
-	store.apply_param("pose_2d", "layer_position", [0.0, 0.0, 34.0], false)
-	await _wait(1)
-	_check(not preview._bag_usable(), "改过内容之后旧图集不再可用")
-	# 再等它重新采集：能采集回来才算「作废之后还能恢复」，否则视角永久退化成全量。
-	var deadline := Time.get_ticks_msec() + 2500
-	while Time.get_ticks_msec() < deadline:
+	await _wait(10)
+	var full_before := int(preview.view3d_full_runs)
+	var reuse_before := int(preview.view3d_reuse_runs)
+	var frames := 0
+	for i in range(4):
+		preview.orbit_by(Vector2(18.0, 0.0))
 		await process_frame
-		if preview._bag_usable():
-			break
-	_check(preview._bag_usable(), "内容稳定后又采集回可用的图集")
+		frames += 1
+	_check(int(preview.view3d_reuse_runs) == reuse_before,
+		"暂停转视角一次图集复用都没发生（%d → %d）"
+			% [reuse_before, int(preview.view3d_reuse_runs)])
+	_check(int(preview.view3d_full_runs) - full_before >= frames,
+		"每一帧都走了全量重算（%d 帧 / 全量 %d 次）"
+			% [frames, int(preview.view3d_full_runs) - full_before])
+	_check(preview._shown != null and preview._shown != preview._flat_image,
+		"屏幕上仍是 3D 帧（不是拿平坦帧顶替）")
 	preview.set_view3d(false)
-	await _wait(6)
+	await _wait(4)
 
 
 ## ================= 多帧图集（LRU） =================
@@ -672,7 +660,7 @@ func _test_view3d_camera() -> void:
 		"推远同样以光标为中心（偏 %.2f px）" % local_b2.distance_to(local_a2))
 	# 暂停时滚轮之后那一帧是**精确档**：草稿档在「暂停看细节」里没意义，
 	# 还会让人以为「暂停和播放不是一个画面」。
-	# 等它真的算完：`_orbit_pending` 的节流间隔按实测耗时走（可能到 0.4s）。
+	# 等它真的算完：手势期间每帧一张，等 `_orbit_pending` 被消费即可。
 	for i in range(120):
 		await process_frame
 		if not preview._orbit_pending:
@@ -699,6 +687,67 @@ func _test_view3d_camera() -> void:
 		% preview._view3d_pitch)
 	preview.reset_view3d()
 	preview.set_view3d(false)
+	await _wait(4)
+
+
+## **环绕时画面必须每帧跟着重算，并且手势期间预渲染必须让路。**
+##
+## 用户报的是「暂停状态旋转摄像机，画面是静止的，被旋转的变换拉扯」。
+## 根因有两条，都在这里钉住：
+##
+##   1. 旧实现按「上一次实测耗时」攒批（`_orbit_wait`，最多 0.4s），而选框 / 网格
+##      跟着鼠标**每帧都在动** —— 于是选框领先画面十几帧，视觉上就是「画面不动、
+##      框在画上被拉扯」。判据：一圈环绕里「屏幕换图次数」必须与帧数同量级。
+##   2. 转视角没有向渲染服务报「正在交互」，6 条预渲染线程照旧抢渲染闸门：
+##      实测同一段手势在「刚改过参数」时 122 ms/帧、最慢一帧 370 ms
+##      （空闲时 45 ms/帧），画面 0.3s 才跳一张。判据：手势期间 `interacting()`。
+##
+## 第三条是配对义务：手势通道是**计数式**的，只开不关会让预渲染永久停摆，
+## 而且不报错 —— 表现是「转过视角之后时间轴再也不变绿」。
+func _test_camera_follow() -> void:
+	print("-- 相机手势：每帧跟手 + 预渲染让路")
+	preview.set_view3d(true)
+	preview.reset_view3d()
+	await _wait(10)
+	_check(not render.interacting(), "静止时不在交互模式（不然预渲染永远停着）")
+
+	var runs_before := int(preview.view3d_follow_runs)
+	var frames := 0
+	var flips := 0
+	var last: Image = preview._shown
+	for i in range(13):
+		# 走 `orbit_by`（手势入口）而不是合成鼠标事件：无头下
+		# `Input.is_mouse_button_pressed` 恒为假，`_process` 里那条兜底会立刻
+		# 把拖动状态清掉 —— 那样测的就不是「跟手」而是「事件没进来」。
+		preview.orbit_by(Vector2(5.0, 0.0))
+		await process_frame
+		frames += 1
+		if preview._shown != null and preview._shown != last:
+			flips += 1
+			last = preview._shown
+
+	_check(render.interacting(), "转视角期间报「正在交互」（预渲染与草稿让路）")
+	_check(flips >= frames - 1,
+		"环绕时画面每帧都重算（%d/%d 帧换图）" % [flips, frames])
+	_check(int(preview.view3d_follow_runs) - runs_before >= frames - 1,
+		"跟手计数与帧数同量级（%d ≥ %d）"
+			% [int(preview.view3d_follow_runs) - runs_before, frames - 1])
+
+	# 停手 0.15s 之后自动收回（不清的话预渲染再也不起）。
+	var deadline := Time.get_ticks_msec() + 2500
+	while Time.get_ticks_msec() < deadline:
+		await process_frame
+		if not render.interacting():
+			break
+	_check(not render.interacting(), "停手后自动收回交互")
+
+	# 关掉视角也必须收回：那是「手势还没停就关了视角」这条真实路径。
+	preview.orbit_by(Vector2(5.0, 0.0))
+	await _wait(1)
+	preview.set_view3d(false)
+	await _wait(2)
+	_check(not render.interacting(), "关掉 3D 视角时收回交互")
+	_check(not preview._orbit_pending, "关掉 3D 视角时清掉待求值的机位")
 	await _wait(4)
 
 

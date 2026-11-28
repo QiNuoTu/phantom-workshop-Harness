@@ -120,3 +120,9 @@ plugins/fx.post-native/fx_post.gdextension.uid
 # === 回归工作区（tools/run_tests.sh 生成）===
 # 放在项目旁边而不是系统临时目录：C 盘满了会让导出断言与套件退出随机失败。
 .testwork/
+
+# template_release 的原生库同样不入库（与上面各族的规矩一致）。
+# 例外是 fx.glitch-native / fx.pixel-native 那两个目录历史上有跟踪过 debug 产物。
+plugins/*/native/*.template_release.x86_64.dll
+plugins/*/native/*.template_release.x86_64.exp
+plugins/*/native/*.template_release.x86_64.lib

@@ -559,7 +559,19 @@ static func _scan_all() -> void:
 			var manifest := _read_manifest(plugin_dir, root)
 			if manifest.is_empty():
 				# 插件素材目录：跟着插件走的外部资源，不参与加载，也不算错误。
-				if DirAccess.dir_exists_absolute(plugin_dir.path_join("assets")):
+				#
+				# 认两种：`assets/`（素材，带 .gdignore 不进 PCK）与 `native/`（原生库：
+				# 导出时 Godot 把库拍平拷到 exe 旁，但 PCK 里的 .gdextension 仍写着
+				# `res://plugins/<id>/native/<lib>.dll`；运行期这条路径回落到 exe 目录，
+				# 于是便携包里必须留这个目录，否则 13 个原生族全灭）。
+				#
+				# 只认这两种，不要退化成「没有清单就静默跳过」：那样用户放了一个只有
+				# nodes.json、漏了 plugin.json 的插件目录时，会被悄悄忽略而不是报错。
+				var has_assets := DirAccess.dir_exists_absolute(
+					plugin_dir.path_join("assets"))
+				var has_native := DirAccess.dir_exists_absolute(
+					plugin_dir.path_join("native"))
+				if has_assets or has_native:
 					continue
 				_add_host_error("跳过 %s：缺少 plugin.json / plugin.gd" % plugin_dir)
 				continue

@@ -234,6 +234,7 @@ func _build_bench() -> Dictionary:
 
 	_build_sources()
 	_build_pose_board()
+	_build_view3d_board()
 	_build_generators()
 	_build_filter_chain()
 	_build_color_chain()
@@ -364,6 +365,65 @@ func _build_pose_board() -> void:
 	})
 	_add("camera.free", "cam_main", Vector2(-640, 760), {})
 	_preview("pose_2d", "image", Vector2(-640, 940), "2D 位移 + 旋转 + 缩放")
+
+
+# ================= ⑯ 3D 视角（机位跟随测试台） =================
+
+## 「暂停 + 转视角」的唯一测试台。
+##
+## 为什么值得单独一块：转视角是**查看器**行为 —— 不写文档、不进帧缓存、不进导出。
+## 在别的板块上转视角只能看出「动了没有」，看不出「**跟没跟上**」。
+## 这块摆三样东西，把「画面是不是每帧跟着机位重算」变成眼睛能判的事：
+##
+##   · 一块**倾斜的地面**（棋盘，倾角 72°）：斜看时有明确灭点，
+##     选框与内容一旦错位就是一眼的事；
+##   · **前后两张卡片**（z = +54 / −54，各带偏航与自转）：近大远小骗不了人，
+##     谁在近处、谁被压扁，转一下就知道；
+##   · 一条**够重的下游链**（模糊 → 辉光 → 调色，接在 3D 地面之后）：
+##     轻板块上一次重投影只要几毫秒，看不出「跟手」；这里必须让成本接近真实工程，
+##     才验得出「手势期间预渲染有没有让路」（`render.interaction`），
+##     以及「选框有没有跑在画面前面」（那正是用户说的「被旋转的变换拉扯」）。
+##
+## 顺带钉住复用等级里最容易写错的一档：地面下游那三个节点带 3D 上游，
+## 属于 `DIRTY`（必须重算），不能按 `CLEAN` 原样复用旧图（见 0.1.15 那次的 1915 采样点）。
+##
+## 验收动作：开「3D」→ 右键绕一圈。判据是**画面与选框一起走**，
+## 中途不许出现「框已经转过去、图还停在原处」。
+func _build_view3d_board() -> void:
+	_section("⑯ 3D 视角（机位跟随测试台）", Vector2(100, 3900), COL * 4.5, ROW * 2.6)
+	_add("image.checker", "v3d_floor", Vector2(140, 3960), {
+		"cell": 10, "color_a": "#0a1226", "color_b": "#25406e",
+	})
+	_patch_params("v3d_floor", {
+		"layer_3d": true, "layer_rotation": [72.0, 0.0, 0.0],
+		"layer_position": [0.0, 34.0, -26.0], "layer_scale": [1.6, 1.6, 1.0],
+	})
+	_add("image.blur", "v3d_floor_blur", Vector2(480, 3960), {"radius": 2})
+	_link(_doc, "v3d_floor", "image", "v3d_floor_blur", "image")
+	_add("image.bloom", "v3d_floor_glow", Vector2(820, 3960),
+		{"threshold": 0.4, "amount": 0.6, "radius": 4})
+	_link(_doc, "v3d_floor_blur", "image", "v3d_floor_glow", "image")
+	_add("image.tint", "v3d_floor_tint", Vector2(1160, 3960),
+		{"color": "#6ea8ff", "amount": 0.3, "preserve_luma": true})
+	_link(_doc, "v3d_floor_glow", "image", "v3d_floor_tint", "image")
+	_add("image.gradient", "v3d_near_card", Vector2(140, 4180), {
+		"mode": "linear", "color_a": "#ff9a3c", "color_b": "#2a1040", "angle": 30.0,
+	})
+	_patch_params("v3d_near_card", {
+		"layer_3d": true, "layer_position": [-26.0, -10.0, 54.0],
+		"layer_rotation": [0.0, -22.0, 6.0], "layer_scale": [0.55, 0.7, 1.0],
+	})
+	_add("image.voronoi", "v3d_far_card", Vector2(140, 4360), {
+		"seed": 12, "cells": 7, "jitter": 0.6, "color_a": "#08101f", "color_b": "#59f0c0",
+	})
+	_patch_params("v3d_far_card", {
+		"layer_3d": true, "layer_position": [30.0, 12.0, -54.0],
+		"layer_rotation": [0.0, 26.0, -8.0], "layer_scale": [0.5, 0.62, 1.0],
+	})
+	_preview("v3d_floor_tint", "image", Vector2(1160, 4180),
+		"地面：3D 倾斜 + 下游 模糊/辉光/调色（DIRTY 档）")
+	_preview("v3d_near_card", "image", Vector2(480, 4180), "近卡片 z=+54")
+	_preview("v3d_far_card", "image", Vector2(480, 4360), "远卡片 z=−54")
 
 
 # ================= ③ 生成器 =================
