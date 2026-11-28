@@ -640,15 +640,19 @@ static func _add_host_error(text: String) -> void:
 
 ## 启动预算用：各根下带清单的插件目录数（素材目录不算）。
 static func _count_plugin_dirs() -> int:
-	var count := 0
+	# 按 **id（= 目录名）去重** 计数：发行版里 <exe>/plugins 与 PCK 里那份是同一批插件
+	# （前者优先、覆盖后者），逐根相加会把 76 个算成 152，启动进度写成「x/197」，
+	# 看起来像装了两套插件。
+	var ids: Dictionary = {}
 	for root in roots():
 		var root_path := String(root.get("path", ""))
 		if not DirAccess.dir_exists_absolute(root_path):
 			continue
 		for dir_name in DirAccess.get_directories_at(root_path):
-			if FileAccess.file_exists(root_path.path_join(String(dir_name)).path_join("plugin.json")):
-				count += 1
-	return count
+			var id := String(dir_name)
+			if FileAccess.file_exists(root_path.path_join(id).path_join("plugin.json")):
+				ids[id] = true
+	return ids.size()
 
 
 ## 论文 §6.5 / §6.6：依赖环、重复供给、命名空间冲突都能从声明里静态看出。

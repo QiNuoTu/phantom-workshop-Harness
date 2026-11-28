@@ -44,24 +44,30 @@ README.md / 说明.txt           离线说明
 `plugins/skin.maid-atelier/assets/` 为 CC BY-NC-SA 4.0，**未打进 PCK**，
 商业发行前必须整目录移除（说明.txt 里也写了这一条）。
 
-### 3. 打包踩出来的三个坑（都已修，且都写进了脚本注释）
+### 3. 打包：**一切皆插件**必须真的成立
 
-| 现象 | 根因 | 修法 |
+第一版便携包只放了 `assets/` 与 `native/*.dll`，理由写得很漂亮（少 260 MB），
+但它把「一切皆插件」直接做废了：`plugins/<id>/` 里没有 `plugin.json`、没有源码，
+用户既改不了也换不了，`FxPluginHost` 的主根顺序（用户 → 程序目录 → 随包）成了一句空话。
+现在**整棵插件目录随包**（只排除 `build/` 与 `*.obj/.lib/.exp/.pdb/.log` 这些本机编译现场），
+实测 `diag.blame` 里 76 个插件全部标 `[程序目录]` —— 即真正生效的是便携目录那份。
+
+| 坑 | 根因 | 修法 |
 | --- | --- | --- |
-| 便携包 670 MB | `plugins/` 整棵拷过去，含每族 ~20 MB 的 `build/`（godot-cpp 头文件副本 + .obj） | 只抄 `assets/` 与 `native/*.dll`，跳过 `build/`、`*.obj/lib/exp/pdb/log` |
-| 76 个插件被扫成 160 个，退出时一串 `unregister unexisting extension class` | 便携目录里的插件代码被当成**第二个插件根**再扫一遍，原生库被加载两次 | 插件代码只留在 PCK 里，`plugins/` 只放素材与库 |
-| 13 个原生族全灭：`原生库加载失败（架构不符 / 依赖缺失 / 引擎版本不兼容）` | 导出时 Godot 把库**拍平**拷到 exe 旁，但 PCK 里的 `.gdextension` 仍写 `res://plugins/<id>/native/<lib>.dll`；运行期这条路径回落到 exe 目录，文件不在那里 | 便携目录保留 `plugins/<id>/native/<lib>.dll` |
+| 便携包 670 MB | 连 `build/`（每族 ~20 MB 的 godot-cpp 头文件副本 + .obj）一起拷了 | 只排除构建中间物，插件源码/素材/库全留 → **414 MB** |
+| 启动写成「x/197」、像装了两套插件 | `_count_plugin_dirs()` 逐根相加，同一批插件被 PCK 与便携目录各数一次 | 按 **id（目录名）去重**计数 → 回到 121 步 |
+| 70 条 `Attempt to register extension class … already registered`，退出再甩 `unregister unexisting` | 同一个 DLL 被**两份 `.gdextension` 描述**各加载一次（PCK 里那份导出时被重写到 exe 旁，便携目录里那份还写着 `res://plugins/<id>/native/…`） | 内核 `FxNative.load_library` **按库文件名去重**：已加载过同名库就不再 load |
+| 13 个原生族全灭：`原生库加载失败（架构不符 / 依赖缺失 / 引擎版本不兼容）` | 删掉 `plugins/` 里的库之后，PCK 里 `.gdextension` 那条路径在磁盘上找不到文件 | 插件目录带 `native/*.dll` 随包 |
 
-顺带修了**内核**的一处归属误判（`fx_plugin_host.gd`）：外部插件根扫描只把「带 `assets/`」的目录当素材目录，
-于是「只有 `native/`」的目录被报成「缺少 plugin.json / plugin.gd」，`diag.blame` 显示「插件 13 / 装配 13」。
-现在认 `assets/` **与** `native/` 两种；**不退化成「没有清单就静默跳过」**——那样用户漏写 `plugin.json` 时会被悄悄忽略。
-契约未变，内核号不动。
+另外内核还有一处归属误判：外部插件根扫描只把「带 `assets/`」的目录当素材目录，
+`diag.blame` 把「只有 `native/`」报成「缺少 plugin.json」。现在 `assets/` 与 `native/` 都认；
+**没有退化成「没有清单就静默跳过」**——漏写 `plugin.json` 仍然报错。
 
 ### 4. 原生包的 release 构建
 
 本机只有 `template_debug` 的 godot-cpp 静态库（SCons 构建需要 `reg.exe`，本机被安全策略拦），
 所以 13 份 release 库是**用现有 godot-cpp 静态库链接**出来的（工程自身仍按 `/O2 -DNDEBUG` 编译）。
-导出包实测：`diag.blame` 报 **13/13 族在场**、`需要动手：内核 0 / 插件 0 / 装配 0`、启动 121 步 6.0 s、0 条插件错误。
+导出包实测：13/13 原生族在场、`需要动手：内核 0 / 插件 0 / 装配 0`、启动 121 步 5.7 s、0 条插件错误。
 **要真正重现发布包，需要用 release 版 godot-cpp 重编一次**（记在这里，别当成已完成）。
 ### 5. 上一轮两条修复（索引）
 

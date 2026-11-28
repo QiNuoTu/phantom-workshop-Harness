@@ -9,7 +9,7 @@ extends SceneTree
 ## bin/ 里的插件清单/节点 JSON/脚本已由 export_presets.cfg 打进 PCK；
 ## 这里只搬运两样「不该进包」的东西：
 ##   · plugins/<id>/assets 插件自带的外部素材（.gdignore，不进 PCK，跟着插件走）
-##   · plugins/            外部插件目录（用户可往里放自己的插件）
+##   · plugins/<id>/       每个插件的**整棵目录**（源码 + 素材 + 原生库，可改可换）
 ##
 ## 运行期由 FxResourceRoot / FxPluginHost 按 <exe>/... 解析，拷走整个目录即可用。
 
@@ -58,19 +58,18 @@ func _initialize() -> void:
 	quit(0)
 
 
-## 抄两类东西，别的一律不搬：`assets/` 与 `native/*.dll`。
+## 把每个插件**整棵目录**搬过去（`assets/`、`src/`、`plugin.json`、`.gdextension` 全都在）。
 ##
-## 判据全部来自**导出后的实测**，不是推测：
+## 这是「一切皆插件」的兑现方式，不是可选美化：便携目录里的插件根**优先于** PCK 里那份
+## （见 `FxPluginHost.roots()`：用户 → 程序目录 → 随包），所以用户打开 `plugins/<id>/`
+## 就能改参数、换皮肤、替换算子，改完重启即生效，不必重新打包。
 ##
-##   · `assets/` —— `FxResourceRoot` 按 `<exe>/plugins/<id>/assets/...` 解析素材，
-##     它们带 `.gdignore`，不进 PCK，只能外置；
-##   · `native/*.dll` —— 导出时 Godot 会把库**拍平**拷到 exe 旁，但 PCK 里的
-##     `.gdextension` 仍写着 `res://plugins/<id>/native/<lib>.dll`。运行期 `res://`
-##     对非打包文件会回落到 exe 目录，于是必须在这个路径上真的有一份 —— 少了它
-##     就是「原生库加载失败（架构不符 / 依赖缺失 / 引擎版本不兼容）」，13 个族全灭；
-##   · **插件代码（plugin.json / *.gd / nodes*.json / *.gdextension）不搬** ——
-##     搬了宿主就把它当第二个插件根再扫一遍，实测 76 个插件被扫成 160 个、
-##     原生库被加载两次，退出时一串 `Attempt to unregister unexisting extension class`。
+## 只排除**构建产物**（`build/`、`*.obj/.lib/.exp/.pdb/.log`）：它们是本机编译现场，
+## 十三族加起来 250 MB 上下，运行时不读一行。
+##
+## 原生库 `native/*.dll` 必须随目录一起走：PCK 里的 `.gdextension` 写的是
+## `res://plugins/<id>/native/<lib>.dll`，运行期这条路径回落到 exe 目录。
+
 func _copy_side(root: String, dst: String) -> void:
 	var dir := DirAccess.open(root)
 	if dir == null:
@@ -83,19 +82,10 @@ func _copy_side(root: String, dst: String) -> void:
 			name = dir.get_next()
 			continue
 		if dir.current_is_dir():
-			var plugin := root.path_join(name)
-			var assets := plugin.path_join("assets")
-			if DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(assets)):
-				_copy_tree(assets, dst.path_join(name).path_join("assets"))
-			# 只抄 .dll；同目录的 .lib / .exp 是链接中间物。
-			var native_dir := plugin.path_join("native")
-			if DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(native_dir)):
-				_copy_dlls(native_dir, dst.path_join(name).path_join("native"))
+			_copy_tree(root.path_join(name), dst.path_join(name))
 		name = dir.get_next()
 	dir.list_dir_end()
 
-
-## 只抄 `*.dll`：同一个目录里还有 .lib / .exp（链接中间物，几十 MB，运行时不读）。
 func _copy_dlls(src: String, dst: String) -> void:
 	var dir := DirAccess.open(src)
 	if dir == null:
@@ -146,7 +136,7 @@ func _prepare_plugin_dir(path: String) -> void:
 			+ "例如：plugins/my.pack/plugin.json + plugin.gd + nodes.json\n"
 			+ "重启或在「插件」菜单点「重新扫描」即可生效，无需重新导出 exe。\n")
 		note.close()
-	print("  plugins/ 外部插件目录就绪")
+	print("  plugins/ 插件目录就绪（整棵，可编辑）")
 
 
 func _write_readme(dist: String) -> void:
@@ -155,13 +145,14 @@ func _write_readme(dist: String) -> void:
 		return
 	f.store_string("幻像工坊 · 便携版\n"
 		+ "==================\n\n"
-		+ "幻像工坊.exe + 幻像工坊.pck   程序与内置插件（已打进 PCK）\n"
+		+ "幻像工坊.exe + 幻像工坊.pck   程序与内核（插件代码在 PCK 里作为兜底）\n"
 		+ "plugins/core.asset/assets/    pixelfx 素材包（随插件，可删）\n"
 		+ "plugins/skin.maid-atelier/assets/ 皮肤贴图包（随插件，含第三方许可素材）\n"
 		+ "README.md                     插件契约与架构说明\n"
-		+ "plugins/                      外部插件目录（放插件即可扩展）\n"
+		+ "plugins/<id>/                 全部 76 个插件：源码 + 素材 + 原生库（可改可换）\n"
 		+ "user://plugins/               用户插件目录（AppData 下，同样有效）\n\n"
-		+ "三个插件根按 内置 → 便携 → 用户 顺序扫描，同 id 先到先得。\n"
+		+ "插件根顺序：用户 → 便携（本目录）→ 随包（PCK），同 id 先到先得。\n"
+		+ "也就是说本目录这份才是真正生效的那份，改了就算数。\n"
 		+ "删掉 plugins/core.asset/assets 软件仍可启动，只是没有 pixelfx 素材。\n"
 		+ "删掉 plugins/skin.maid-atelier/assets 皮肤自动回落为纯色/几何装饰，不会崩。\n\n"
 		+ "【许可提示】plugins/skin.maid-atelier/assets/ 内的美术素材来自\n"

@@ -6,13 +6,7 @@
 
 **微内核 + 一切皆插件化的节点式 2D 特效工坊**
 
-![License](https://img.shields.io/badge/license-MIT-8C6BFF.svg)
-![Godot](https://img.shields.io/badge/Godot-4.7.2-478CBF.svg)
-![Plugins](https://img.shields.io/badge/plugins-76-2FE6C8.svg)
-![Nodes](https://img.shields.io/badge/节点-202-FFBE5C.svg)
-![Tests](https://img.shields.io/badge/断言-3970-44D17A.svg)
-![Status](https://img.shields.io/badge/status-0.1.20--rc1-FFBE5C.svg)
-
+![License](https://img.shields.io/badge/license-MIT-8C6BFF.svg) ![Godot](https://img.shields.io/badge/Godot-4.7.2-478CBF.svg) ![Plugins](https://img.shields.io/badge/plugins-76-2FE6C8.svg) ![Nodes](https://img.shields.io/badge/节点-202-FFBE5C.svg) ![Tests](https://img.shields.io/badge/断言-3970-44D17A.svg) ![Status](https://img.shields.io/badge/status-0.2.0--rc1-FFBE5C.svg)
 <sub>**简体中文** · [English](README.en.md)</sub>
 
 </div>
@@ -82,15 +76,16 @@
 `幻像工坊.exe` 即可。
 
 ```
-幻像工坊.exe  +  幻像工坊.pck     程序与内置插件（已打进 PCK）
-plugins/                          外部插件目录：放 plugins/<id>/ 即可扩展，重启生效
+幻像工坊.exe  +  幻像工坊.pck     程序与内核（插件代码在 PCK 里作为兜底）
+plugins/<id>/                     全部 76 个插件：源码 + 素材 + 原生库，
+                                  可直接改、直接换，重启即生效
 plugins/core.asset/assets/        pixelfx 素材包（随插件，可删）
-README.md                         这份说明（随包，离线可查）
-说明.txt                           便携目录结构速查
+README.md / 说明.txt               离线说明
 ```
 
-三个插件根按 **内置 → 便携 → 用户** 顺序扫描，同 id 先到先得；删掉素材目录
-软件仍可启动，皮肤会自动回落为纯色/几何装饰。
+三个插件根按 **用户 → 便携（exe 同目录）→ 随包（PCK）** 顺序扫描，同 id 先到先得 ——
+也就是说**便携目录里那份才是真正生效的那份**，改了就算数，不必重新打包。
+删掉某个素材目录软件仍可启动，皮肤会自动回落为纯色/几何装饰。
 
 > **许可提示**：`plugins/skin.maid-atelier/assets/` 内的美术素材为 CC BY-NC-SA 4.0
 > （署名 / 非商业 / 相同方式共享），未打进 PCK，仅作可卸载外部资源提供。

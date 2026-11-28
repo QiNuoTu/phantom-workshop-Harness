@@ -6,13 +6,7 @@
 
 **A node-based 2D effects workshop built on a micro-kernel, where everything is a plugin**
 
-![License](https://img.shields.io/badge/license-MIT-8C6BFF.svg)
-![Godot](https://img.shields.io/badge/Godot-4.7.2-478CBF.svg)
-![Plugins](https://img.shields.io/badge/plugins-76-2FE6C8.svg)
-![Nodes](https://img.shields.io/badge/nodes-202-FFBE5C.svg)
-![Tests](https://img.shields.io/badge/assertions-3970-44D17A.svg)
-![Status](https://img.shields.io/badge/status-0.1.20--rc1-FFBE5C.svg)
-
+![License](https://img.shields.io/badge/license-MIT-8C6BFF.svg) ![Godot](https://img.shields.io/badge/Godot-4.7.2-478CBF.svg) ![Plugins](https://img.shields.io/badge/plugins-76-2FE6C8.svg) ![Nodes](https://img.shields.io/badge/nodes-202-FFBE5C.svg) ![Tests](https://img.shields.io/badge/assertions-3970-44D17A.svg) ![Status](https://img.shields.io/badge/status-0.2.0--rc1-FFBE5C.svg)
 <sub>[简体中文](README.md) · **English**</sub>
 
 </div>
@@ -50,12 +44,14 @@ Download `phantom-workshop-0.2.0-rc1-win64.zip` from Releases, unzip, double-cli
 `幻像工坊.exe`.
 
 ```
-幻像工坊.exe + 幻像工坊.pck   program and built-in plugins (packed into the PCK)
-plugins/                     external plugin root: drop plugins/<id>/ here, restart to load
+幻像工坊.exe + 幻像工坊.pck   program and kernel (plugin code also lives in the PCK as fallback)
+plugins/<id>/                all 76 plugins: source + assets + native libraries,
+                             editable in place, restart to apply
 plugins/core.asset/assets/   pixelfx asset pack (ships with the plugin, deletable)
 ```
 
-Plugin roots are scanned in order **built-in → portable → user**; first hit per id wins.
+Plugin roots are scanned **user → portable (next to the exe) → packed (PCK)**; first hit per id wins —
+so the portable copy is the one actually running, and edits take effect after a restart.
 
 > **License note**: artwork under `plugins/skin.maid-atelier/assets/` is CC BY-NC-SA 4.0
 > (attribution / non-commercial / share-alike). It is *not* packed into the PCK and ships as a

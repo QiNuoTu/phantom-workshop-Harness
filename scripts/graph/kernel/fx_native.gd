@@ -37,6 +37,19 @@ static func load_library(path: String) -> Dictionary:
 		return {"ok": false, "message": "原生库路径为空"}
 	if _loaded.has(path):
 		return _loaded[path]
+	# **同一个库文件只加载一次**（按文件名判，不看完整路径）。
+	#
+	# 发行版的插件根是 <exe>/plugins（优先于 PCK 里那份，用户可改可换），
+	# 而导出时 Godot 会把 .gdextension 里的库路径重写到 exe 旁、同时 PCK 里还留一份描述 ——
+	# 于是同一个 DLL 会被两份描述各加载一次，C++ 侧的 GDREGISTER_CLASS 就撞车：
+	#   ERROR: Attempt to register extension class 'FxAtmosOps', which appears to be already registered.
+	# 退出时再甩一串 `unregister unexisting extension class`。实测便携包 70 条错。
+	#
+	# 判据用「文件名相同」而不是「路径相同」：两份描述本来就指向不同路径的同一个库。
+	var already := _loaded_by_file(String(path.get_file()))
+	if already:
+		_loaded[path] = {"ok": true, "message": "已由同一库的另一份描述加载"}
+		return _loaded[path]
 	var report := {"ok": true, "message": ""}
 	if not FileAccess.file_exists(path):
 		report = {"ok": false, "message": "找不到 %s" % path}
@@ -49,6 +62,22 @@ static func load_library(path: String) -> Dictionary:
 			report = {"ok": false, "message": _load_status_text(status, path)}
 	_loaded[path] = report
 	return report
+
+
+## 已加载的扩展里有没有同名库（`FxFoo.gdextension` / `FxFoo.dll` 都算同一个库）。
+static func _loaded_by_file(file_name: String) -> bool:
+	if file_name.is_empty():
+		return false
+	var stem := file_name.get_basename() if file_name.ends_with(".gdextension") else file_name
+	if not Engine.has_singleton("GDExtensionManager"):
+		return false
+	for loaded in GDExtensionManager.get_loaded_extensions():
+		var other := String(loaded).get_file()
+		if other == file_name:
+			return true
+		if other.get_basename() == stem:
+			return true
+	return false
 
 
 ## 把 GDExtension 注册的类绑定成算子。`class` 是 C++ 侧
