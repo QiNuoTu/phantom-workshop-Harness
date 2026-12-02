@@ -10,9 +10,9 @@ extends RefCounted
 ##   · 清单 + user://plugins.cfg 是声明式配置，启停是增量 reconciliation（§5.2.1）
 ##
 ## 扫描根（按优先级，同 id 先到先得）：
-##   res://plugins        内置插件（打进 PCK）
-##   user://plugins       用户插件（编辑器里可写，导出后仍在）
-##   <exe>/plugins        便携插件（和 exe 放一起，拷走即用）
+##   开发态：res://plugins                        工程里的插件树
+##   发行态：user://plugins → <exe>/plugins       用户插件 → 便携插件（同 id 前者优先）
+##   PCK 里那份 plugins/ 只是脚本副本（供全局类缓存），**不作为插件根**。
 ##
 ## 打包注意：内置插件的 plugin.json / nodes.json 是 .json 资源，Godot 会打进 PCK；
 ## export_presets.cfg 里另外加了 include_filter。外部插件的脚本不走 ResourceLoader，
@@ -395,17 +395,9 @@ static func set_enabled(id: String, enabled: bool) -> void:
 	ensure()
 	if not _manifests.has(id):
 		return
-	var cfg := ConfigFile.new()
-	cfg.load(CONFIG_PATH)
-	var list: Array = []
-	for item in cfg.get_value("plugins", "disabled", []):
-		list.append(String(item))
-	if enabled:
-		list.erase(id)
-	elif not list.has(id):
-		list.append(id)
-	cfg.set_value("plugins", "disabled", list)
-	cfg.save(CONFIG_PATH)
+	_set_disabled_persisted(id, not enabled)
+	# 用户自己动手就等于推翻「因为提供者被卸载而停用」这条记录。
+	_clear_auto_disabled(id)
 
 	# 闸门用 try_lock，**不能**在这里阻塞主线程。
 	# 原因是一条具体的死锁链：工作线程求一帧时持着这把锁，而那一帧里的 GPU 算子
@@ -490,7 +482,11 @@ static func tick() -> int:
 #   3. 把目录挪进 `.removed/` 隔离区（同卷 rename，不删数据，可手动找回）。
 # 只要库卸不下来（例如还有别处持有它的对象），整件事就回滚，绝不「删了一半」。
 
-## UI 预检：能不能卸载、不能的话为什么、有没有依赖者。只读，不改任何状态。
+## UI 预检：能不能卸载、不能的话为什么、会连带停用谁。只读，不改任何状态。
+##
+## 依赖者**不是**拒绝理由：提供者都没了，依赖者留着只能是「启用但永远等不到」，
+## 还会在每次启动刷「缺少提供者」。所以这里只把它们列出来，真正停用在 uninstall()
+## 里做，并记下「是谁把它停掉的」——提供者装回来时自动恢复。
 static func uninstall_precheck(id: String) -> Dictionary:
 	ensure()
 	var out := {"ok": false, "message": "", "dependents": [], "native": [], "dir": ""}
@@ -509,14 +505,10 @@ static func uninstall_precheck(id: String) -> Dictionary:
 			if FileAccess.file_exists(descriptor):
 				natives.append(descriptor)
 	out["native"] = natives
+	var dependents := dependents_of(id)
+	out["dependents"] = dependents
 	if not dir.is_absolute_path():
 		out["message"] = "随包插件在 PCK 里，这里只能停用，不能卸载"
-		return out
-	var dependents := dependents_of(id)
-	if not dependents.is_empty():
-		out["dependents"] = dependents
-		out["message"] = "还有 %d 个启用中的插件依赖它：%s" % [
-			dependents.size(), ", ".join(PackedStringArray(dependents))]
 		return out
 	out["ok"] = true
 	return out
@@ -543,15 +535,20 @@ static func dependents_of(id: String) -> Array[String]:
 
 ## 卸载一个外置插件。返回结构化报告，UI/测试都读它，不靠日志。
 ##
-##   {ok, message, id, dir, quarantine, native: [...], steps: [...], released: int,
-##    retry: bool}  —— retry=true 表示「现在有帧在算」，稍后再试即可。
+##   {ok, message, id, dir, quarantine, native: [...], disabled: [...],
+##    steps: [...], released: int, retry: bool}
+##   —— retry=true 表示「现在有帧在算」，稍后再试即可。
+##
+## 依赖者会被**自动停用**（不是拒绝卸载）：提供者走后它们即使「启用」也永远等不到
+## 依赖，每次启动还会刷「缺少提供者」。停用是持久化的，同时记下「是哪个插件把它
+## 停掉的」；提供者重新装回来时，扫描阶段会把它们自动恢复。
 static func uninstall(id: String) -> Dictionary:
 	var pre := uninstall_precheck(id)
 	var report := {
 		"ok": false, "id": id, "message": String(pre.get("message", "")),
 		"dir": String(pre.get("dir", "")), "quarantine": "",
 		"native": (pre.get("native", []) as Array).duplicate(),
-		"steps": [], "released": 0, "retry": false,
+		"disabled": [], "steps": [], "released": 0, "retry": false,
 	}
 	if not bool(pre.get("ok", false)):
 		return report
@@ -559,9 +556,24 @@ static func uninstall(id: String) -> Dictionary:
 	var dir := String(record["dir"])
 	var steps: Array = report["steps"]
 
+	# 0) 先停用依赖它的插件。这里失败就整件事不做 —— 依赖者已经停了、
+	#    提供者却没卸掉，是最难看的那种半截状态。
+	for dep in (pre.get("dependents", []) as Array):
+		var dep_id := String(dep)
+		if not _apply_enabled_locked(dep_id, false):
+			report["retry"] = true
+			report["message"] = "有帧正在计算（渲染闸门忙），稍后再试"
+			return report
+		_set_disabled_persisted(dep_id, true)
+		_remember_auto_disabled(dep_id, id)
+		report["disabled"].append(dep_id)
+	if not (report["disabled"] as Array).is_empty():
+		steps.append("disable_dependents")
+
 	# 1) 撤回贡献。停用一个未停用的插件 = 一条插件的全部逆操作按 LIFO 走完。
 	if is_enabled(id) or is_active(id):
 		if not _apply_enabled_locked(id, false):
+			_restore_dependents(report)
 			report["retry"] = true
 			report["message"] = "有帧正在计算（渲染闸门忙），稍后再试"
 			return report
@@ -573,8 +585,9 @@ static func uninstall(id: String) -> Dictionary:
 	for path in report["native"]:
 		var unloaded := FxNative.unload_library(String(path))
 		if not bool(unloaded.get("ok", false)):
-			# 库还占着：把插件装回去，保持「要么全卸、要么不动」。
+			# 库还占着：把它装回去，保持「要么全卸、要么不动」。
 			_apply_enabled_locked(id, true)
+			_restore_dependents(report)
 			report["message"] = "原生库卸不下来（%s）：%s" % [
 				String(path).get_file(), String(unloaded.get("message", "未知原因"))]
 			return report
@@ -589,6 +602,7 @@ static func uninstall(id: String) -> Dictionary:
 	if DirAccess.rename_absolute(dir, target) != OK \
 			or DirAccess.dir_exists_absolute(dir):
 		_apply_enabled_locked(id, true)
+		_restore_dependents(report)
 		report["message"] = "插件目录挪不动（可能仍被占用）：%s" % dir
 		return report
 	steps.append("quarantine")
@@ -618,23 +632,130 @@ static func _forget_disabled(id: String) -> void:
 	if cfg.load(CONFIG_PATH) != OK:
 		return
 	var raw: Variant = cfg.get_value("plugins", "disabled", [])
-	if not raw is Array:
-		return
 	var list: Array = []
-	for item in raw:
-		if String(item) != id:
-			list.append(String(item))
-	if list.size() == (raw as Array).size():
+	if raw is Array:
+		for item in raw:
+			if String(item) != id:
+				list.append(String(item))
+	var changed := raw is Array and list.size() != (raw as Array).size()
+	# 它若曾被「因为某个提供者被卸载」而停用，这条记录也一并抹掉。
+	var auto: Dictionary = {}
+	var raw_auto: Variant = cfg.get_value("plugins", "auto_disabled", {})
+	if raw_auto is Dictionary:
+		auto = (raw_auto as Dictionary).duplicate()
+	if auto.has(id):
+		auto.erase(id)
+		cfg.set_value("plugins", "auto_disabled", auto)
+		changed = true
+	if not changed:
 		return
 	cfg.set_value("plugins", "disabled", list)
 	cfg.save(CONFIG_PATH)
 
 
+## 只写「停用名单」，不碰运行期状态（调用方负责把 fiber 处理掉）。
+static func _set_disabled_persisted(id: String, disabled: bool) -> void:
+	var cfg := ConfigFile.new()
+	cfg.load(CONFIG_PATH)
+	var list: Array = []
+	for item in cfg.get_value("plugins", "disabled", []):
+		list.append(String(item))
+	if disabled:
+		if not list.has(id):
+			list.append(id)
+	else:
+		if not list.has(id):
+			return
+		list.erase(id)
+	cfg.set_value("plugins", "disabled", list)
+	cfg.save(CONFIG_PATH)
+
+
+## 「因为提供者被卸载而停用」的记录：{被停用的 id: 提供者 id}。
+## 有了它，提供者装回来时才能把这些插件恢复，而不是让用户自己一个个想起来。
+static func auto_disabled_map() -> Dictionary:
+	var cfg := ConfigFile.new()
+	if cfg.load(CONFIG_PATH) != OK:
+		return {}
+	var raw: Variant = cfg.get_value("plugins", "auto_disabled", {})
+	return (raw as Dictionary).duplicate() if raw is Dictionary else {}
+
+
+static func _remember_auto_disabled(dependent: String, provider: String) -> void:
+	var cfg := ConfigFile.new()
+	cfg.load(CONFIG_PATH)
+	var map := auto_disabled_map()
+	map[dependent] = provider
+	cfg.set_value("plugins", "auto_disabled", map)
+	cfg.save(CONFIG_PATH)
+
+
+static func _clear_auto_disabled(dependent: String) -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(CONFIG_PATH) != OK:
+		return
+	var map := auto_disabled_map()
+	if not map.has(dependent):
+		return
+	map.erase(dependent)
+	cfg.set_value("plugins", "auto_disabled", map)
+	cfg.save(CONFIG_PATH)
+
+
+## 卸载失败时把刚停用的依赖者恢复原状（启用 + 抹掉记录）。
+static func _restore_dependents(report: Dictionary) -> void:
+	for dep in (report.get("disabled", []) as Array):
+		var dep_id := String(dep)
+		_apply_enabled_locked(dep_id, true)
+		_set_disabled_persisted(dep_id, false)
+		_clear_auto_disabled(dep_id)
+	report["disabled"] = []
+
+
+## 扫描期的一次性还原：提供者又回来了 → 把它当初连带停掉的插件恢复启用。
+## 在 manifest 全部读完之后、建 fiber 之前调用。
+static func _restore_auto_disabled() -> void:
+	var map := auto_disabled_map()
+	if map.is_empty():
+		return
+	# 记录的「提供者」有两种：插件 id（卸载时写的），或 `key:<供给键>`
+	# （缺提供者被自动停用时写的）。两种都要判「它回来了没有」。
+	var provider_of := _provider_map()
+	var restored: Array[String] = []
+	for dep in map.keys():
+		var marker := String(map[dep])
+		if not _manifests.has(String(dep)):
+			continue
+		var present := false
+		if marker.begins_with("key:"):
+			var k := marker.substr(4)
+			present = provider_of.has(k) or _context.has_key(k)
+		else:
+			present = _manifests.has(marker)
+		if not present:
+			continue
+		_set_disabled_persisted(String(dep), false)
+		var info: Dictionary = (_manifests[String(dep)] as Dictionary)["info"]
+		info["enabled"] = true
+		restored.append(String(dep))
+		_clear_auto_disabled(String(dep))
+	if restored.is_empty():
+		return
+	FxRegistry.rebuild()
+	FxBoot.step("恢复被连带停用的插件（%d）" % restored.size())
+
+
 # ================= 扫描根 =================
 
 ## 插件只有一种：目录里的 plugin.json + 源码。
-## 开发期直接读工程里的 res://plugins；发行版先读用户目录与 <exe>/plugins
-## （可编辑、可替换），PCK 里那份只作为「目录被删掉」时的兜底。
+## 开发期直接读工程里的 res://plugins；发行版只读用户目录与 <exe>/plugins。
+##
+## **发行版不把 res://plugins 当扫描根**，这是「删目录即卸载」成立的前提：
+## 插件脚本与 plugin.json 仍打进 PCK（导出包要靠打包的脚本类缓存解析跨插件
+## `class_name`），但那份副本只是**脚本副本**，不是一套可运行的插件。把它当根会
+## 出现很别扭的结果——用户删掉 plugins/<id>/ 之后，插件从 PCK 里「复活」：
+## 描述文件和原生库都不在 PCK 里，于是删目录变成一条「原生库加载失败」，
+## 而不是卸载。发行版的插件树只有一份：exe 旁边那棵。
 static func roots() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	if OS.has_feature("editor"):
@@ -644,7 +765,6 @@ static func roots() -> Array[Dictionary]:
 		var exe_dir := OS.get_executable_path().get_base_dir()
 		if not exe_dir.is_empty():
 			out.append({"path": exe_dir.path_join("plugins"), "label": "程序目录", "external": true})
-		out.append({"path": BUILTIN_ROOT, "label": "随包", "external": true})
 	for extra in _extra_roots:
 		out.append(extra)
 	return out
@@ -766,6 +886,10 @@ static func _scan_all() -> void:
 			FxBoot.step("插件 %s" % pid)
 
 	_check_declarations()
+	# 先恢复（提供者可能已经装回来了），再停用仍然缺依赖的。
+	# 两步都只改 info.enabled 与配置，fiber 还没建，顺序安全。
+	_restore_auto_disabled()
+	_disable_unresolved()
 	FxBoot.step("依赖与供给键检查")
 	# 拓扑顺序：先给不依赖别人的插件建 fiber，减少中途反复激活。
 	for pid in _activation_order():
@@ -812,7 +936,8 @@ static func _count_plugin_dirs() -> int:
 
 
 ## 论文 §6.5 / §6.6：依赖环、重复供给、命名空间冲突都能从声明里静态看出。
-static func _check_declarations() -> void:
+## 供给键 → 提供它的插件（同名冲突只记第一个，并报错）。
+static func _provider_map() -> Dictionary:
 	var provider_of: Dictionary = {}
 	for pid in _ordered:
 		var info: Dictionary = (_manifests[pid] as Dictionary)["info"]
@@ -821,17 +946,43 @@ static func _check_declarations() -> void:
 				_add_host_error("供给键冲突：%s 与 %s 都提供 %s" % [provider_of[key], pid, key])
 			else:
 				provider_of[key] = pid
+	return provider_of
+
+
+static func _check_declarations() -> void:
+	_provider_map()
 	for cycle in _find_cycles():
 		_add_host_error("依赖环：%s" % " → ".join(PackedStringArray(cycle)))
+
+
+## 声明了没人提供的依赖 → **自动停用**，不是报错。
+##
+## 插件目录现在是可以被用户删掉的（删了就是卸载），所以「提供者不在」是正常状态，
+## 不是装配事故：每次启动拿它刷一条 ERROR，用户删一个插件就看到一条红字，
+## 除了噪音没有别的作用。这里把这类插件停用（持久化 + 记下缺的是哪个键），
+## 并在装配日志里留一条 warning；提供者装回来时 `_restore_auto_disabled()` 会自动恢复。
+static func _disable_unresolved() -> void:
+	var provider_of := _provider_map()
+	var stopped: Array[String] = []
 	for pid in _ordered:
-		var info2: Dictionary = (_manifests[pid] as Dictionary)["info"]
-		for key in info2["inject"]:
-			# 供给者可以是插件，也可以是基座自己（corer shell / 服务代理键）。
-			# _context 在 _scan_all 开头已经装好基座键，所以这里直接查它，
-			# 而不是只认插件的 provide 表。
-			if not provider_of.has(key) and not _context.has_key(String(key)) \
-					and not String(key).begins_with("core."):
-				_add_host_error("缺少提供者：%s 声明了 %s" % [pid, String(key)])
+		var info: Dictionary = (_manifests[pid] as Dictionary)["info"]
+		if not bool(info.get("enabled", true)):
+			continue
+		for key in info["inject"]:
+			var k := String(key)
+			# 供给者可以是插件，也可以是基座自己（core.* / 服务代理键）。
+			if provider_of.has(k) or _context.has_key(k) or k.begins_with("core."):
+				continue
+			_set_disabled_persisted(pid, true)
+			_remember_auto_disabled(pid, "key:" + k)
+			info["enabled"] = false
+			stopped.append("%s（缺 %s）" % [pid, k])
+			break
+	if stopped.is_empty():
+		return
+	FxRegistry.rebuild()
+	FxBoot.warn("插件装配", "以下插件缺提供者，已自动停用：%s" % ", ".join(PackedStringArray(stopped)))
+	FxBoot.step("自动停用缺依赖的插件（%d）" % stopped.size())
 
 
 static func _find_cycles() -> Array:
@@ -989,8 +1140,11 @@ static func _activate_plugin(pid: String, scope: FxEffectScope) -> void:
 				# 整段跳过。继续逐个 bind 只会刷一串「找不到原生类」的 push_error，
 				# 把真正的起因埋掉。
 				native_ok = false
-				_contribute(scope, pid, "error",
-					"原生库加载失败：%s" % String(report.get("message", library)))
+				var reason := String(report.get("message", library))
+				_contribute(scope, pid, "error", "原生库加载失败：%s" % reason)
+				# 同时进启动日志与诊断：只在账本里躺着，用户删了 native/ 或描述文件
+				# 之后会看到「插件在、算子没了」却找不到任何一条能搜到的记录。
+				FxBoot.error("插件 %s" % pid, "原生库加载失败：%s" % reason, "plugin:%s" % pid)
 	plugin.activate()
 
 	# 1) 贡献（时间上先登记，LIFO 时会最后撤销 → 依赖者先撤完）。

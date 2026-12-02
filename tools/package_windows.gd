@@ -63,6 +63,10 @@ func _initialize() -> void:
 	var descriptors: Array[Dictionary] = []
 	_collect_descriptors(dist_plugins, descriptors)
 	var declarations: Dictionary = {}
+	# 库新鲜度必须在这里判：描述文件不进 PCK 之后，导出不再把模板 DLL 拷到程序根，
+	# 包里的库就是 plugins/<id>/native/ 里那一份。路径校验只看「在不在」，
+	# 一条昨天编出来的 DLL 照样能过 —— 那正是最容易被忽略的发布事故。
+	_check_native_freshness(descriptors)
 	for descriptor in descriptors:
 		var entries := _descriptor_entries(String(descriptor["path"]))
 		for entry in entries:
@@ -203,6 +207,88 @@ func _collect_descriptors(root: String, out: Array[Dictionary], plugin_root: Str
 					out.append({"path": path, "plugin_dir": plugin_root})
 		name = dir.get_next()
 	dir.list_dir_end()
+
+## 原生库新鲜度门禁：每个 DLL 必须比它所属插件的源码新。
+##
+## 判据用 mtime：`src/**`、`build.sh`、`*.gdextension.in` 里最新的那个时间，
+## 必须早于 DLL 的修改时间。没有 `src/` 的插件（纯预编译分发）无从判断，跳过并报出来。
+## 只要有一条不满足就失败，并点名到「哪个族、哪个库、源码比库新多少」——
+## 这条门禁的存在意义是：不允许「库是上一轮编的」这种事故静默进包。
+func _check_native_freshness(descriptors: Array[Dictionary]) -> void:
+	var checked := 0
+	var skipped: Array[String] = []
+	var tightest := INF
+	var tightest_where := ""
+	for descriptor in descriptors:
+		var owner_id := String(descriptor["plugin_dir"]).get_file()
+		var source_dir := "res://plugins".path_join(owner_id)
+		if not DirAccess.dir_exists_absolute(
+				ProjectSettings.globalize_path(source_dir.path_join("src"))):
+			if not skipped.has(owner_id):
+				skipped.append(owner_id)
+			continue
+		var newest_src := _newest_source_time(source_dir)
+		if newest_src <= 0:
+			continue
+		for entry in _descriptor_entries(String(descriptor["path"])):
+			var lib_name := String(entry["file"])
+			var lib_path := source_dir.path_join("native").path_join(lib_name)
+			if not FileAccess.file_exists(lib_path):
+				continue  # 缺库交给后面的 descriptor 校验报错，这里不重复
+			var lib_time := float(FileAccess.get_modified_time(lib_path))
+			checked += 1
+			var margin := lib_time - newest_src
+			if margin < -0.5:
+				_fail("原生库比源码旧：%s/%s（库 %s，源码 %s）。先跑 tools/build_native_all.sh" % [
+					owner_id, lib_name, _stamp(lib_time), _stamp(newest_src)])
+			elif margin < tightest:
+				tightest = margin
+				tightest_where = "%s/%s" % [owner_id, lib_name]
+	if checked == 0:
+		_fail("没有校验到任何原生库：描述文件或 native/ 布局不对")
+		return
+	var note := "  原生库新鲜度：%d 个库均不早于其源码" % checked
+	if not skipped.is_empty():
+		note += "（%d 个无源码的插件跳过：%s）" % [
+			skipped.size(), ", ".join(PackedStringArray(skipped))]
+	if tightest_where != "" and tightest <= 60.0:
+		note += "；最紧的是 %s（库比源码新 %.0f 秒）" % [tightest_where, tightest]
+	print(note)
+
+
+func _newest_source_time(source_dir: String) -> float:
+	var newest := 0.0
+	var files: Array[String] = []
+	_collect_source_files(ProjectSettings.globalize_path(source_dir), files, true)
+	for path in files:
+		newest = maxf(newest, float(FileAccess.get_modified_time(path)))
+	return newest
+
+
+## 递归收集插件目录里的「源码侧」文件：src/** 全部，加上构建脚本与描述模板。
+func _collect_source_files(root: String, out: Array[String], top: bool = false) -> void:
+	var dir := DirAccess.open(root)
+	if dir == null:
+		return
+	dir.list_dir_begin()
+	var name := dir.get_next()
+	while not name.is_empty():
+		if name != "." and name != "..":
+			var path := root.path_join(name)
+			if dir.current_is_dir():
+				if not SKIP_DIRS.has(name):
+					_collect_source_files(path, out, false)
+			else:
+				var ext := name.get_extension().to_lower()
+				if ext == "in" or name == "build.sh" or ext in ["cpp", "h", "hpp", "cc", "c"]:
+					out.append(path)
+		name = dir.get_next()
+	dir.list_dir_end()
+
+
+func _stamp(unix_time: float) -> String:
+	return Time.get_datetime_string_from_unix_time(int(unix_time), true)
+
 
 func _descriptor_entries(path: String) -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
@@ -364,8 +450,10 @@ func _write_readme(dist: String) -> void:
 		"README.md                                   使用入口与版本说明（含界面截图，图在 docs/screenshots/）\n" +
 		"LICENSE / THIRD_PARTY_NOTICES.md             代码与第三方素材许可，分发时请原样保留\n\n" +
 		"插件 DLL 只允许出现在其 plugins/<id>/native/ 所有权目录；根目录 DLL 会被审计拒绝。\n" +
-		"卸载插件：在「插件中心」选中它 →「卸载插件」（先卸原生库，再把目录移入 plugins/.removed/，可手动找回）；\n" +
-		"也可以直接删掉 plugins/<id>/ 目录，重启后不再出现——原生插件同样适用，描述文件不在 PCK 里。\n" +
+		"卸载插件：在「插件中心」选中它 →「卸载插件」（先卸原生库，再把目录移入 plugins/.removed/，可手动找回）。\n" +
+		"也可以直接删掉 plugins/<id>/ 目录，重启后不再出现，不会让引擎报错——原生插件同样适用，\n" +
+		"因为描述文件（*.gdextension）不在 PCK 里，加载与卸载都由程序自己负责。\n" +
+		"有别的插件依赖它时，卸载会连带停用它们（提供者装回来时自动恢复），不会拒绝。\n" +
 		"删目录前请先关闭程序：Windows 会锁住已加载的 DLL，进程退出后才释放。\n" +
 		"替换 native/ 下的 DLL 后需要重启应用（运行中的库不会被换掉）。\n")
 	file.close()

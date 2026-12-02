@@ -26,6 +26,7 @@ func _initialize() -> void:
 	FxPluginHost.reload_all()
 	_test_precheck()
 	_test_uninstall()
+	_test_manual_delete()
 	_test_native_api()
 	if not OS.get_cmdline_user_args().has("--keep-files"):
 		_cleanup()
@@ -50,6 +51,9 @@ func _make_plugins() -> void:
 	_make("un.dep", ["test.un.key"], {}, "un.dep.hello")
 	# un.bad-native：声明了原生库，但描述文件不存在（模拟用户只删了 native/）。
 	_make("un.bad-native", [], {}, "un.bad.hello", "missing.gdextension")
+	# md.base / md.dep：用来验证「用户直接删目录」与「界面里卸载」得到同一结果。
+	_make("md.base", [], {"test.md.key": "1.0"}, "md.base.hello")
+	_make("md.dep", ["test.md.key"], {}, "md.dep.hello")
 
 
 func _make(id: String, inject: Array, provide: Dictionary, command: String,
@@ -84,17 +88,10 @@ func _test_precheck() -> void:
 	_check(bool(leaf.get("ok", false)), "没有依赖者的插件可以卸载")
 	_check((leaf.get("native", []) as Array).is_empty(), "纯脚本插件没有原生描述文件")
 
-	var blocked := FxPluginHost.uninstall_precheck("un.a")
-	_check(not bool(blocked.get("ok", true)), "有启用中的依赖者时拒绝卸载")
-	_check((blocked.get("dependents", []) as Array).has("un.dep"),
-		"依赖者点名到具体插件（%s）" % str(blocked.get("dependents", [])))
-
-	var refused := FxPluginHost.uninstall("un.a")
-	_check(not bool(refused.get("ok", true)), "被拦下的卸载返回失败")
-	_check(DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(root_dir.path_join("un.a"))),
-		"拒绝时不动物件：目录还在")
-	_check(FxPluginHost.is_known("un.a"), "拒绝时账本不变")
-	FxPluginHost.set_enabled("un.dep", false)
+	var with_deps := FxPluginHost.uninstall_precheck("un.a")
+	_check(bool(with_deps.get("ok", true)), "有依赖者也能卸载（不再拒绝）")
+	_check((with_deps.get("dependents", []) as Array).has("un.dep"),
+		"预检点名依赖者（%s）" % str(with_deps.get("dependents", [])))
 
 
 func _test_uninstall() -> void:
@@ -105,7 +102,7 @@ func _test_uninstall() -> void:
 	FxPluginHost.set_enabled("un.a", true)
 
 	var report := FxPluginHost.uninstall("un.a")
-	_check(bool(report.get("ok", false)), "依赖者停用后可以卸载（%s）" % String(report.get("message", "")))
+	_check(bool(report.get("ok", false)), "有依赖者时照常卸载（%s）" % String(report.get("message", "")))
 	var quarantine := String(report.get("quarantine", ""))
 	_check(not FxPluginHost.is_known("un.a"), "账本里不再有这个插件")
 	_check(not quarantine.is_empty() and DirAccess.dir_exists_absolute(quarantine),
@@ -118,14 +115,29 @@ func _test_uninstall() -> void:
 			still_listed = true
 	_check(not still_listed, "命令表里不再有它的命令")
 	_check(FxRegistry.commands.size() < commands_before, "命令总数减少")
-	_check(not FxPluginHost.disabled_ids().has("un.a"), "遗留的 disabled 记录被清掉")
+	_check(not FxPluginHost.disabled_ids().has("un.a"), "被卸载的插件不留在 disabled 名单里")
+
+	# ---- 依赖者被自动停用，并记住「是谁停的」 ----
+	_check((report.get("disabled", []) as Array).has("un.dep"), "报告里点名被连带停用的依赖者")
+	_check(not FxPluginHost.is_enabled("un.dep"), "依赖者已停用（持久化，重启后仍是停用）")
+	_check(not FxPluginHost.is_active("un.dep"), "依赖者不再 ACTIVE")
+	_check(not FxRegistry.has_owner("un.dep"), "依赖者的贡献也撤回了")
+	_check(String(FxPluginHost.auto_disabled_map().get("un.dep", "")) == "un.a",
+		"记下了「un.dep 是因为 un.a 被卸载而停用」")
+
+	# ---- 提供者装回来 → 依赖者自动恢复 ----
+	print("[恢复]")
+	_copy_tree(quarantine, ProjectSettings.globalize_path(root_dir.path_join("un.a")))
+	FxPluginHost.reload_all()
+	_check(FxPluginHost.is_known("un.a"), "提供者重新出现在账本里")
+	_check(FxPluginHost.is_enabled("un.dep"), "依赖者被自动恢复启用（不用用户手动找回来）")
+	_check(FxPluginHost.is_active("un.dep"), "依赖者重新 ACTIVE")
+	_check(not FxPluginHost.auto_disabled_map().has("un.dep"), "恢复后清掉那条记录")
 
 	var again := FxPluginHost.uninstall("un.a")
-	_check(not bool(again.get("ok", true)), "重复卸载返回失败而不是崩溃")
-
-	# 依赖者解绑后可以自己走一遍。
+	_check(bool(again.get("ok", false)), "再次卸载提供者成功")
 	var dep := FxPluginHost.uninstall("un.dep")
-	_check(bool(dep.get("ok", false)), "依赖者停用后也能卸载")
+	_check(bool(dep.get("ok", false)), "依赖者也能自己卸载")
 
 	# 原生库声明了但文件不在：卸载不试图卸不存在的库，正常结束。
 	_check(FxPluginHost.is_known("un.bad-native"), "缺库插件仍在账本里（激活时已记错误）")
@@ -133,6 +145,48 @@ func _test_uninstall() -> void:
 	_check(bool(bad.get("ok", false)), "描述文件缺失时卸载照常完成")
 	_check((bad.get("native", []) as Array).is_empty(), "没有可卸的原生描述文件，就不去卸")
 	_check(not FxPluginHost.is_known("un.bad-native"), "缺库插件已从账本移除")
+
+
+func _copy_tree(from: String, to: String) -> bool:
+	if not DirAccess.dir_exists_absolute(from):
+		return false
+	DirAccess.make_dir_recursive_absolute(to)
+	for name in DirAccess.get_files_at(from):
+		if DirAccess.copy_absolute(from.path_join(name), to.path_join(name)) != OK:
+			return false
+	for name in DirAccess.get_directories_at(from):
+		if not _copy_tree(from.path_join(name), to.path_join(name)):
+			return false
+	return true
+
+
+## 用户直接删目录（不进界面）应当和界面卸载得到同一结果：
+## 依赖它的插件被自动停用、并记住缺的是哪个键；目录放回来就自动恢复。
+func _test_manual_delete() -> void:
+	print("[直接删目录]")
+	_check(FxPluginHost.is_enabled("md.dep") and FxPluginHost.is_active("md.dep"),
+		"删之前依赖者是启用的")
+	var hidden := ProjectSettings.globalize_path(root_dir).path_join(".hidden-md.base")
+	DirAccess.make_dir_recursive_absolute(hidden.get_base_dir())
+	if DirAccess.rename_absolute(ProjectSettings.globalize_path(root_dir.path_join("md.base")), hidden) != OK:
+		_check(false, "把 md.base 移出插件根失败（测试环境问题）")
+		return
+	FxPluginHost.reload_all()
+	_check(not FxPluginHost.is_known("md.base"), "账本里没有 md.base 了")
+	_check(not FxPluginHost.is_enabled("md.dep"), "依赖者被自动停用（不是每次启动报一条错）")
+	_check(not FxPluginHost.is_active("md.dep"), "依赖者不再 ACTIVE")
+	_check(String(FxPluginHost.auto_disabled_map().get("md.dep", "")) == "key:test.md.key",
+		"记下「md.dep 缺的是 test.md.key」")
+
+	# 放回去 → 自动恢复
+	if DirAccess.rename_absolute(hidden, ProjectSettings.globalize_path(root_dir.path_join("md.base"))) != OK:
+		_check(false, "把 md.base 放回插件根失败（测试环境问题）")
+		return
+	FxPluginHost.reload_all()
+	_check(FxPluginHost.is_known("md.base"), "md.base 回来了")
+	_check(FxPluginHost.is_enabled("md.dep"), "依赖者自动恢复启用")
+	_check(FxPluginHost.is_active("md.dep"), "依赖者重新 ACTIVE")
+	_check(not FxPluginHost.auto_disabled_map().has("md.dep"), "恢复后记录已清")
 
 
 func _test_native_api() -> void:

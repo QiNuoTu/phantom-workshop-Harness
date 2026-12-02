@@ -1,7 +1,7 @@
 {
 	"id": "editor.plugin-hub",
 	"name": "插件中心",
-	"version": "0.2.0",
+	"version": "0.2.1",
 	"contract": ">=0.2.0 <0.3.0",
 	"description": "浏览插件、启用停用、查看依赖与各自设置、卸载外置插件",
 	"script": "plugin.gd",

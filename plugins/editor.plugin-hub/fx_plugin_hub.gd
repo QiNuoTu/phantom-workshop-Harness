@@ -497,6 +497,12 @@ func _confirm_uninstall(pid: String) -> void:
 			% ", ".join(PackedStringArray(natives.map(func(p): return String(p).get_file()))))
 	lines.append("  · " + FxI18n.text("把插件目录移入同级的 .removed/ 隔离区（不删除，可以手动挪回来）"))
 	lines.append("")
+	var deps: Array = pre.get("dependents", [])
+	if not deps.is_empty():
+		lines.append(FxI18n.text("会连带停用 %d 个依赖它的插件：%s")
+			% [deps.size(), ", ".join(PackedStringArray(deps))])
+		lines.append("  · " + FxI18n.text("它们等不到依赖，留着只会一直是「等待依赖」；把提供者装回来时会自动恢复"))
+		lines.append("")
 	lines.append(FxI18n.text("卸载只改动这一个插件，其它插件与已打开的面板不受影响；重启后它不会再出现。"))
 	var dialog := ConfirmationDialog.new()
 	dialog.title = FxI18n.text("卸载插件")
@@ -522,6 +528,10 @@ func _uninstall_text(report: Dictionary) -> String:
 			+ (FxI18n.text("（可以稍后再试）") if bool(report.get("retry", false)) else "")
 	var parts: Array[String] = []
 	parts.append(FxI18n.text("已卸载 %s。") % pid)
+	var disabled: Array = report.get("disabled", [])
+	if not disabled.is_empty():
+		parts.append(FxI18n.text("连带停用了 %d 个依赖它的插件：%s（提供者装回来时自动恢复）。")
+			% [disabled.size(), ", ".join(PackedStringArray(disabled))])
 	if not (report.get("native", []) as Array).is_empty():
 		parts.append(FxI18n.text("原生库已从内存卸下。"))
 	parts.append(FxI18n.text("目录已移到：%s") % String(report.get("quarantine", "")))

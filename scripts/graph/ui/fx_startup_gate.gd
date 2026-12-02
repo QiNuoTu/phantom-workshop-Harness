@@ -116,7 +116,14 @@ func _start_check() -> void:
 		_retry.visible = true
 		_repair.visible = true
 		_copy_diagnostics.visible = true
-		return
+		# 自动化入口（诊断 / 显式 --fx-continue-on-error）在无头环境里没有人能点
+		# 「重试 / 修复」，停在这一屏等于永远不结束 —— 实测一次 CI 验收卡了二十多分钟。
+		# 这两种情况把结论打到日志再照常装配；普通启动仍然停在这里等用户处理。
+		if not _continues_on_error():
+			return
+		print("插件检查未通过（无头自动化，继续装配）：%d 条问题" % failures.size())
+		for item in failures:
+			print("  ✗ [%s] %s" % [String(item.get("where", "")), String(item.get("message", ""))])
 	_status.text = "插件检查完成，正在进入工作台…"
 	_progress.value = 1.0
 	_detail.text = FxBoot.summary()
@@ -125,6 +132,16 @@ func _start_check() -> void:
 	main.name = "Main"
 	get_parent().add_child(main)
 	queue_free()
+
+## 无头自动化时是否跳过「等用户点按钮」这一步。
+## 只有明确要走自动化流程（诊断命令或 --fx-continue-on-error）才放行：
+## 普通无头启动仍保持「装配失败就停住」的语义，测试也据此验证阻断行为。
+func _continues_on_error() -> bool:
+	if DisplayServer.get_name() != "headless":
+		return false
+	var args := OS.get_cmdline_user_args()
+	return args.has("--fx-diagnose") or args.has("--fx-continue-on-error")
+
 
 func _repair_and_retry() -> void:
 	if _busy:

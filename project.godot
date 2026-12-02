@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="PhantomWorkshop"
-config/version="0.3.2-rc3"
+config/version="0.3.3-rc3"
 run/main_scene="res://scenes/startup_gate.tscn"
 config/features=PackedStringArray("4.7", "Mobile")
 config/icon="res://icon.svg"

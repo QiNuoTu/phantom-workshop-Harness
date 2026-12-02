@@ -68,6 +68,9 @@
 		"已卸载 %s。": "Uninstalled %s. ",
 		"原生库已从内存卸下。": "Its native library is unloaded from memory. ",
 		"目录已移到：%s": "Folder moved to: %s",
-		"现在不能卸载": "Cannot uninstall right now"
+		"现在不能卸载": "Cannot uninstall right now",
+		"会连带停用 %d 个依赖它的插件：%s": "This also disables %d plugin(s) that depend on it: %s",
+		"它们等不到依赖，留着只会一直是「等待依赖」；把提供者装回来时会自动恢复": "They can never resolve; leaving them enabled would keep them waiting. They are restored when the provider comes back.",
+		"连带停用了 %d 个依赖它的插件：%s（提供者装回来时自动恢复）。": " Disabled %d dependent plugin(s): %s (restored when the provider returns)."
 	}
 }
