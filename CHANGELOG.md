@@ -78,6 +78,7 @@ dist/PhantomWorkshop.exe --headless -- --fx-lab
 - 打包顺序变了，值得记住：描述文件不进 PCK 后，导出阶段不再把模板 DLL 拷到程序根，`plugins/<id>/native/` 必须在导出**之前**就有库。后置脚本会逐条校验描述文件声明的库是否存在，缺了直接失败；没有校验的是「库是不是这一轮编的」——重复发布前请自己确认原生族已重编。
 - 产物：`phantom-workshop-0.3.2-rc3-win64.zip` 291 328 368 B / 2157 文件，sha256 `c9a438538f4893dc67529304208dc89680c935fcb3bc6cb5b497ea3a777aabe4`。
 - 验收副本上另外跑了两条破坏性实验：删掉 `plugins/fx.atmos-native/` 后启动 0 条 ERROR；装回实验插件跑 `--fx-lab` 23 项全过、退出码 0。
+- 发布页：<https://github.com/QiNuoTu/phantom-workshop-Harness/releases/tag/v0.3.2-rc3>（tag `v0.3.2-rc3`，prerelease，资产 `phantom-workshop-0.3.2-rc3-win64.zip`）。
 
 ### 仍未解决
 
