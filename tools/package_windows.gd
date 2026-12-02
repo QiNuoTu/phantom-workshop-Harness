@@ -133,8 +133,11 @@ func _initialize() -> void:
 		_finish_failure()
 		return
 	_prepare_plugin_dir(dist_plugins)
+	# 随包文档：README 是用户入口；LICENSE 与第三方声明是 MIT / CC BY-NC-SA 分发要求，
+	# 不能再靠「仓库里有」蒙混过去——PCK 只收资源，.md 与 LICENSE 都进不去。
 	if FileAccess.file_exists("res://README.md"):
 		DirAccess.copy_absolute(ProjectSettings.globalize_path("res://README.md"), abs_dist.path_join("README.md"))
+	_copy_docs(abs_dist)
 	_write_readme(abs_dist)
 	print("完成：%d 个 DLL 已归属插件目录，%d 个 descriptor 已重写，快捷方式=%s" % [_relocated_dlls, _rewritten_descriptors, SHORTCUT_NAME])
 	quit(0)
@@ -325,6 +328,27 @@ func _write_utf16(file: FileAccess, value: String) -> void:
 	file.store_16(bytes.size() / 2)
 	file.store_buffer(bytes)
 
+func _copy_docs(dist: String) -> void:
+	for name in ["LICENSE", "THIRD_PARTY_NOTICES.md"]:
+		var src: String = "res://" + String(name)
+		if not FileAccess.file_exists(src):
+			_fail("随包文档缺失：%s" % src)
+			continue
+		DirAccess.copy_absolute(ProjectSettings.globalize_path(src), dist.path_join(name))
+	# README 顶部横幅同样是仓库相对路径。
+	if FileAccess.file_exists("res://branding/banner.jpg"):
+		DirAccess.make_dir_recursive_absolute(dist.path_join("branding"))
+		DirAccess.copy_absolute(ProjectSettings.globalize_path("res://branding/banner.jpg"), dist.path_join("branding").path_join("banner.jpg"))
+	# README 的截图是仓库相对路径；包内没有 docs/ 就必须连图一起放，否则 README 全是碎图。
+	var shots_src := ProjectSettings.globalize_path("res://docs/screenshots")
+	var shots_dst := dist.path_join("docs/screenshots")
+	if DirAccess.dir_exists_absolute(shots_src):
+		DirAccess.make_dir_recursive_absolute(shots_dst)
+		for file in DirAccess.get_files_at(shots_src):
+			# 只带 README 引用的运行时截图；03-timeline.png 之类是内部素材，不进包。
+			if String(file).to_lower().begins_with("runtime-") and String(file).to_lower().ends_with(".png"):
+				DirAccess.copy_absolute(shots_src.path_join(file), shots_dst.path_join(file))
+
 func _write_readme(dist: String) -> void:
 	var file := FileAccess.open(dist.path_join("说明.txt"), FileAccess.WRITE)
 	if file == null:
@@ -335,7 +359,8 @@ func _write_readme(dist: String) -> void:
 		"PhantomWorkshop.exe + PhantomWorkshop.pck  程序与当前版本内核\n" +
 		"幻像工坊.lnk                               可随整个目录搬迁的相对快捷方式\n" +
 		"plugins/<id>/                               插件本体、声明、素材与 native/ 原生库\n" +
-		"README.md                                   使用入口与版本说明\n\n" +
+		"README.md                                   使用入口与版本说明（含界面截图，图在 docs/screenshots/）\n" +
+		"LICENSE / THIRD_PARTY_NOTICES.md             代码与第三方素材许可，分发时请原样保留\n\n" +
 		"插件 DLL 只允许出现在其 plugins/<id>/native/ 所有权目录；根目录 DLL 会被审计拒绝。\n" +
 		"删除整个插件目录即可移除该插件；替换 native/ DLL 后重启应用。\n")
 	file.close()

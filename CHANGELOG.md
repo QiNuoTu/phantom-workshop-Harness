@@ -18,7 +18,7 @@
 
 打包环境为本机 Godot 4.7.2.stable（Steam 版，含 4.7.2 导出模板），命令见[构建与命令](docs/构建与命令.md)第 7 节：先 `--export-release "Windows Desktop"`，再跑 `tools/package_windows.gd`，最后压缩交付。
 
-- 产物：`PhantomWorkshop.exe` 109,197,312 B + `PhantomWorkshop.pck` 5,192,180 B；便携目录 83 个插件、30 个原生库（15 族 × debug/release）、根目录 DLL 0 个；`phantom-workshop-0.3.0-rc2-win64.zip` 275.9 MB / 2148 个文件。
+- 产物：`PhantomWorkshop.exe` 109,197,312 B + `PhantomWorkshop.pck` 5,192,180 B；便携目录 83 个插件、30 个原生库（15 族 × debug/release）、根目录 DLL 0 个；`phantom-workshop-0.3.0-rc2-win64.zip` 277.6 MB / 2157 个文件。
 - 包审计 `tools/audit_windows_package.py`：`ok=true`，errors 0、warnings 0、root_dlls 0，30 条插件库路径全部落在各自 `native/`。
 - 启动实测（DX12 真实窗口与 `--headless` 各一次）：插件检查 **122 步 / 3.43 s**、启动 6 步 / 1.03 s 走完，脚本解析错误 0，`FxAssetLibrary` 从外置素材根读到 244 套 pixelfx 素材。
 
@@ -43,6 +43,8 @@
 - README 增加「界面」一节，放入 4 张当轮运行时截图（1600×904，取自测试工程）；旧截图没有一张能代表当前五工作区界面。
 - README 中英双语新增「参照、来源与致谢」：核心论文、9 个参照项目、Godot / DeepSeek Harness / WorkBuddy 的**上游真实地址**，并注明除第三方声明列出的随包素材外，这些仓库的内容不一定被打包。
 - README 中「实际导出因 dist 目录创建被拒而未成功」等旧表述已按 rc2 实际结果改写。
+- 补随包许可：PCK 只收资源，`LICENSE` 与 `THIRD_PARTY_NOTICES.md` 原本进不了包，发行包里等于没有许可文本。`tools/package_windows.gd` 现在把两者连同 README 引用的 `branding/banner.jpg` 与 4 张运行时截图一起放进包，并同步改写 `说明.txt` 的文件清单；`audit_windows_package.py` 仍为 ok。
+- 发布页：<https://github.com/QiNuoTu/phantom-workshop-Harness/releases/tag/v0.3.0-rc2>（tag `v0.3.0-rc2`，prerelease，资产 `phantom-workshop-0.3.0-rc2-win64.zip`，sha256 `1ac77bb42214f66c8ad2f470f94bba1b2a73213cd4fc772a3b5f71cc5bcbb89f`）。
 
 ## 本轮插件扩展与 UI 修复
 
