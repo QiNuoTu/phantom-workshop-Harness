@@ -64,6 +64,7 @@
 - 启动：插件检查 122 步、启动 6 步走完，15 个原生族全部在场，**ERROR 0**；插件根只剩「用户 → 程序目录」两个（PCK 那份不再是插件根）。
 - 删插件目录四场景复验全过；打包态 `--fx-lab` 23 项全过、退出码 0。
 - 产物：`phantom-workshop-0.3.3-rc3-win64.zip` 291 333 123 B / 2157 文件，sha256 `15397e70b32caac610ab381854b2239a64ecb2e77b6ce6ed8830ad36f05d8cc4`。
+- 发布页：<https://github.com/QiNuoTu/phantom-workshop-Harness/releases/tag/v0.3.3-rc3>（tag `v0.3.3-rc3`，prerelease）。0.3.2-rc3 的发布页已加更正说明，指向本版。
 
 ### 仍未解决
 
