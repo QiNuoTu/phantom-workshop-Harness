@@ -819,6 +819,15 @@ func _test_i18n() -> void:
 	_check(FxI18n.coverage() == 0, "源语言包为空，零翻译开销")
 
 
+	# MCP 自动加载：project.godot 声明了它，导出包必须能解析到脚本，且默认不监听端口。
+	var mcp: GDScript = load("res://autoload/mcp_interaction_server.gd")
+	_check(mcp != null, "MCP 自动加载脚本可加载")
+	if mcp != null:
+		_check(not mcp.should_serve(false, "", []), "导出运行默认不监听 9090")
+		_check(mcp.should_serve(true, "", []), "编辑器运行照常起服务")
+		_check(mcp.should_serve(false, "9191", []), "桥接注入端口时起服务")
+		_check(mcp.should_serve(false, "", ["--fx-mcp"]), "--fx-mcp 显式开启")
+
 func _check(condition: bool, label: String) -> void:
 	if condition:
 		print("  ok  ", label)

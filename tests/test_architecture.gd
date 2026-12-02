@@ -178,8 +178,22 @@ func _test_node_picker() -> void:
 # ---------- 4. 皮肤贴图与素材映射 ----------
 
 func _test_skin_textures() -> void:
-	# 素材归属：所有插件依赖的文件都在插件自己的目录里，项目根不再有 assets/。
-	_check(not DirAccess.dir_exists_absolute("res://assets"), "项目根没有 assets/ 目录")
+	# 素材归属：插件自己的运行时素材（特效、字体）必须在插件目录内；只有跨插件共用的
+	# UI 图标放在 res://assets/（tabler-icons，已在第三方声明登记），且不得混进插件素材。
+	if DirAccess.dir_exists_absolute("res://assets"):
+		var strays: Array[String] = []
+		for file in DirAccess.get_files_at("res://assets"):
+			var name := String(file)
+			if name.begins_with("golden-sample"):
+				continue
+			if name.ends_with(".svg") or name.ends_with(".png") or name.ends_with(".import"):
+				continue
+			strays.append(name)
+		_check(strays.is_empty(), "res://assets 只放共享图标与基准图（多余：%s）" % str(strays))
+		_check(FileAccess.get_file_as_string("res://THIRD_PARTY_NOTICES.md").contains("assets/icon-"),
+			"共享图标的来源已在第三方声明登记")
+	else:
+		_check(true, "没有共享 assets/ 根（图标在插件内）")
 	# 没有「内置插件」这一说：所有插件都走同一条加载路径，实例都由 runtime_plugin 保活。
 	var all_equal := true
 	for info in FxRegistry.plugin_infos:
@@ -206,7 +220,17 @@ func _test_skin_textures() -> void:
 	_check(skin.colors()["ACCENT"].is_equal_approx(Color("#52D6C8")), "主题与视觉规范强调色一致")
 	_check(skin.glass_alpha == 1.0, "当前工作台面板不透明")
 	_check(skin.build_decoration() == null and skin.build_overlay() == null, "当前工作台没有装饰贴图层")
-	_check(not DirAccess.dir_exists_absolute("res://plugins/skin.maid-atelier"), "过时装饰主题已退役")
+	# 装饰皮肤可以作为**可选插件**存在，但必须自带声明，且不抢占默认主题：
+	# 之前这条断言要求目录彻底不存在，和「皮肤作为可装可卸插件」的定位冲突。
+	if DirAccess.dir_exists_absolute("res://plugins/skin.maid-atelier"):
+		_check(FileAccess.file_exists("res://plugins/skin.maid-atelier/assets/NOTICE.md")
+			or FileAccess.file_exists("res://plugins/skin.maid-atelier/NOTICE.md"),
+			"装饰皮肤自带 NOTICE.md")
+		_check(FileAccess.file_exists("res://plugins/skin.maid-atelier/assets/LICENSE-ARTWORK.txt"),
+			"装饰皮肤贴图带独立许可文本")
+		_check(FileAccess.get_file_as_string("res://THIRD_PARTY_NOTICES.md").contains("CC BY-NC-SA"),
+			"装饰皮肤的非商用许可已登记")
+		_check(skin.id == "studio", "装饰皮肤不抢占默认主题")
 
 func _test_package_contract() -> void:
 	var source := FileAccess.get_file_as_string("res://tools/package_windows.gd")

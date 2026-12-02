@@ -4,13 +4,60 @@
 
 ## 版本基线
 
-- 应用：**0.3.0-rc2**
+- 应用：**0.3.1-rc3**
 - 内核契约：**0.2.1**
 - 工程格式：**0.2**，当前归档仅接受 schema 2
-- 渠道：**rc2（候选发布）**
+- 渠道：**rc3（候选发布）**
 - 插件（本轮修改）：`editor.preview` **0.13.0**、`editor.timeline` **0.4.0**、`editor.workspaces` **1.1.0**。内核 **0.2.1** 仅修复已复现的公共图标、启动错误汇总、借用控件生命周期、键盘分发与重载绑定问题。
 
 详见[版本策略](docs/版本策略.md)与 [version.json](version.json)。不支持的工程 schema 会被拒绝，不提供旧格式迁移。
+
+## 0.3.1-rc3 修复与验收
+
+这一轮把 rc2 记下的四条已知问题逐条结掉，并把「未验收范围」真的跑了一遍。版本 0.3.0-rc2 → 0.3.1-rc3，内核契约 0.2.1 与工程格式 0.2 不变。
+
+### 1. 成品包启动日志干净了
+
+- `project.godot` 声明了 `McpInteractionServer` 自动加载，但 `autoload/mcp_interaction_server.gd` 被排除出 PCK，于是每次启动两条「无法实例化 autoload」。现在脚本**随包分发**，并在导出运行里默认**不监听**：`autoload/mcp_interaction_server.gd` 新增纯函数 `should_serve(is_editor, bridge_port, args)`，只有编辑器、`GODOT_BRIDGE_PORT`、`--fx-mcp` 三者之一成立才起 9090。实测：默认启动打印「导出运行，默认不监听」，`-- --fx-mcp` 时正常监听。`tests/test_platform.gd` 补 4 条分支断言（共 212 条）。
+- 顺带修掉引擎文件日志的两条 ERROR：Godot 默认写 `user://logs/godot.log`，而便携环境里那个子目录在日志初始化时还没建好。`debug/file_logging/enable_file_logging` 与 `.pc` 覆盖项都关掉——应用自己本来就把启动记录写到 `user://logs/startup.log` 或 exe 同级 `logs/`（`fx_boot.gd`）。
+- 剩下的唯一一行是 `Failed to read the root certificate store`，来自引擎读取系统证书库，本机环境如此，与本项目无关。
+
+### 2. 全量回归真跑：4801 条断言 / 0 失败
+
+`bash tools/run_tests.sh` 退出 0：62 个 test 套件 + `bench_contour`，**4801 条断言、0 失败、0 异常退出**。第一次跑时红了 5 个套件，全部修掉：
+
+- `test_interactions`：`_test_transport` 里重复声明 `preview`，脚本解析失败 → 内层改名 `panel`（92 条断言恢复）。
+- `test_color_lab`：`for color in colors` 的作用域写错（`mode` 泄漏到循环外），解析失败 → 按原意重排为「每个配色模式内先查色板、再逐色查对比度」（53 条）。
+- `test_fx_contour`：把临时工程包写到 `res://.testwork/`，目录不存在时保存失败、连带 3 条断言红 → 改写到 `user://contour-roundtrip.fxproj`（69 条）。
+- `test_fx_frame`：`contour.stroke/halo/bevel` 三个产图节点没声明 `output_size`，尺寸契约不完整 → 按其它算子同一写法补上（31 条）。
+- `test_fx_preview_interaction`：点选轮换用例拿 `pose_3d_tilt` 的选框中心点连点，而那个点在当前工程里只命中一层，测不到轮换 → 改用被多层压住的 `pose_2d`，并加一条「这一点有多层」的前提断言（133 条）。轮换逻辑本身没问题，探针里 9 个候选层能依次轮转。
+- `test_architecture`：两条断言与现在的设计冲突——①「项目根不许有 `assets/`」，但跨插件共用的 tabler 图标就在 `res://assets/`；②「装饰主题必须退役」，但 `skin.maid-atelier` 作为可选皮肤在发（第三方声明里写着 CC BY-NC-SA）。改成**校验合规**而不是禁止存在：`assets/` 只许放图标与基准图且必须在第三方声明里登记；装饰皮肤必须带 `NOTICE.md` + 独立许可文本 + 不抢占默认主题（73 条）。
+- `tools/run_tests.sh` 本身漏跑 4 个套件（`test_startup_gate`、`test_startup_feedback`、`test_startup_recovery`、`test_timeline_interactions`，分别 12/21/8/56 条），「62 套」一直没跑全 → 纳入 `SUITES`；同时让 runner 认识自报式结果（`checks=N failures=M`、`XXX_RESULT {...}`），此前 `test_workspaces`(375)、`test_color_lab`、`test_fx_contour`、`test_current_formats`(16) 都被记成 0 条。
+- `plugins/editor.skin/fx_studio_skin.gd` 的 `corner_radius` 是 6，与 `ART_BIBLE.md` 的「常规圆角 4 px」和 `test_platform` 的断言冲突 → 回到 4。
+
+### 3. 五工作区 × 四分辨率开窗验收
+
+`tests/_shots_resolutions.gd` 在 1280×720 / 1440×900 / 1920×1080 / 2560×1440 下各截五种工作区，共 20 张（实际视口尺寸逐张核对）。1920 与 2560 四套布局都正常；1440 正常；**1280×720 的专业工作区**里共享检查器被压到约 180 px，行内滑块与数值框溢出、需要横向滚动才能改参数。其余四个工作区在 1280 下只是面板变矮、各自滚动，没有重叠或越界。该条未修，见文末。
+
+### 4. 便携包：卸载、移动、审计
+
+- 整目录移动：把 `dist/` 复制到含空格与中文的路径（`移动 测试/幻像 工坊便携`）后启动，插件检查 122 步、启动 6 步走完，原生库按相对路径解析成功。
+- 删插件：纯脚本插件（以 `fx.color-lab` 为例）删目录后启动正常、无报错。**原生插件不行**——descriptor 打在 PCK 里，只删目录会让引擎找不到 `.gdextension` 并最终段错误。这一点已写进包内 `说明.txt`：原生插件要移除请重新导出，不要手删目录。
+- 包审计 `audit_windows_package.py`：`ok`、errors 0、warnings 0、root_dlls 0、30 条库路径全部落在各自 `native/`。
+- 产物：`PhantomWorkshop.exe` 109,197,312 B + `PhantomWorkshop.pck` 5,334,992 B；`phantom-workshop-0.3.1-rc3-win64.zip` 277.7 MB / 2157 文件，sha256 `676f0a2149cacea57d5bcb049ba06585d46556dda1c1fe7b28edc0e0353b8090`。
+
+### 5. 文档门禁：0 偏差
+
+- 历史归档不再靠「改写旧数字」来变绿：新增显式标记 `<!-- doc-gate: historical-snapshot -->`，**只对 `docs/更新日志-历史-<n>.md` 生效**，只豁免数字/版本事实，链接仍然照查；当前状态类文档写这个标记无效。19 份历史日志已带标记，`tools/test_check_docs.py` 补 2 条边界测试（共 26 项）。
+- `docs/交互改进验收-20261130.md` 里指向已清理 `.testwork` 截图的死链改成如实说明。
+- 当前结果：`check_docs` 偏差 0 / 失效链接 0；`audit_project` 整洁。
+- 两份此前「被文件元数据策略阻挡」的清单（`fx.keying`、`pixels.native`）已核对为 `>=0.2.0 <0.3.0`，审计报 82/82 在区间内，不再有 METADATA_UNSUPPORTED。
+
+### 仍未解决
+
+- **1280×720 专业工作区检查器过窄**：需要给共享检查器做窄宽适配（行内控件换行或折叠），本轮只记录未改。
+- **原生插件不能靠删目录卸载**：descriptor 与 PCK 绑定；要支持热卸载得让宿主自己调 `GDExtensionManager`，属于下一步。
+- 真实窗口的多分辨率验收是**截图 + 人工看图**，不是逐像素基线对比；`Failed to read the root certificate store` 仍会出现在日志里。
 
 ## 0.3.0-rc2 打包记录
 

@@ -12,11 +12,14 @@ func _run() -> void:
 	for mode in HARMONY.HARMONY_MODES:
 		var colors:=HARMONY.palette(base,mode,5,.78,.82)
 		_check(colors.size()==5,"每种配色生成5色："+mode)
-	for color in colors:
-		_check(HARMONY.relative_luminance(color) > .179 or HARMONY.contrast_text(color) == Color.WHITE, "HEX文字选择高对比度："+mode)
-		_check(colors.all(func(c: Color):return is_finite(c.r) and is_finite(c.g) and is_finite(c.b) and c.a>0),"配色有限且不透明："+mode)
-		_check(colors==HARMONY.palette(base,mode,5,.78,.82),"配色确定性："+mode)
-		_check(HARMONY.hexes(colors).size()==5,"十六进制色板可复制："+mode)
+		for color in colors:
+			_check(HARMONY.relative_luminance(color) > .179 or HARMONY.contrast_text(color) == Color.WHITE,
+				"HEX文字选择高对比度：" + mode)
+		var finite_and_opaque := colors.all(func(c: Color) -> bool:
+			return is_finite(c.r) and is_finite(c.g) and is_finite(c.b) and c.a > 0.0)
+		_check(finite_and_opaque, "配色有限且不透明：" + mode)
+		_check(colors == HARMONY.palette(base, mode, 5, .78, .82), "配色确定性：" + mode)
+		_check(HARMONY.hexes(colors).size() == 5, "十六进制色板可复制：" + mode)
 	_check(HARMONY.contrast_text(Color("#2070c6"))==Color.WHITE, "深蓝色色块使用白字")
 	_check(HARMONY.contrast_text(Color("#fff2aa"))==Color("#10151d"), "亮色色块使用深色字")
 	var triad:=HARMONY.palette(base,"三分配色",5,.8,.8)

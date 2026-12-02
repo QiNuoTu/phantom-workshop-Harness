@@ -203,12 +203,17 @@ func _layer_pos(id: String) -> Vector3:
 
 ## 点一下（不拖）换选中；同一位置连点会轮换。
 func _test_click_cycle() -> void:
-	await _select("pose_3d_tilt")
+	# 用 pose_2d：它在整画布尺寸上被其它层压着，才有「轮换」可言。
+	# 之前用 pose_3d_tilt 的选框中心，那个点可能只剩一层命中（视口被前序 3D
+	# 用例转过），于是三次点击自然都落回同一层，测的就不是轮换逻辑了。
+	await _select("pose_2d")
 	if not gizmo._has_box:
 		_check(false, "点选测试：没有选框")
 		return
 	var center: Vector2 = (gizmo._corners[0] + gizmo._corners[1]
 		+ gizmo._corners[2] + gizmo._corners[3]) * 0.25
+	var candidates := gizmo.hits_at(center)
+	_check(candidates.size() >= 2, "轮换的前提：这一点有多层（%d 层）" % candidates.size())
 	var seen: Array[String] = []
 	for i in range(3):
 		_press(center, true)
@@ -216,7 +221,7 @@ func _test_click_cycle() -> void:
 		await _wait(3)
 		seen.append(String(store.selected_id))
 	_check(not seen[0].is_empty(), "点一下能选中一层（%s）" % seen[0])
-	_check(seen[0] != "pose_3d_tilt" or seen.size() < 2, "点选按命中顺序换层")
+	_check(seen[0] != "pose_2d" or seen.size() < 2, "点选按命中顺序换层（不是每次都落回原层）")
 	var unique: Dictionary = {}
 	for id in seen:
 		unique[id] = true

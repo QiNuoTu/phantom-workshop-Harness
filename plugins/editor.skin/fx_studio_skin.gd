@@ -25,7 +25,8 @@ func _init() -> void:
 	button_border_hover = Color("#4A596B")
 	input_bg = Color("#101720")
 	selected = Color("#193B40")
-	corner_radius = 6
+	# ART_BIBLE：常规圆角 4 px、节点 5 px；这里跟规范与 test_platform 的断言对齐。
+	corner_radius = 4
 	pad_x = 10
 	pad_y = 6
 

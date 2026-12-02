@@ -240,12 +240,27 @@ PLUGIN_SUBSET = re.compile(r"这(?:一)?组|本组|该组|这类|该类|本套|�
 GLOBAL_STATS_HINT = re.compile(r"源码|清单|基线|当前|总计|合计|全部|仓库|\b(?:inventory|repository|source|total)\b", re.I)
 
 
+## 归档快照标记：只认 docs/更新日志-历史-<n>.md 这个命名，并且文件里显式声明。
+## 归档里的数字是「当轮读数」，跟当前事实比必然红；但链接仍要照查，坏链不算历史。
+## 当前状态类文档（README / CHANGELOG / 其余 docs 页面）写这个标记不生效，
+## 免得用一行注释把今天的门禁关掉。
+HISTORICAL_MARKER = "<!-- doc-gate: historical-snapshot -->"
+HISTORICAL_FILE = re.compile(r"^docs/更新日志-历史-\d+\.md$")
+
+
+def is_historical_snapshot(name, text):
+    """归档快照只豁免数字与版本事实；调用方仍须对它跑 broken_links()。"""
+    return bool(HISTORICAL_FILE.match(name)) and HISTORICAL_MARKER in text
+
+
 def scan(fact):
     problems = []
     crashed = int(fact.get("assertions_crashed", 0))
     for name in doc_files():
         text = read(name)
         if text is None:
+            continue
+        if is_historical_snapshot(name, text):
             continue
         for lineno, raw in prose_lines(text):
             line = raw.replace("**", "").replace("__", "")
@@ -301,6 +316,8 @@ def version_drift(fact):
     for name in doc_files():
         text = read(name)
         if text is None:
+            continue
+        if is_historical_snapshot(name, text):
             continue
         for lineno, line in prose_lines(text, current_json=True):
             for match in json_app.finditer(line):

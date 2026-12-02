@@ -40,6 +40,19 @@ static func is_local_debugger(args, debugger_flag: String = "") -> bool:
 			return true
 	return false
 
+# 便携包里的自动加载默认不监听端口：发行版没人需要 9090，白占一个端口还会在
+# 日志里装成正常服务。显式要服务时才起——编辑器、桥接注入的端口、或 --fx-mcp。
+# 纯函数，便于不启动进程就能断言这四条分支。
+static func should_serve(is_editor: bool, bridge_port: String, args) -> bool:
+	if is_editor:
+		return true
+	if bridge_port != "":
+		return true
+	for arg in args:
+		if String(arg) == "--fx-mcp":
+			return true
+	return false
+
 func _ready() -> void:
 	# Ensure MCP server keeps processing even when game is paused
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -58,6 +71,12 @@ func _ready() -> void:
 		if parsed > 0 and parsed <= 65535:
 			_port = parsed
 	_token = OS.get_environment("GODOT_BRIDGE_TOKEN")
+	# 发行包默认静默：没有编辑器特性、没有桥接注入的端口、也没给 --fx-mcp 时不开监听。
+	# 导出包里 `-- --fx-mcp` 落在 user args，引擎自身的 args 里没有它，两边都要看。
+	var argv: Array = OS.get_cmdline_args() + OS.get_cmdline_user_args()
+	if not should_serve(OS.has_feature("editor"), env_port, argv):
+		print("McpInteractionServer: 导出运行，默认不监听（需要时加 --fx-mcp 或设 GODOT_BRIDGE_PORT）")
+		return
 	_server = TCPServer.new()
 	var err: int = _server.listen(_port, "127.0.0.1")
 	if err != OK:

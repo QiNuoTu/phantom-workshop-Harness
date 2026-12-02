@@ -171,6 +171,25 @@ class DocsFixture(unittest.TestCase):
         self.put("docs/guide.md", "源码基线有 99 个插件。历史记录不得豁免事实检查。\n")
         self.assertEqual([p[3] for p in check_docs.scan(check_docs.facts())], ["99"])
 
+    def test_historical_snapshot_marker_only_silences_archive_dailies(self):
+        self.put("docs/更新日志-历史-07.md",
+                 "<!-- doc-gate: historical-snapshot -->\n当前共 99 个插件。当前版本 0.0.1-alpha\n"
+                 "[old](missing.md)\n")
+        fact = check_docs.facts()
+        self.assertEqual(check_docs.scan(fact), [])
+        self.assertEqual(check_docs.version_drift(fact), [])
+        # 数字可以归档，坏链不行。
+        self.assertEqual([p[0] for p in check_docs.broken_links()], ["docs/更新日志-历史-07.md"])
+
+    def test_historical_snapshot_marker_is_ignored_elsewhere(self):
+        paths = ["docs/guide.md", "CHANGELOG.md", "docs/更新日志-历史-草稿.md",
+                 "docs/归档/更新日志-历史-07.md"]
+        for path in paths:
+            self.put(path, "<!-- doc-gate: historical-snapshot -->\n当前共 99 个插件。当前版本 0.0.1-alpha\n")
+        fact = check_docs.facts()
+        self.assertEqual({p[0] for p in check_docs.scan(fact)}, set(paths))
+        self.assertEqual({p[0] for p in check_docs.version_drift(fact)}, set(paths))
+
     def test_subset_plugin_count_is_not_repository_total(self):
         self.put("docs/guide.md", "这组共 5 个插件。\n该套装包含 5 个插件。\n5 个插件协作。\nThese 5 plugins cooperate.\n项目测试工程的当前板块是 SOP，25 节点。\n")
         self.assertEqual(check_docs.scan(check_docs.facts()), [])

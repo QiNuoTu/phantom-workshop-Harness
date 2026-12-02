@@ -64,7 +64,8 @@ SUITES=(test_kernel test_graph_core test_editor_ui test_plugins test_pixelfx tes
         test_fx_camera_independent test_fx_atmos \
         test_graph_frame_memo test_diagnostics_safety test_plugin_cleanup test_text_cache \
         test_pixelfx_native test_pixelfx_exact test_export_completeness \
-        test_workspaces test_current_formats test_ui_polish test_fx_contour test_color_lab)
+        test_workspaces test_current_formats test_ui_polish test_fx_contour test_color_lab \
+        test_startup_gate test_startup_feedback test_startup_recovery test_timeline_interactions)
 
 # 墙钟门禁：与任何其它套件同时跑都会因 CPU 争抢而误红（见文件头说明）。
 #
@@ -202,6 +203,19 @@ run_suite() {
   local ok bad
   ok=$(grep -cE '^  ok ' "$log" || true)
   bad=$(grep -cE 'FAIL:' "$log" || true)
+  # 新套件（test_workspaces / test_current_formats / test_color_lab / test_fx_contour）
+  # 不逐条打 "  ok "，只在末尾自报一行 `checks=N failures=M` 或 JSON 结果。只数 "  ok "
+  # 会把它们算成 0 条，跑完的「断言 4072 条」就是这么少出来的。
+  if [ "$ok" -eq 0 ]; then
+    local reported_ok
+    reported_ok=$(grep -oE '(checks"?[[:space:]]*[=:][[:space:]]*"?[0-9]+)' "$log" | grep -oE '[0-9]+$' | tail -1)
+    [ -n "${reported_ok:-}" ] && ok="$reported_ok"
+  fi
+  if [ "$bad" -eq 0 ]; then
+    local reported_bad
+    reported_bad=$(grep -oE '(failures"?[[:space:]]*[=:][[:space:]]*"?[0-9]+)' "$log" | grep -oE '[0-9]+$' | tail -1)
+    [ -n "${reported_bad:-}" ] && bad="$reported_bad"
+  fi
   printf '%s\t%s\t%s\t%s\n' "$suite" "$ok" "$bad" "$code" > "$WORKROOT/${suite}.result"
 }
 

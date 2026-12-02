@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="PhantomWorkshop"
-config/version="0.3.0-rc2"
+config/version="0.3.1-rc3"
 run/main_scene="res://scenes/startup_gate.tscn"
 config/features=PackedStringArray("4.7", "Mobile")
 config/icon="res://icon.svg"
@@ -19,6 +19,17 @@ config/icon="res://icon.svg"
 [autoload]
 
 McpInteractionServer="*res://autoload/mcp_interaction_server.gd"
+
+[debug]
+
+; 引擎自己的文件日志在便携环境里经常开不了（user:// 尚未就绪 / 轮转失败），
+; 每次启动先刷两条 ERROR。应用本来就把启动记录写到 user://logs/startup.log
+; 或 exe 同级 logs/（见 scripts/graph/kernel/fx_boot.gd），这里直接关掉引擎文件日志。
+file_logging/enable_file_logging=false
+; PC 平台有独立的 .pc 覆盖项，只写上面那行会被它顶回默认 true。
+file_logging/enable_file_logging.pc=false
+; PC 平台有独立的 .pc 覆盖项，只写上面那行会被它顶回默认 true。
+file_logging/enable_file_logging.pc=false
 
 [display]
 

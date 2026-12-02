@@ -8,10 +8,10 @@
 
 ## 当前开发基线
 
-- 应用 0.3.0-rc2 · 内核契约 0.2.1 · 工程格式 0.2 · rc2 渠道，详见 [version.json](version.json)。工程只接受 schema 2，不提供旧格式转换。
-- 当前针对性验证：工作台模型 375 项、节点布局 18 项、schema-format 16 项；标准测试图为 320 节点、273 连线、22 分组，72/72 预览、205/205 节点类型，生成 stderr 为空。上述套件均退出 0、stderr 为空。
-- Windows DX12 / RTX 3060 真实窗口曾检查五种工作区×四种分辨率（20 组合），检查时工程文档未变；窄屏滚动修复后的实机复查待做。Editor_UI 253 项已通过，退出 0、stderr 为空；旧绝对宽度断言已改为精确 delta 120 并通过复跑。本轮针对回归与开窗冒烟结果见[交互改进验收](docs/交互改进验收-20261130.md)；完整全量回归与发布验收仍待执行。
-- 文件元数据策略阻挡两个清单：[fx.keying](plugins/fx.keying/plugin.json) 与 [pixels.native](plugins/pixels.native/plugin.json)。不修改、不绕过。
+- 应用 0.3.1-rc3 · 内核契约 0.2.1 · 工程格式 0.2 · rc3 渠道，详见 [version.json](version.json)。工程只接受 schema 2，不提供旧格式转换。
+- 全量回归：`bash tools/run_tests.sh` 退出 0，62 个 test 套件 + `bench_contour`，**4801 条断言、0 失败、0 崩溃**；标准测试图为 320 节点、273 连线、22 分组，72/72 预览、205/205 节点类型。
+- Windows DX12 / RTX 3060 开窗截图覆盖五种工作区 × 四种分辨率（1280×720 / 1440×900 / 1920×1080 / 2560×1440，共 20 张）并逐张核对；1920 及以上四套布局正常，**1280×720 专业工作区的共享检查器偏窄**、改参数需要横向滚动（已知问题）。截图脚本为 [tests/_shots_resolutions.gd](tests/_shots_resolutions.gd)。
+- 此前受文件元数据策略阻挡的两份清单 [fx.keying](plugins/fx.keying/plugin.json) 与 [pixels.native](plugins/pixels.native/plugin.json) 都是 `>=0.2.0 <0.3.0`；`tools/audit_project.py` 报 82/82 插件在区间内，未再出现 METADATA_UNSUPPORTED。
 
 ## 界面
 

@@ -156,11 +156,11 @@ func _test_transport() -> void:
 	var play_button: Variant = preview.get("_transport_play")
 	_check(play_button is Button and (play_button as Button).icon != null, "预览播放按钮显示图标")
 	if play_button is Button:
-		var preview: FxPreviewPanel = shell.panel("editor.preview") as FxPreviewPanel
-		preview.call("_on_playback_changed", true)
-		_check((play_button as Button).icon == preview._transport_icon("res://assets/icon-pause.svg"), "播放时显示暂停图标")
-		preview.call("_on_playback_changed", false)
-		_check((play_button as Button).icon == preview._transport_icon("res://assets/icon-play.svg"), "暂停时恢复播放图标")
+		var panel: FxPreviewPanel = shell.panel("editor.preview") as FxPreviewPanel
+		panel.call("_on_playback_changed", true)
+		_check((play_button as Button).icon == panel._transport_icon("res://assets/icon-pause.svg"), "播放时显示暂停图标")
+		panel.call("_on_playback_changed", false)
+		_check((play_button as Button).icon == panel._transport_icon("res://assets/icon-play.svg"), "暂停时恢复播放图标")
 	var frame_label: Variant = preview.get("_transport_frame")
 	_check(frame_label is Label and not String((frame_label as Label).text).is_empty(),
 		"播放条显示帧号（%s）" % (String((frame_label as Label).text) if frame_label is Label else ""))

@@ -8,10 +8,10 @@
 
 ## Current development baseline
 
-- Application 0.3.0-rc2 · kernel contract 0.2.1 · project format 0.2 · rc2 channel; see [version.json](version.json). Projects accept schema 2 only; no older-format conversion is provided.
-- Current scoped checks: the workbench model suite has 375 checks, node layout 18 and schema-format 16. The canonical graph contains 320 nodes, 273 edges, 22 frames, 72/72 previews and 205/205 node types; generator stderr was empty. These focused suites exited 0 with empty stderr.
-- A real DX12 / RTX 3060 session inspected five workspaces across four resolutions (20 combinations) without changing the project document; this is not full visual acceptance. The narrow-screen scroll fix still needs a real-window recheck. All 253 Editor_UI checks passed with exit 0 and empty stderr; the stale absolute-width assertion was replaced by an exact delta-120 assertion and passed on rerun. The full 55-suite regression has not run.
-- Filesystem metadata policy blocks two manifests: [fx.keying](plugins/fx.keying/plugin.json) and [pixels.native](plugins/pixels.native/plugin.json). They must not be edited or bypassed.
+- Application 0.3.1-rc3 · kernel contract 0.2.1 · project format 0.2 · rc3 channel; see [version.json](version.json). Projects accept schema 2 only; no older-format conversion is provided.
+- Full regression: `bash tools/run_tests.sh` exits 0 with 62 test suites plus `bench_contour` — **4801 assertions, 0 failures, 0 crashes**. The canonical graph contains 320 nodes, 273 edges, 22 frames, 72/72 previews and 205/205 node types.
+- A real DX12 / RTX 3060 session captured five workspaces across four resolutions (1280×720, 1440×900, 1920×1080, 2560×1440 — 20 images) and each was reviewed. From 1920 up all four layouts are fine; at **1280×720 the shared Inspector in the Professional workspace is too narrow**, so changing parameters needs horizontal scrolling (known issue). Script: [tests/_shots_resolutions.gd](tests/_shots_resolutions.gd).
+- The two manifests previously blocked by filesystem metadata policy, [fx.keying](plugins/fx.keying/plugin.json) and [pixels.native](plugins/pixels.native/plugin.json), now both declare `>=0.2.0 <0.3.0`; `tools/audit_project.py` reports 82/82 plugins inside the range and METADATA_UNSUPPORTED no longer appears.
 
 ## Screenshots
 
