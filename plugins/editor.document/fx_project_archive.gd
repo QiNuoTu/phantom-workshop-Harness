@@ -1,40 +1,13 @@
 class_name FxProjectArchive
 extends RefCounted
-## 工程包：`.fxproj`（ZIP）与 `.fxgraph`（纯文本）两种格式的全部读写逻辑。
-##
-## 纯文本的后缀就是 `.fxgraph`，内容本身是 JSON —— 不再缀一层 `.json` 造出
-## `名字.fxgraph.json` 这种「后缀套后缀」的怪名字。老的 `.fxgraph.json`
-## 仍然照常打开；另存时统一收成 `.fxgraph`。
-##
-## 与 FxDocumentActions（UI/命令）分开，是为了能在无头环境里被测试直接调用：
-## 这一层不碰界面、不弹对话框，只做「文档 ↔ 文件」和依赖分析。
-##
-## .fxproj 布局：
-##   project.fxgraph.json         图文档
-##   manifest.json               资产 / 插件 / 支持版本清单
-##   __phantom__/reserved.bin    512 字节预留区（版本写在最前面的 magic 里）
-##   assets/<...>                打包进来的外部素材
-##   plugins/<id>/...            打包进来的插件目录
-##
-## 预留区是刻意留白的：后面加签名、缩略图、校验和都不用换格式。
-## 读不到版本号 → 视为老工程，直接用当前版本打开；版本不匹配 → 由 UI 询问。
+## 当前工程格式 0.2；只读取明确标记版本的工程，不迁移历史结构或扩展名。
+## 工程包包含 project.fxgraph、manifest.json、素材与显式打包的插件。
 
 const ZIP_EXT := "fxproj"
-## 纯文本工程后缀。内容就是 JSON，但文件名不再多一个 `.json`。
 const TEXT_EXT := "fxgraph"
-## 兼容老工程：`.fxgraph.json` 读得开，写出去时收成 `.fxgraph`。
-const LEGACY_TEXT_EXT := "fxgraph.json"
-## 工程文件格式版本：与产品版本、内核契约版本是**三件事**。
-## 之前这里是 "1.0"，出现在每一个 .fxproj 的 manifest 里，等于对用户宣布
-## 「这是稳定格式」——而实际上字段随时会变。现在从 0.1 起步。
-##
-## **只认 0.1**。0.x 阶段不背历史包袱：`host_version: "1.0"` 的工程一律拒绝，
-## 并明确告诉用户「这是旧格式，当前版本不再支持」—— 而不是弹一个
-## 「仍要尝试加载吗？」然后拿新语义去解释旧字段（那才是真的会读坏数据）。
-## 需要迁移的，用标 `v0.1.0` 之前的构建导出成 `.fxgraph` 文本再打开。
-const HOST_VERSION := "0.1"
-const SUPPORTED_VERSIONS := ["0.1"]
-const ENTRY_DOC := "project.fxgraph.json"
+const HOST_VERSION := "0.2"
+const SUPPORTED_VERSIONS := [HOST_VERSION]
+const ENTRY_DOC := "project.fxgraph"
 const ENTRY_MANIFEST := "manifest.json"
 const IMAGE_EXTS := ["png", "webp", "jpg", "jpeg", "bmp", "tga", "svg", "json", "ttf", "otf"]
 const MAX_KEEP_AUTOSAVES := 20
@@ -85,7 +58,7 @@ static func normalize_path(path: String, as_zip: bool) -> String:
 ## 这个路径是不是纯文本工程（新旧后缀都算）。
 static func is_text_path(path: String) -> bool:
 	var lower := path.strip_edges().to_lower()
-	return lower.ends_with("." + TEXT_EXT) or lower.ends_with("." + LEGACY_TEXT_EXT)
+	return lower.ends_with("." + TEXT_EXT)
 
 
 ## 去掉已知扩展名的部分（保存面板切格式时要用同一份规则）。
@@ -94,15 +67,10 @@ static func stem_of(path: String) -> String:
 	if clean.is_empty():
 		return ""
 	var lower := clean.to_lower()
-	# 先剥长的老后缀：`名字.fxgraph.json` 要一次剥成 `名字`，不能只掉 `.json`。
-	if lower.ends_with("." + LEGACY_TEXT_EXT):
-		return clean.substr(0, clean.length() - LEGACY_TEXT_EXT.length() - 1)
 	if lower.ends_with("." + TEXT_EXT):
 		return clean.substr(0, clean.length() - TEXT_EXT.length() - 1)
 	if lower.ends_with("." + ZIP_EXT):
 		return clean.substr(0, clean.length() - ZIP_EXT.length() - 1)
-	if lower.ends_with(".json"):
-		return clean.substr(0, clean.length() - 5)
 	return clean
 
 
@@ -111,7 +79,7 @@ static func stem_of(path: String) -> String:
 ## 加载前检查：{found, version, compatible, supported, source}。
 ## 版本只从 manifest.json 读；没有版本字段（老工程）就直接按当前版本打开。
 static func version_status(path: String) -> Dictionary:
-	var fallback := {"found": false, "version": "", "compatible": true,
+	var fallback := {"found": false, "version": "", "compatible": false,
 		"supported": SUPPORTED_VERSIONS.duplicate(), "source": "", "error": ""}
 	if not is_zip_path(path) or not FileAccess.file_exists(path):
 		return fallback
@@ -124,7 +92,7 @@ static func version_status(path: String) -> Dictionary:
 	var source := ""
 	if reader.file_exists(ENTRY_MANIFEST):
 		var parsed: Variant = JSON.parse_string(reader.read_file(ENTRY_MANIFEST).get_string_from_utf8())
-		if parsed is Dictionary:
+		if parsed is Dictionary and parsed.get("format") == "phantom.project" and parsed.get("version") == 2:
 			version = String((parsed as Dictionary).get("host_version", "")).strip_edges()
 			if not version.is_empty():
 				source = ENTRY_MANIFEST
@@ -149,6 +117,8 @@ static func version_status(path: String) -> Dictionary:
 ## 这样「同步一次写完」和「异步逐个写 + 报进度」共用同一份规划，
 ## 不会出现两条路径写出不同内容的包。
 static func plan_zip(doc: Dictionary, options: Dictionary = {}) -> Dictionary:
+	if not FxGraphDoc.has_current_header(doc):
+		return {"ok": false, "message": "图文档必须为当前版本", "entries": [], "manifest": {}}
 	var final_path := normalize_path(String(options.get("path", "")), true)
 	if final_path.is_empty():
 		return {"ok": false, "message": "路径为空", "entries": [], "manifest": {}}
@@ -157,10 +127,10 @@ static func plan_zip(doc: Dictionary, options: Dictionary = {}) -> Dictionary:
 		excluded[String(raw)] = true
 	var manifest := {
 		"format": "phantom.project",
-		"version": 1,
+		"version": 2,
 		"app": "幻像工坊",
 		"name": String(FxGraphDoc.meta_value(doc, "name", "未命名")),
-		"host_version": String(options.get("version", HOST_VERSION)),
+		"host_version": HOST_VERSION,
 		"supported_versions": SUPPORTED_VERSIONS.duplicate(),
 		"created": Time.get_datetime_string_from_system(false, true),
 		"assets": [],
@@ -214,9 +184,6 @@ static func plan_zip(doc: Dictionary, options: Dictionary = {}) -> Dictionary:
 				})
 			(manifest["plugins"] as Array).append(id)
 
-	# omit_version 用来造「没有版本信息的老工程」做兼容测试。
-	if bool(options.get("omit_version", false)):
-		manifest.erase("host_version")
 	entries.append({
 		"name": ENTRY_MANIFEST,
 		"data": JSON.stringify(manifest, "\t").to_utf8_buffer(),
@@ -330,10 +297,10 @@ static func _add_entry(packer: ZIPPacker, name: String, data: PackedByteArray) -
 ## 版本闸门：不支持的格式**在读之前**就挡掉，别让新语义去解释旧字段。
 ## 返回空字符串表示可以继续；否则是给用户看的那句话（两层读路径共用一份）。
 static func version_refusal(status: Dictionary) -> String:
-	if not bool(status.get("found", false)) or bool(status.get("compatible", true)):
+	if bool(status.get("found", false)) and bool(status.get("compatible", false)):
 		return ""
 	var supported: Array = status.get("supported", [])
-	return "工程格式 %s 已不再支持（当前只认 %s）。请用保存它的旧版本导出成 .fxgraph 再打开。" % [
+	return "工程格式 %s 不受支持，当前只读取 %s；不会转换旧格式。" % [
 		String(status.get("version", "?")), ", ".join(PackedStringArray(supported))]
 
 
@@ -356,6 +323,9 @@ static func read_zip(path: String) -> Dictionary:
 	if not raw is Dictionary:
 		reader.close()
 		return {"ok": false, "message": "图文档不是合法 JSON", "version_status": status}
+	if not FxGraphDoc.has_current_header(raw):
+		reader.close()
+		return {"ok": false, "message": "图文档格式或版本不受支持", "version_status": status}
 	var doc := FxGraphDoc.normalize(raw)
 	var manifest: Dictionary = {}
 	if reader.file_exists(ENTRY_MANIFEST):
@@ -419,6 +389,9 @@ static func read_zip_async(path: String, on_step: Callable = Callable()) -> Dict
 	if not raw is Dictionary:
 		reader.close()
 		return {"ok": false, "message": "图文档不是合法 JSON", "version_status": status}
+	if not FxGraphDoc.has_current_header(raw):
+		reader.close()
+		return {"ok": false, "message": "图文档格式或版本不受支持", "version_status": status}
 	var doc := FxGraphDoc.normalize(raw)
 	if on_step.is_valid():
 		on_step.call(0, 1, "解析图文档")
@@ -469,7 +442,7 @@ static func load_json(path: String) -> Dictionary:
 	if not FileAccess.file_exists(path):
 		return {}
 	var raw: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
-	return FxGraphDoc.normalize(raw) if raw is Dictionary else {}
+	return FxGraphDoc.normalize(raw) if FxGraphDoc.has_current_header(raw) else {}
 
 
 ## 用户手动修复某条素材路径：把文档里那个参数改成新文件。

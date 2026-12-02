@@ -1,0 +1,20 @@
+{
+	"id": "fx.contour-native",
+	"name": "轮廓原生包",
+	"version": "0.1.0",
+	"contract": ">=0.2.0 <0.3.0",
+	"script": "plugin.gd",
+	"description": "轮廓原生包：精确欧氏距离场，独立版本，无脚本像素回落",
+	"icon": "◉",
+	"color": "#66d9cc",
+	"category": "特效插件",
+	"inject": [
+		"kernel.graph"
+	],
+	"provide": {
+		"plugin.fx.contour-native": "1.0"
+	},
+	"native": {
+		"library": "fx_contour.gdextension"
+	}
+}

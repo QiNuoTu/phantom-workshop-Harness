@@ -179,6 +179,9 @@ func _test_recipe_ui() -> void:
 	}
 	var built := FxWidgetRegistry.build("recipe", ctx)
 	_check(built.get("control") is Control, "配方参数控件能构建")
+	if built.get("control") is Control:
+		(built["control"] as Control).free()
+	built.clear()
 
 
 func _test_particle_texture() -> void:
@@ -281,6 +284,19 @@ func _test_shader_node() -> void:
 		"关闭开关后原样输出")
 	_check(FxShaderRuntime.on_main_thread(), "主线程检测可用")
 	_check(not FxShaderRuntime.available(), "无头环境如实报告「不能离屏渲染」")
+	# 退树过程中父节点可能被锁；挂树视口只能排队，孤立视口必须立即释放。
+	var owned_viewport := SubViewport.new()
+	root.add_child(owned_viewport)
+	FxShaderRuntime._viewport = owned_viewport
+	FxShaderRuntime.shutdown()
+	_check(is_instance_valid(owned_viewport) and owned_viewport.is_queued_for_deletion(),
+		"有父节点的着色器视口排队回收")
+	if is_instance_valid(owned_viewport):
+		owned_viewport.free()
+	var orphan_viewport := SubViewport.new()
+	FxShaderRuntime._viewport = orphan_viewport
+	FxShaderRuntime.shutdown()
+	_check(not is_instance_valid(orphan_viewport), "孤立着色器视口立即回收")
 
 
 ## 节点/插件的「视觉表示」：图标纹理、动图切帧、渲染样张与三级回退。

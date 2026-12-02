@@ -2,7 +2,7 @@
 	"id": "fx.fx-native",
 	"name": "热循环替换原生包",
 	"version": "0.1.0",
-	"contract": ">=0.1.12 <0.2.0",
+	"contract": ">=0.2.0 <0.3.0",
 	"description": "11 个曾在 GDScript 里超过 3 ms 预算的图像算子（火焰/闪电/Voronoi/条纹/漩涡/涟漪/镜像/像素化/色键/量化/双色调）的 C++ 实现",
 	"script": "plugin.gd",
 	"native": {

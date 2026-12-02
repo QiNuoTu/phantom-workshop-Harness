@@ -4,7 +4,7 @@ extends RefCounted
 ##
 ## 文档结构（.fxgraph）：
 ## {
-##   "format": "phantom.graph", "version": 1,
+##   "format": "phantom.graph", "version": 2,
 ##   "meta": {"name", "canvas": {width,height,background},
 ##            "timeline": {fps,duration,loop}, "seed"},
 ##   "nodes": [{"id","type","pos":[x,y],"params":{},"collapsed"}],
@@ -17,7 +17,7 @@ extends RefCounted
 ## 也方便无头测试与将来做批处理。TimelineOps 直接依赖这里的 node(doc, id)。
 
 const FORMAT := "phantom.graph"
-const VERSION := 1
+const VERSION := 2
 const MAX_CANVAS := 4096
 
 ## 连线结果。不用 Godot 的 Error 枚举：图连线需要区分“端口不存在 / 类型不兼容 / 成环”，
@@ -398,8 +398,8 @@ static func validate(doc: Dictionary, _unused: Variant = null) -> Array[String]:
 	var errors: Array[String] = []
 	if String(doc.get("format", "")) != FORMAT:
 		errors.append("文档格式不是 %s" % FORMAT)
-	if int(doc.get("version", 0)) > VERSION:
-		errors.append("文档版本 %d 高于当前支持的 %d" % [int(doc.get("version", 0)), VERSION])
+	if doc.get("version", 0) != VERSION:
+		errors.append("文档版本 %d 不受支持，当前只读取 %d" % [int(doc.get("version", 0)), VERSION])
 	var seen: Dictionary = {}
 	for item in doc.get("nodes", []):
 		var node_data: Dictionary = item
@@ -518,6 +518,8 @@ static func _dfs_cycle(node_id: String, adjacency: Dictionary, state: Dictionary
 # ================= 存盘 =================
 
 static func save(doc: Dictionary, path: String) -> Error:
+	if not has_current_header(doc):
+		return ERR_INVALID_DATA
 	var dir := path.get_base_dir()
 	if not dir.is_empty() and not DirAccess.dir_exists_absolute(dir):
 		DirAccess.make_dir_recursive_absolute(dir)
@@ -529,20 +531,14 @@ static func save(doc: Dictionary, path: String) -> Error:
 	return OK
 
 
+static func has_current_header(raw: Variant) -> bool:
+	return raw is Dictionary and raw.get("format") == FORMAT and raw.get("version") == VERSION
+
 static func load_json(path: String) -> Dictionary:
 	if not FileAccess.file_exists(path):
-		push_warning("FxGraphDoc：文件不存在 %s" % path)
-		return create()
-	var text := FileAccess.get_file_as_string(path)
-	if text.is_empty():
-		push_warning("FxGraphDoc：文件为空 %s" % path)
-		return create()
-	var raw: Variant = JSON.parse_string(text)
-	if not raw is Dictionary:
-		push_error("FxGraphDoc：不是合法 JSON 对象 %s" % path)
-		return create()
-	return normalize(raw)
-
+		return {}
+	var raw: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	return normalize(raw) if has_current_header(raw) else {}
 
 # ================= 小工具 =================
 

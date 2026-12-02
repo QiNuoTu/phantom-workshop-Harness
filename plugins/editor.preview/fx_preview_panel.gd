@@ -170,6 +170,7 @@ func setup(ctx: Dictionary) -> void:
 	store = ctx.get("store")
 	render = ctx.get("render")
 	name = "PreviewPanel"
+	custom_minimum_size = Vector2(260, 168)
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_build()
@@ -208,14 +209,14 @@ func _on_store_changed(_keys: Array) -> void:
 func _build() -> void:
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 8)
-	margin.add_theme_constant_override("margin_right", 8)
-	margin.add_theme_constant_override("margin_top", 6)
-	margin.add_theme_constant_override("margin_bottom", 8)
+	margin.add_theme_constant_override("margin_left", 10)
+	margin.add_theme_constant_override("margin_right", 10)
+	margin.add_theme_constant_override("margin_top", 8)
+	margin.add_theme_constant_override("margin_bottom", 10)
 	add_child(margin)
 
 	var root := VBoxContainer.new()
-	root.add_theme_constant_override("separation", 6)
+	root.add_theme_constant_override("separation", 8)
 	margin.add_child(root)
 
 	# 顶部：名字 + 视图操作。名字用弱化的小字，和停靠标签区分开 ——
@@ -223,10 +224,10 @@ func _build() -> void:
 	var header := HBoxContainer.new()
 	header.add_theme_constant_override("separation", 4)
 	root.add_child(header)
-	var title := FxUiKit.label("合成", 11, FxUiKit.MUTED)
+	var title := FxUiKit.strong("合成", 13)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title)
-	_zoom_label = FxUiKit.label("", 10, FxUiKit.MUTED)
+	_zoom_label = FxUiKit.label("", 11, FxUiKit.MUTED)
 	_zoom_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_zoom_label.custom_minimum_size = Vector2(74, 0)
 	_zoom_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -257,15 +258,27 @@ func _build() -> void:
 		set_view3d(pressed)
 	)
 
+	var stage_frame := PanelContainer.new()
+	stage_frame.name = "ViewportFrame"
+	stage_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	stage_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var stage_style := FxUiKit.panel_style(Color("#0A1017"), FxUiKit.BORDER_SOFT, 6)
+	stage_style.content_margin_left = 0
+	stage_style.content_margin_right = 0
+	stage_style.content_margin_top = 0
+	stage_style.content_margin_bottom = 0
+	stage_frame.add_theme_stylebox_override("panel", stage_style)
+	root.add_child(stage_frame)
 	var stage := Control.new()
 	_stage = stage
 	stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	stage.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	stage.custom_minimum_size = Vector2(0, 220)
+	# 图像区可缩小，让播放条与信息条始终留在紧凑面板内。
+	stage.custom_minimum_size = Vector2(0, 40)
 	stage.clip_contents = true
 	stage.resized.connect(func() -> void: _apply_view())
 	stage.gui_input.connect(_on_stage_input)
-	root.add_child(stage)
+	stage_frame.add_child(stage)
 
 	var checker := TextureRect.new()
 	checker.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -308,17 +321,14 @@ func _build() -> void:
 	# 底部信息条：贴着视口下沿，和 After Effects 的查看器底栏同一个位置关系。
 	# 它显示的是"这张图多大、多少帧、这一帧多久"，不是日志。
 	var info_bar := PanelContainer.new()
-	var info_style := StyleBoxFlat.new()
-	info_style.bg_color = FxUiKit.PANEL_ALT
-	info_style.border_color = FxUiKit.BORDER_SOFT
-	info_style.border_width_top = 1
-	info_style.content_margin_left = 8
-	info_style.content_margin_right = 8
-	info_style.content_margin_top = 3
-	info_style.content_margin_bottom = 3
+	var info_style := FxUiKit.solid_panel_style(FxUiKit.current.input_bg, FxUiKit.BORDER_SOFT, 4)
+	info_style.content_margin_left = 9
+	info_style.content_margin_right = 9
+	info_style.content_margin_top = 4
+	info_style.content_margin_bottom = 4
 	info_bar.add_theme_stylebox_override("panel", info_style)
 	root.add_child(info_bar)
-	_info = FxUiKit.label("等待渲染…", 10, FxUiKit.MUTED)
+	_info = FxUiKit.label("等待渲染…", 11, FxUiKit.MUTED)
 	_info.clip_text = true
 	_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	info_bar.add_child(_info)
@@ -390,6 +400,7 @@ func set_view3d(on: bool) -> void:
 	if _view3d_on == on:
 		return
 	_view3d_on = on
+	custom_minimum_size.y = 260.0 if on else 168.0
 	if _view3d_button != null:
 		_view3d_button.set_pressed_no_signal(on)
 	if gizmo != null:
@@ -948,7 +959,7 @@ func _sync_view3d_hud() -> void:
 		_view3d_hud.tooltip_text = "当前没有任何图层打开「3D 图层」——绕合成转是看不出变化的。" \
 			+ "\n给某一层打开 3D 开关并设一个非零的位置 Z，它就会跟着机位动。"
 	else:
-		_view3d_hud.tooltip_text = "3D 视角 %d° / %d°（水平 / 俯仰）\n滚轮：推拉　·　中键拖动：平移机位\n右键拖动：环绕（画面跟手）　·　Shift+右键：推拉\nF 或「聚焦」：绕选中图层看\n拖动环：绕视线转　·　Alt+拖动：托盘翻转\n右下角三轴可点：切正视 / 顶视 / 侧视\n拖动绿色 Z 手柄：改这一层的深度\n（播放期间重投影是低频的：逐帧重投影会把播放卡死）" \
+		_view3d_hud.tooltip_text = "3D 视角 %d° / %d°（水平 / 俯仰）\n滚轮：推拉　·　中键拖动：平移机位\n右键拖动：环绕（相机跟手）　·　Shift+右键：推拉\n1/3/7：正面/侧面/顶面　·　F 或「聚焦」：绕选中图层看\n拖动环：绕视线转　·　Alt+拖动：托盘翻转\n右下角三轴可点：切正视 / 顶视 / 侧视\n拖动绿色 Z 手柄：改这一层的深度\n（播放期间重投影是低频的：逐帧重投影会把播放卡死）" \
 			% [int(round(_view3d_yaw)), int(round(_view3d_pitch))]
 	_view3d_label.text = text
 
@@ -1055,6 +1066,18 @@ func _on_stage_input(event: InputEvent) -> void:
 ## 于是「滚轮/中键/点选」只有一份实现，不会两边各写一套坐标换算。
 ## 返回 true 表示消费了（调用方负责 accept_event）。
 func handle_preview_input(event: InputEvent) -> bool:
+	if _view3d_on and event is InputEventKey:
+		var key := event as InputEventKey
+		if not key.pressed or key.echo or key.ctrl_pressed or key.alt_pressed or key.shift_pressed or key.meta_pressed:
+			return false
+		var axis := axis_view_for_key(key.keycode)
+		if not axis.is_empty():
+			look_along(axis)
+			return true
+		if key.keycode == KEY_F:
+			focus_view3d()
+			return true
+		return false
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		match mb.button_index:
@@ -1110,24 +1133,32 @@ func handle_preview_input(event: InputEvent) -> bool:
 
 ## 中键拖动用 `_input` 而不是 stage 的 gui_input：拖出预览区（甚至拖到别的面板上）
 ## 仍然要跟手，否则手腕一动画面就停住，非常难用。右键环绕同理。
+static func axis_view_for_key(keycode: int) -> String:
+	match keycode:
+		KEY_1, KEY_KP_1: return "z"
+		KEY_3, KEY_KP_3: return "x"
+		KEY_7, KEY_KP_7: return "y"
+	return ""
+
+
 func _input(event: InputEvent) -> void:
 	# 3D 视角下 F = 聚焦选中层。只在鼠标停在预览区时生效：
 	# 这是**局域**快捷键，抢走全局 F（别处可能是「适应窗口」之类）会很难解释。
 	if _view3d_on and event is InputEventKey:
-		var key := event as InputEventKey
-		if key.pressed and not key.echo and key.keycode == KEY_F \
-				and not key.ctrl_pressed and not key.alt_pressed and not key.shift_pressed:
-			if _stage != null and is_visible_in_tree() \
-					and _stage.get_global_rect().has_point(get_global_mouse_position()):
-				focus_view3d()
-				get_viewport().set_input_as_handled()
-				return
+		var inside_preview := _stage != null and is_visible_in_tree() and _stage.get_global_rect().has_point(get_global_mouse_position())
+		var focused := get_viewport().gui_get_focus_owner()
+		var editing_text := focused is LineEdit or focused is TextEdit
+		if inside_preview and not editing_text and handle_preview_input(event):
+			get_viewport().set_input_as_handled()
+			return
 	if _orbiting:
 		if event is InputEventMouseMotion:
 			var mm := event as InputEventMouseMotion
-			var dolly := mm.relative.y if Input.is_key_pressed(KEY_SHIFT) else 0.0
-			var orbit := Vector2(mm.relative.x, 0.0 if absf(dolly) > 0.001 else mm.relative.y)
-			orbit_by(orbit, dolly)
+			if mm.shift_pressed or Input.is_key_pressed(KEY_SHIFT):
+				# 推拉期间横向运动不能夹带环绕；指数倍率避免快速拖动时产生负距离。
+				dolly_view3d(exp(mm.relative.y * 0.01))
+			else:
+				orbit_by(mm.relative)
 			return
 		if event is InputEventMouseButton:
 			var rm := event as InputEventMouseButton
@@ -1162,8 +1193,8 @@ func _input(event: InputEvent) -> void:
 			mouse_default_cursor_shape = Control.CURSOR_ARROW
 
 
-## 3D 视角的小浮条：贴在画面左上角（**叠在图上**，不占一行高度）。
-## 深色半透明底，图再亮也看得清；只在 3D 视角打开时出现。
+## 3D 操作区由布局容器分配空间，紧凑停靠时也不会遮挡画面或播放条。
+## 只在 3D 视角打开时出现。
 func _build_view3d_hud() -> void:
 	_view3d_hud = PanelContainer.new()
 	var style := StyleBoxFlat.new()
@@ -1178,17 +1209,22 @@ func _build_view3d_hud() -> void:
 	_view3d_hud.add_theme_stylebox_override("panel", style)
 	_view3d_hud.mouse_filter = Control.MOUSE_FILTER_STOP
 	_view3d_hud.visible = false
-	# 挂在**面板**上、坐标每帧跟随图像区左上角：图像区开了裁剪，挂在里面会被裁掉。
-	add_child(_view3d_hud)
+	var layout := _stage.get_parent()
+	layout.add_child(_view3d_hud)
+	layout.move_child(_view3d_hud, _stage.get_index())
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
-	_view3d_hud.add_child(row)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 2)
+	_view3d_hud.add_child(column)
+	column.add_child(row)
 	_view3d_label = FxUiKit.label("", 10, FxUiKit.TEXT)
 	_view3d_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	row.add_child(_view3d_label)
 	# 两个动作按钮：**聚焦**（把兴趣点挪到选中层）与**复位**（回到默认斜上方）。
 	# 聚焦是 3D 视角最常用的一步：层推到角落之后，不聚焦就只能瞎转。
-	var focus := FxUiKit.flat_button("聚焦", "把兴趣点移到选中图层，并拉近到看得清（F）", 10)
+	var focus := FxUiKit.flat_button("聚焦 F", "把兴趣点移到选中图层，并拉近到看得清（F）", 10)
+	focus.name = "FocusSelected"
 	focus.custom_minimum_size = Vector2(30, 20)
 	focus.pressed.connect(focus_view3d)
 	row.add_child(focus)
@@ -1196,20 +1232,33 @@ func _build_view3d_hud() -> void:
 	reset.custom_minimum_size = Vector2(30, 20)
 	reset.pressed.connect(reset_view3d)
 	row.add_child(reset)
+	var axes := HBoxContainer.new()
+	axes.add_theme_constant_override("separation", 3)
+	column.add_child(axes)
+	for item in [{"axis": "z", "label": "正面 1"}, {"axis": "x", "label": "侧面 3"}, {"axis": "y", "label": "顶面 7"}]:
+		var axis := String(item["axis"])
+		var button := FxUiKit.flat_button(String(item["label"]), "切换轴向视图；再次点击回默认视角", 10)
+		button.name = "AxisView_" + axis
+		button.pressed.connect(look_along.bind(axis))
+		axes.add_child(button)
+	var hint := FxUiKit.label("右键 环绕 · 中键 平移\nShift+右键 / 滚轮 推拉", 10, FxUiKit.TEXT)
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.custom_minimum_size.x = 220.0
+	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hint.name = "NavigationHint"
+	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_child(hint)
 	_sync_view3d_hud()
 
 
 ## 播放条：按钮只发命令（playback.*），状态从 render / store 读回来。
 func _build_transport(root: VBoxContainer) -> void:
 	var bar := PanelContainer.new()
-	var style := StyleBoxFlat.new()
-	style.bg_color = FxUiKit.PANEL
-	style.border_color = FxUiKit.BORDER_SOFT
-	style.border_width_top = 1
-	style.content_margin_left = 8
-	style.content_margin_right = 8
-	style.content_margin_top = 2
-	style.content_margin_bottom = 2
+	var style := FxUiKit.solid_panel_style(FxUiKit.PANEL_ALT, FxUiKit.BORDER_SOFT, 5)
+	style.content_margin_left = 7
+	style.content_margin_right = 7
+	style.content_margin_top = 4
+	style.content_margin_bottom = 4
 	bar.add_theme_stylebox_override("panel", style)
 	root.add_child(bar)
 	var row := HBoxContainer.new()
@@ -1222,6 +1271,9 @@ func _build_transport(root: VBoxContainer) -> void:
 	row.add_child(_transport_button("◀", "上一帧（←）", "playback.prev"))
 	_transport_play = _transport_button("播", "播放 / 暂停（空格）", "playback.toggle")
 	_transport_play.toggle_mode = true
+	_transport_play.custom_minimum_size = Vector2(34, 30)
+	_transport_play.add_theme_color_override("icon_normal_color", FxUiKit.ACCENT)
+	_transport_play.add_theme_stylebox_override("pressed", FxUiKit.solid_panel_style(FxUiKit.current.selected, FxUiKit.ACCENT.darkened(0.2), 5))
 	row.add_child(_transport_play)
 	row.add_child(_transport_button("▶", "下一帧（→）", "playback.next"))
 	row.add_child(_transport_button("尾", "跳到最后一帧", "playback.end"))
@@ -1229,11 +1281,11 @@ func _build_transport(root: VBoxContainer) -> void:
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(2, 0)
 	row.add_child(gap)
-	_transport_frame = FxUiKit.label("", 10, FxUiKit.TEXT)
+	_transport_frame = FxUiKit.label("", 11, FxUiKit.TEXT_STRONG)
 	_transport_frame.custom_minimum_size = Vector2(46, 0)
 	_transport_frame.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	row.add_child(_transport_frame)
-	_transport_clock = FxUiKit.label("", 10, FxUiKit.MUTED)
+	_transport_clock = FxUiKit.label("", 11, FxUiKit.MUTED)
 	_transport_clock.custom_minimum_size = Vector2(38, 0)
 	_transport_clock.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	row.add_child(_transport_clock)
@@ -1245,7 +1297,19 @@ func _build_transport(root: VBoxContainer) -> void:
 
 
 func _transport_button(text: String, tip: String, command: String) -> Button:
-	var button := FxUiKit.flat_button(text, tip, 9)
+	# Dictionary.get() 返回 Variant，显式转换，避免将推断警告升级成编译错误。
+	var icon := String({
+		"playback.start": "res://assets/icon-skip-back.svg",
+		"playback.prev": "res://assets/icon-track-prev.svg",
+		"playback.toggle": "res://assets/icon-play.svg",
+		"playback.next": "res://assets/icon-track-next.svg",
+		"playback.end": "res://assets/icon-skip-forward.svg",
+	}.get(command, ""))
+	var button := FxUiKit.icon_button(icon, tip, 28)
+	button.custom_minimum_size = Vector2(28, 28)
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	button.set_meta("playback_command", command)
+	button.text = "" if button.icon != null else text
 	# 24px：五个按钮 + 帧号 + 时钟要塞进 290px 的停靠区（默认宽度）。
 	# 这一行是**固定成本**：它一变宽，右栏就得跟着变宽，预览图立刻变小。
 	button.custom_minimum_size = Vector2(24, 22)
@@ -1327,8 +1391,10 @@ func _sync_gizmo_rect() -> void:
 	gizmo.position = _stage.global_position - global_position
 	gizmo.size = _stage.size
 	if _view3d_hud != null and _view3d_hud.visible:
-		_view3d_hud.position = _stage.global_position - global_position + Vector2(6, 6)
-		_view3d_hud.size = _view3d_hud.get_combined_minimum_size()
+		var available_width := maxf(160.0, size.x - 16.0)
+		_view3d_hud.position = Vector2(6.0, maxf(0.0, _stage.position.y + 6.0))
+		_view3d_hud.size = Vector2(minf(_view3d_hud.get_combined_minimum_size().x, available_width),
+			_view3d_hud.get_combined_minimum_size().y)
 
 
 ## 播放状态变化：刷新播放条，并在「停下」时补一张 3D 帧。
@@ -1359,7 +1425,10 @@ func _refresh_transport() -> void:
 		return
 	var playing := render != null and render.playing
 	_transport_play.set_pressed_no_signal(playing)
-	_transport_play.text = "停" if playing else "播"
+	var state_icon := "res://assets/icon-pause.svg" if playing else "res://assets/icon-play.svg"
+	var state_texture: Texture2D = FxUiKit.icon_texture(state_icon)
+	_transport_play.icon = state_texture
+	_transport_play.text = "" if state_texture != null else ("Ⅱ" if playing else "▶")
 	var doc := store.doc if store != null else {}
 	var timeline := FxGraphDoc.timeline(doc)
 	var fps := maxf(1.0, float(timeline.get("fps", 30)))
@@ -1372,10 +1441,10 @@ func _refresh_transport() -> void:
 
 
 func _make_checker() -> ImageTexture:
-	var image := Image.create_empty(16, 16, false, Image.FORMAT_RGBA8)
-	image.fill(FxUiKit.PANEL)
-	image.fill_rect(Rect2i(0, 0, 8, 8), FxUiKit.PANEL_ALT)
-	image.fill_rect(Rect2i(8, 8, 8, 8), FxUiKit.PANEL_ALT)
+	var image := Image.create_empty(20, 20, false, Image.FORMAT_RGBA8)
+	image.fill(FxUiKit.current.input_bg)
+	image.fill_rect(Rect2i(0, 0, 10, 10), FxUiKit.PANEL)
+	image.fill_rect(Rect2i(10, 10, 10, 10), FxUiKit.PANEL)
 	return ImageTexture.create_from_image(image)
 
 

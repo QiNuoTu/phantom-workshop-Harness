@@ -1,8 +1,8 @@
 {
 	"id": "core.asset",
 	"name": "素材与纹理",
-	"version": "0.2.0",
-	"contract": ">=0.1.12 <0.2.0",
+	"version": "0.2.1",
+	"contract": ">=0.2.0 <0.3.0",
 	"description": "外部纹理 / 序列帧导入，附 244 套手绘 pixelfx 素材",
 	"script": "plugin.gd",
 	"inject": [

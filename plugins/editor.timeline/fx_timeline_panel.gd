@@ -17,11 +17,11 @@ extends Control
 ##   · 左下角切换“全部轨道 / 仅选中节点”
 
 const LABEL_W := 250.0
-const RULER_H := 24.0
-const GROUP_H := 18.0
-const ROW_H := 20.0
-const TOP_PAD := 6.0
-const TRACK_H := 170.0
+const RULER_H := 28.0
+const GROUP_H := 26.0
+const ROW_H := 28.0
+const TOP_PAD := 38.0
+const TRACK_H := 140.0
 const SM_X := LABEL_W - 46.0
 const KEY_HIT := 6.0
 
@@ -75,6 +75,9 @@ var _drag_key_index: int = -1
 ## 选中的关键帧：key = "row:key_index" -> 原始时间
 var _selected_keys: Dictionary = {}
 var _key_preview_delta: float = 0.0
+## 框选操作：replace / add / exclude（普通框选 / Shift 添加 / Ctrl 排除）。
+var _box_selection_mode: String = "replace"
+var _box_selection_base: Dictionary = {}
 
 ## 帧率 / 帧数 / 循环：轨道上方的一行数字，直接写文档时间轴（可撤销）。
 var _fps_spin: SpinBox
@@ -103,21 +106,21 @@ func _ready() -> void:
 ## 写的是文档时间轴（store.set_timeline），所以和菜单、节点读到的是同一份数据。
 func _build_timeline_header() -> void:
 	# 一行放得下的紧凑布局：FPS [n] 帧 [n] 循环。LABEL_W = 250，正好不压到标尺。
-	_add_header_label("FPS", Vector2(6, 4))
-	_fps_spin = _make_spin(Vector2(30, 2), Vector2(72, 20), 1, 240, 1)
+	_add_header_label("FPS", Vector2(8, 8))
+	_fps_spin = _make_spin(Vector2(42, 5), Vector2(64, 26), 1, 240, 1)
 	_fps_spin.tooltip_text = "帧率（每秒帧数）"
 
-	_add_header_label(FxI18n.text("帧"), Vector2(106, 4))
-	_frames_spin = _make_spin(Vector2(122, 2), Vector2(72, 20), 1, 24000, 1)
+	_add_header_label(FxI18n.text("帧"), Vector2(112, 8))
+	_frames_spin = _make_spin(Vector2(134, 5), Vector2(62, 26), 1, 24000, 1)
 	_frames_spin.tooltip_text = "总帧数；改它会同时改变时长"
 
 	_loop_check = Button.new()
 	_loop_check.text = FxI18n.text("循环")
 	_loop_check.toggle_mode = true
 	_loop_check.focus_mode = Control.FOCUS_NONE
-	_loop_check.position = Vector2(198, 2)
-	_loop_check.custom_minimum_size = Vector2(46, 20)
-	_loop_check.add_theme_font_size_override("font_size", 10)
+	_loop_check.position = Vector2(202, 5)
+	_loop_check.custom_minimum_size = Vector2(46, 26)
+	_loop_check.add_theme_font_size_override("font_size", 11)
 	_loop_check.tooltip_text = "播放到末尾后回到开头"
 	add_child(_loop_check)
 
@@ -130,7 +133,7 @@ func _add_header_label(text: String, at: Vector2) -> Label:
 	var label := Label.new()
 	label.text = text
 	label.position = at
-	label.add_theme_font_size_override("font_size", 10)
+	label.add_theme_font_size_override("font_size", 11)
 	label.add_theme_color_override("font_color", FxUiKit.MUTED)
 	add_child(label)
 	return label
@@ -143,8 +146,8 @@ func _make_spin(at: Vector2, box: Vector2, minimum: float, maximum: float, step:
 	spin.min_value = minimum
 	spin.max_value = maximum
 	spin.step = step
-	spin.add_theme_font_size_override("font_size", 10)
-	spin.get_line_edit().add_theme_font_size_override("font_size", 10)
+	spin.add_theme_font_size_override("font_size", 11)
+	spin.get_line_edit().add_theme_font_size_override("font_size", 11)
 	add_child(spin)
 	return spin
 
@@ -199,14 +202,14 @@ func setup(p_store: FxDocumentStore) -> void:
 ## 皮肤切换后重取自绘颜色（Control._draw 不走 Theme）。
 ## 参数匹配 FxShell.skin_changed(skin_id: String)；默认值让手动调用也成立。
 func _sync_palette(_skin_id: String = "") -> void:
-	COLOR_BG = FxUiKit.BG
+	COLOR_BG = FxUiKit.current.input_bg
 	COLOR_PANEL = FxUiKit.PANEL
 	COLOR_GROUP = FxUiKit.PANEL_ALT
-	COLOR_LINE = FxUiKit.BORDER
+	COLOR_LINE = FxUiKit.BORDER_SOFT
 	COLOR_TEXT = FxUiKit.TEXT
 	COLOR_MUTED = FxUiKit.MUTED
 	COLOR_ACCENT = FxUiKit.ACCENT
-	COLOR_PLAYHEAD = FxUiKit.ACCENT_COOL
+	COLOR_PLAYHEAD = FxUiKit.ACCENT
 	queue_redraw()
 
 
@@ -266,14 +269,15 @@ func _draw_cache_strip(font: Font, lane_x: float, lane_w: float, _duration: floa
 	if frame_px < 2.0:
 		step = int(ceil(2.0 / maxf(frame_px, 0.0001)))
 	var block := maxf(frame_px * float(step), 1.0)
-	var y := TOP_PAD + 13.0
-	var h := 5.0
-	var index := 0
+	var y := TOP_PAD + RULER_H - 4.0
+	var h := 3.0
+	# 从可视区第一格开始，保留跨越左边界的聚合块。
+	var index := _cache_first_index(fps, step)
 	while index < count:
 		var x := _time_to_x(float(index) / fps)
 		if x > lane_x + lane_w + 1.0:
 			break
-		if x >= lane_x - 1.0:
+		if x + block >= lane_x - 1.0:
 			# 一个色块可能盖好几帧（缩得很远时 step > 1）：取这一格里**最强**的状态。
 			# 只读 block 起点会把「整段都在算」画成一片红，看着像没开始。
 			var color := COLOR_CACHE_EMPTY
@@ -288,13 +292,7 @@ func _draw_cache_strip(font: Font, lane_x: float, lane_w: float, _duration: floa
 					color = COLOR_CACHE_PENDING
 			draw_rect(Rect2(x, y, maxf(block - 0.5, 1.0), h), color)
 		index += step
-	# 小图例：时间码 + 帧数 + 缩放，贴在标尺右侧空隙里。
-	# 时间码放在这里而不是另起一行，是因为它每秒刷新十几次；
-	# 一个常驻 Label 会每帧触发一次布局，绘制反而更便宜。
-	var legend := "%s · %d 帧 · %.1f×" % [_timecode(), count, _zoom]
-	var legend_w := font.get_string_size(legend, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x
-	draw_string(font, Vector2(lane_x + lane_w - legend_w - 2.0, TOP_PAD + 11.0), legend,
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 9, COLOR_MUTED)
+	# 时间码在独立头栏绘制，不和标尺刻度、播放头互相覆盖。
 
 
 ## 当前时间码，格式与专业剪辑软件一致：hh:mm:ss:ff（帧号按时间轴 fps 取整）。
@@ -378,6 +376,9 @@ func _exit_tree() -> void:
 func _on_coeffects(_ctx: FxContext, keys: Array) -> void:
 	if keys.has("selection"):
 		set_node(store.selected_id)
+		# 载入工程会同时通知 doc/selection，不能跳过头栏的帧率与总帧数同步。
+		_clamp_view()
+		_sync_timeline_controls()
 	elif keys.has("doc") or keys.has("structure") or keys.has("timeline"):
 		var keep := _scroll
 		_rebuild_tracks()
@@ -391,6 +392,9 @@ func _on_coeffects(_ctx: FxContext, keys: Array) -> void:
 # ================= 轨道收集 =================
 
 func _rebuild_tracks() -> void:
+	# 行号/键下标只在这一版行表内有效；重建后不能把选择套在另一条轨道上。
+	_cancel_gesture()
+	_selected_keys.clear()
 	_rows.clear()
 	if store == null:
 		return
@@ -417,11 +421,16 @@ func _rebuild_tracks() -> void:
 		})
 		for path in paths:
 			var track_def: Dictionary = collected[path]
+			var keys: Array = track_def.get("track", [])
+			var order := _sorted_key_indices(keys)
+			var sorted_keys: Array = []
+			for index in order:
+				sorted_keys.append(keys[index])
 			_rows.append({
 				"kind": "track", "node_id": id,
 				"path": String(path),
 				"label": _track_label(params, String(path)),
-				"keys": track_def.get("track", []),
+				"keys": keys, "key_order": order, "sorted_keys": sorted_keys,
 				"interp": String(track_def.get("interp", "linear")),
 			})
 
@@ -484,7 +493,7 @@ func _draw() -> void:
 	for i in range(_rows.size()):
 		var row: Dictionary = _rows[i]
 		var row_h := _row_height(row)
-		if y + row_h >= lane_top and y <= height:
+		if y >= lane_top and y + row_h <= height - 24.0:
 			_draw_row(font, row, i, y, row_h, lane_x, lane_w, duration, width)
 		y += row_h
 
@@ -495,15 +504,25 @@ func _draw() -> void:
 			HORIZONTAL_ALIGNMENT_LEFT, LABEL_W * 2.0, 11, COLOR_MUTED)
 
 	_draw_scope_toggle(font, height, track_count)
-	_draw_playhead(lane_x, lane_w, duration, height)
+	_draw_playhead(lane_x, lane_w, duration, height - 24.0)
+	_draw_header_status(font, width)
 	if _mode == "box":
 		var box := Rect2(_drag_start, _drag_now - _drag_start).abs()
 		draw_rect(box, Color(FxUiKit.ACCENT_COOL, 0.10))
 		draw_rect(box, FxUiKit.ACCENT_COOL, false, 1.0)
+
+
+func _draw_header_status(font: Font, width: float) -> void:
+	draw_rect(Rect2(LABEL_W, 0, width - LABEL_W, TOP_PAD), COLOR_PANEL)
+	draw_line(Vector2(0, TOP_PAD - 1), Vector2(width, TOP_PAD - 1), COLOR_LINE, 1.0)
+	var status := "帧吸附 · Shift 添加 · Ctrl 排除"
 	if not _selected_keys.is_empty():
-		draw_string(font, Vector2(LABEL_W + 8, TOP_PAD + 12),
-			"已选 %d 个关键帧 · 拖动移动 · Delete 删除" % _selected_keys.size(),
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 10, FxUiKit.ACCENT_COOL)
+		status = "已选 %d 个关键帧 · 拖动移动 · Delete 删除" % _selected_keys.size()
+	draw_string(font, Vector2(LABEL_W + 12, 24), status, HORIZONTAL_ALIGNMENT_LEFT,
+		maxf(0.0, width - LABEL_W - 220.0), 11, COLOR_MUTED)
+	var stamp := "%s  ·  %.1f×" % [_timecode(), _zoom]
+	draw_string(font, Vector2(maxf(LABEL_W + 10, width - 196), 25), stamp,
+		HORIZONTAL_ALIGNMENT_LEFT, 190, 13, COLOR_TEXT)
 
 
 func _draw_row(font: Font, row: Dictionary, _index: int, y: float, row_h: float,
@@ -522,8 +541,8 @@ func _draw_row(font: Font, row: Dictionary, _index: int, y: float, row_h: float,
 		return
 
 	if selected:
-		draw_rect(Rect2(0, y, width, row_h), Color(1, 0.72, 0.33, 0.045))
-	draw_line(Vector2(0, y + row_h), Vector2(width, y + row_h), Color(1, 1, 1, 0.035), 1.0)
+		draw_rect(Rect2(0, y, width, row_h), Color(COLOR_ACCENT, 0.055))
+	draw_line(Vector2(0, y + row_h), Vector2(width, y + row_h), Color(COLOR_TEXT, 0.045), 1.0)
 	var track_key := FxDocumentStore.track_key(String(row.get("node_id", "")),
 		String(row.get("path", "")))
 	var state := store.track_state(track_key) if store != null else {}
@@ -536,20 +555,48 @@ func _draw_row(font: Font, row: Dictionary, _index: int, y: float, row_h: float,
 	_draw_sm_button(Rect2(SM_X + 22, y + 3, 18, 14), "S",
 		bool(state.get("solo", false)), FxUiKit.ACCENT_COOL)
 	var keys: Array = row.get("keys", [])
-	for ki in range(keys.size()):
+	var margin := absf(_key_preview_delta) + _span() * (KEY_HIT + 5.0) / _lane_w()
+	var visible_keys := _key_range(row.get("sorted_keys", []), _x_to_time(LABEL_W) - margin, _x_to_time(size.x) + margin)
+	var draw_step := _key_draw_step(visible_keys.y - visible_keys.x)
+	for sorted_index in range(visible_keys.x, visible_keys.y, draw_step):
+		var ki := int(row["key_order"][sorted_index])
 		var raw_key: Variant = keys[ki]
 		if not raw_key is Array or (raw_key as Array).size() < 1:
 			continue
 		var t := float((raw_key as Array)[0])
 		var picked := _selected_keys.has(_sel_key(_index, ki))
 		if picked and _mode == "key":
-			t += _key_preview_delta
+			t = clampf(t + _key_preview_delta, 0.0, _duration())
 		var x := _time_to_x(t)
 		var cy := y + row_h * 0.5
-		draw_line(Vector2(x, y + 2), Vector2(x, y + row_h - 2), Color(1, 0.72, 0.33, 0.18), 1.0)
+		draw_line(Vector2(x, y + 2), Vector2(x, y + row_h - 2), Color(COLOR_ACCENT, 0.22), 1.0)
 		_draw_diamond(Vector2(x, cy),
 			FxUiKit.ACCENT_COOL if picked else COLOR_ACCENT,
 			5.5 if picked else 4.0)
+	if draw_step > 1:
+		# 密集概览只聚合图标，文档、命中、框选与导出仍使用全部真实关键帧。
+		draw_string(font, Vector2(lane_x + 8, y + row_h - 6),
+			"%d 键 · 滚轮放大编辑" % (visible_keys.y - visible_keys.x),
+			HORIZONTAL_ALIGNMENT_LEFT, lane_w - 16, 10, COLOR_TEXT)
+		# 少量选中键即使不在抽样点上，也必须清楚可见。
+		if _selected_keys.size() <= 512:
+			for selection in _selected_keys:
+				var parts := String(selection).split(":")
+				if parts.size() != 2 or int(parts[0]) != _index:
+					continue
+				var ki := int(parts[1])
+				if ki < 0 or ki >= keys.size():
+					continue
+				var t := _key_time(keys, ki)
+				if _mode == "key":
+					t = clampf(t + _key_preview_delta, 0.0, _duration())
+				var x := _time_to_x(t)
+				if x >= lane_x and x <= lane_x + lane_w:
+					_draw_diamond(Vector2(x, y + row_h * 0.5), FxUiKit.ACCENT_COOL, 5.5)
+
+
+func _key_draw_step(visible_count: int) -> int:
+	return maxi(1, int(ceil(float(visible_count) / maxf(1.0, _lane_w() / 5.0))))
 
 
 func _draw_sm_button(rect: Rect2, text: String, on: bool, color: Color) -> void:
@@ -612,6 +659,7 @@ func _draw_ruler(font: Font, lane_x: float, lane_w: float, duration: float) -> v
 
 
 func _draw_scope_toggle(font: Font, height: float, track_count: int) -> void:
+	draw_rect(Rect2(0, height - 24, size.x, 24), COLOR_PANEL)
 	var rect := Rect2(6, height - 20, 130, 16)
 	draw_rect(rect, COLOR_PANEL)
 	draw_rect(rect, COLOR_LINE, false, 1.0)
@@ -627,7 +675,7 @@ func _draw_scope_toggle(font: Font, height: float, track_count: int) -> void:
 	var zoom_hint := " · 滚轮缩放 %.1f×（Shift+滚轮翻轨 · 中键平移 · 双击复位）" % _zoom \
 		if _zoom > 1.001 else " · 滚轮缩放刻度"
 	draw_string(font, Vector2(LABEL_W + 8, height - 6),
-		("拖动改时间（吸附到帧） · 框选批量移动/删除 · Ctrl+C/V 复制粘贴 · M 静音 S 独奏 · 双击打帧%s%s"
+		("帧吸附 · Shift 添加 / Ctrl 排除 · Ctrl+C/V 复制粘贴 · M 静音 S 独奏 · 双击打帧%s%s"
 			% [clip, zoom_hint]),
 		HORIZONTAL_ALIGNMENT_LEFT, -1, 10, COLOR_MUTED)
 
@@ -638,14 +686,11 @@ func _draw_playhead(lane_x: float, lane_w: float, duration: float, height: float
 	var x := _time_to_x(store.current_time)
 	if x < lane_x - 2.0 or x > lane_x + lane_w + 2.0:
 		return
-	draw_line(Vector2(x, TOP_PAD), Vector2(x, height), COLOR_PLAYHEAD, 1.0)
+	draw_line(Vector2(x, TOP_PAD), Vector2(x, height), COLOR_PLAYHEAD, 2.0)
 	draw_colored_polygon(PackedVector2Array([
 		Vector2(x - 4, TOP_PAD), Vector2(x + 4, TOP_PAD), Vector2(x, TOP_PAD + 6)
 	]), COLOR_PLAYHEAD)
-	# 当前是第几帧写在播放头右侧：精确到帧之后，这个数字就是「选帧」的读数。
-	var label := "f%d / %d" % [_current_frame(), int(round(duration * _fps()))]
-	draw_string(get_theme_default_font(), Vector2(x + 6, TOP_PAD + 10), label,
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 9, COLOR_PLAYHEAD)
+	# 播放头仅在标尺和轨道区内绘制，时间读数固定在头栏。
 
 
 func _fps() -> float:
@@ -675,6 +720,7 @@ func _gui_input(event: InputEvent) -> void:
 					accept_event()
 					return
 			elif key.keycode == KEY_ESCAPE:
+				_cancel_gesture()
 				_selected_keys.clear()
 				queue_redraw()
 				accept_event()
@@ -693,6 +739,15 @@ func _gui_input(event: InputEvent) -> void:
 				return
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
+		# 先结束已有手势；释放点可以位于头栏，不能被头栏的按下过滤吞掉。
+		if not mb.pressed and not _mode.is_empty() and (
+				(mb.button_index == MOUSE_BUTTON_LEFT and _mode != "pan") or
+				(mb.button_index == MOUSE_BUTTON_MIDDLE and _mode == "pan")):
+			_finish_drag()
+			accept_event()
+			return
+		if mb.position.y < TOP_PAD:
+			return
 		# 滚轮 = 水平缩放刻度（以光标处那一帧为锚点）；按住 Shift 或 Ctrl = 纵向翻轨。
 		# 精确选帧靠的就是这个：放大到一帧几十像素，拖播放头才不会「一滑一大片」。
 		if mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed:
@@ -766,17 +821,27 @@ func _gui_input(event: InputEvent) -> void:
 		else:
 			var hit := _key_at(mb.position)
 			if not hit.is_empty():
-				_mode = "key"
 				_drag_row = int(hit["row"])
 				_drag_key_index = int(hit["index"])
 				var picked := _sel_key(_drag_row, _drag_key_index)
-				if not _selected_keys.has(picked):
-					_selected_keys.clear()
-					_selected_keys[picked] = _drag_start.x
+				if mb.ctrl_pressed:
+					_selected_keys.erase(picked)
+					_mode = ""
+				elif mb.shift_pressed:
+					_selected_keys[picked] = mb.position.x
+					_mode = ""
+				else:
+					_mode = "key"
+					if not _selected_keys.has(picked):
+						_selected_keys.clear()
+						_selected_keys[picked] = _drag_start.x
 				_key_preview_delta = 0.0
 			else:
 				_mode = "box"
-				_selected_keys.clear()
+				_box_selection_mode = "exclude" if mb.ctrl_pressed else ("add" if mb.shift_pressed else "replace")
+				_box_selection_base = _selected_keys.duplicate(true) if _box_selection_mode != "replace" else {}
+				if _box_selection_mode == "replace":
+					_selected_keys.clear()
 		queue_redraw()
 		accept_event()
 	elif event is InputEventMouseMotion:
@@ -793,9 +858,12 @@ func _gui_input(event: InputEvent) -> void:
 				_clamp_view()
 			"key":
 				# 拖动关键帧也按「当前缩放」换算，放大后微调不会一次飞过半秒。
-				_key_preview_delta = (mm.position.x - _drag_start.x) / _lane_w() * _span()
+				var raw_delta := (mm.position.x - _drag_start.x) / _lane_w() * _span()
+				var keys: Array = (_rows[_drag_row] as Dictionary).get("keys", []) if _drag_row >= 0 and _drag_row < _rows.size() else []
+				var key_time := float((keys[_drag_key_index] as Array)[0]) if _drag_key_index >= 0 and _drag_key_index < keys.size() else 0.0
+				_key_preview_delta = _snap_time(key_time + raw_delta) - key_time
 			"box":
-				pass
+				_apply_box_selection()
 		queue_redraw()
 		accept_event()
 
@@ -833,10 +901,65 @@ func _clamp_view() -> void:
 ## 吸附到最近的帧。时间轴上任何「点到某个时间」的手势都过它，
 ## 于是拖播放头 / 双击打帧永远落在整帧上，不会打出 0.4173 秒这种键。
 func _snap_time(t: float) -> float:
-	var fps := 30.0
-	if store != null:
-		fps = maxf(1.0, float(FxGraphDoc.timeline(store.doc).get("fps", 30)))
-	return clampf(round(t * fps) / fps, 0.0, _duration())
+	var fps := _fps()
+	var last_frame := maxf(0.0, floor(_duration() * fps + 0.000001))
+	return clampf(round(t * fps), 0.0, last_frame) / fps
+
+
+## 排序索引不改写文档：显示/命中使用有序视图，编辑仍使用原始键下标。
+func _sorted_key_indices(keys: Array) -> Array[int]:
+	var order: Array[int] = []
+	var ordered := true
+	var previous := -INF
+	for index in range(keys.size()):
+		var raw: Variant = keys[index]
+		if raw is Array and (raw as Array).size() >= 2 and is_finite(float(raw[0])):
+			var time := float(raw[0])
+			ordered = ordered and time >= previous
+			previous = time
+			order.append(index)
+	if ordered:
+		return order
+	order.sort_custom(func(a: int, b: int) -> bool:
+		var ta := _key_time(keys, a)
+		var tb := _key_time(keys, b)
+		return a < b if ta == tb else ta < tb)
+	return order
+
+
+func _cache_first_index(fps: float, step: int) -> int:
+	var first_frame := maxi(0, int(floor(_view_start * fps)))
+	return (first_frame / maxi(step, 1)) * maxi(step, 1)
+
+
+## 二分查找排序轨道中 [first,end) 的关键帧范围，适用于屏幕绘制与命中检测。
+func _key_range(keys: Array, from_time: float, to_time: float) -> Vector2i:
+	if keys.is_empty() or to_time < from_time:
+		return Vector2i.ZERO
+	var low := 0
+	var high := keys.size()
+	while low < high:
+		var mid := (low + high) / 2
+		if _key_time(keys, mid) < from_time:
+			low = mid + 1
+		else:
+			high = mid
+	var first := low
+	high = keys.size()
+	while low < high:
+		var mid := (low + high) / 2
+		if _key_time(keys, mid) <= to_time:
+			low = mid + 1
+		else:
+			high = mid
+	return Vector2i(first, low)
+
+
+func _key_time(keys: Array, index: int) -> float:
+	var raw: Variant = keys[index]
+	if not raw is Array or (raw as Array).is_empty():
+		return INF
+	return float((raw as Array)[0])
 
 
 ## 以 anchor_x 处的时间为锚点缩放：光标下的那一帧在缩放前后留在原地。
@@ -860,7 +983,10 @@ func _key_at(position: Vector2) -> Dictionary:
 		var h := _row_height(row)
 		if String(row.get("kind", "")) == "track" and position.y >= cur and position.y < cur + h:
 			var keys: Array = row.get("keys", [])
-			for ki in range(keys.size()):
+			var tolerance := _span() * KEY_HIT / _lane_w()
+			var visible_keys := _key_range(row.get("sorted_keys", []), _x_to_time(position.x) - tolerance, _x_to_time(position.x) + tolerance)
+			for sorted_index in range(visible_keys.x, visible_keys.y):
+				var ki := int(row["key_order"][sorted_index])
 				var raw: Variant = keys[ki]
 				if not raw is Array or (raw as Array).size() < 1:
 					continue
@@ -899,6 +1025,16 @@ func _row_y(index: int) -> float:
 	return cur
 
 
+func _cancel_gesture() -> void:
+	_mode = ""
+	_dragging = false
+	_drag_row = -1
+	_drag_key_index = -1
+	_key_preview_delta = 0.0
+	_box_selection_mode = "replace"
+	_box_selection_base.clear()
+
+
 func _finish_drag() -> void:
 	match _mode:
 		"key":
@@ -908,14 +1044,18 @@ func _finish_drag() -> void:
 	_mode = ""
 	_dragging = false
 	_key_preview_delta = 0.0
+	_box_selection_mode = "replace"
+	_box_selection_base.clear()
 	queue_redraw()
 
 
 ## 拖动关键帧：按行分组，一次 batch 合成一个撤销点。
 func _commit_key_drag() -> void:
-	if absf(_key_preview_delta) < 0.0005:
+	if absf(_key_preview_delta) < 0.000001:
 		return
 	var duration := _duration()
+	# 预览已经按被抓住的键吸附；再次舍入 delta 会破坏非整帧键的落点。
+	var frame_delta := _key_preview_delta
 	var by_row: Dictionary = {}
 	for raw_key in _selected_keys.keys():
 		var parts := String(raw_key).split(":")
@@ -949,7 +1089,7 @@ func _commit_key_drag() -> void:
 			if index < 0 or index >= keys.size() or not keys[index] is Array:
 				continue
 			var pair: Array = keys[index]
-			pair[0] = clampf(float(pair[0]) + _key_preview_delta, 0.0, duration)
+			pair[0] = clampf(float(pair[0]) + frame_delta, 0.0, duration)
 		store.apply_path(String(row.get("node_id", "")), path, {
 			"track": FxTracks.normalize(keys, duration),
 			"interp": String((raw as Dictionary).get("interp", "linear")),
@@ -960,22 +1100,36 @@ func _commit_key_drag() -> void:
 
 func _apply_box_selection() -> void:
 	var box := Rect2(_drag_start, _drag_now - _drag_start).abs()
+	_selected_keys.clear()
+	if _box_selection_mode != "replace":
+		for key in _box_selection_base:
+			_selected_keys[key] = _box_selection_base[key]
 	if box.size.x < 3.0 and box.size.y < 3.0:
 		return
+	if box.end.x < LABEL_W or box.position.x > size.x:
+		return
+	var from_time := _x_to_time(maxf(LABEL_W, box.position.x - KEY_HIT))
+	var to_time := _x_to_time(minf(size.x, box.end.x + KEY_HIT))
 	var cur := TOP_PAD + RULER_H + 4.0 - _scroll
 	for i in range(_rows.size()):
 		var row: Dictionary = _rows[i]
 		var h := _row_height(row)
-		if String(row.get("kind", "")) == "track":
+		if cur + h >= box.position.y and cur <= box.end.y and String(row.get("kind", "")) == "track":
 			var keys: Array = row.get("keys", [])
-			for ki in range(keys.size()):
+			var visible_keys := _key_range(row.get("sorted_keys", []), from_time, to_time)
+			for sorted_index in range(visible_keys.x, visible_keys.y):
+				var ki := int(row["key_order"][sorted_index])
 				var raw: Variant = keys[ki]
 				if not raw is Array or (raw as Array).size() < 1:
 					continue
 				var t := float((raw as Array)[0])
 				var pos := Vector2(_time_to_x(t), cur + h * 0.5)
 				if box.has_point(pos):
-					_selected_keys[_sel_key(i, ki)] = pos.x
+					var picked := _sel_key(i, ki)
+					if _box_selection_mode == "exclude":
+						_selected_keys.erase(picked)
+					else:
+						_selected_keys[picked] = pos.x
 		cur += h
 
 
@@ -1082,7 +1236,7 @@ func _collect_frame_keys() -> Array[Dictionary]:
 		for ki in range(keys.size()):
 			var raw: Variant = keys[ki]
 			if raw is Array and (raw as Array).size() >= 1 \
-					and absf(float((raw as Array)[0]) - at) < 0.02:
+					and absf(float((raw as Array)[0]) - at) < _frame_key_tolerance():
 				var entry := _key_entry(i, ki)
 				if not entry.is_empty():
 					out.append(entry)
@@ -1200,6 +1354,11 @@ func _current_frame() -> int:
 	return int(round((store.current_time if store != null else 0.0) * fps))
 
 
+func _frame_key_tolerance() -> float:
+	# 小于半帧，兼容已有毫秒存储误差但绝不能删掉相邻帧。
+	return minf(0.001, 0.25 / _fps())
+
+
 func _toggle_key(row_index: int) -> void:
 	if row_index < 0 or row_index >= _rows.size():
 		return
@@ -1217,10 +1376,14 @@ func _toggle_key(row_index: int) -> void:
 	var track_def: Dictionary = raw
 	var keys: Array = (track_def.get("track", []) as Array).duplicate(true)
 	var found := -1
+	var nearest := _frame_key_tolerance()
 	for i in range(keys.size()):
-		if absf(float((keys[i] as Array)[0]) - store.current_time) < 0.02:
+		if not keys[i] is Array or (keys[i] as Array).size() < 2:
+			continue
+		var distance := absf(float((keys[i] as Array)[0]) - store.current_time)
+		if distance < nearest:
 			found = i
-			break
+			nearest = distance
 	if found >= 0:
 		var sample_value: Variant = FxTracks.sample(track_def, store.current_time)
 		keys.remove_at(found)
@@ -1228,7 +1391,7 @@ func _toggle_key(row_index: int) -> void:
 			store.apply_path(id, path, sample_value, false, _fresh_merge_key(id, path))
 			return
 	else:
-		keys.append([snappedf(store.current_time, 0.001),
+		keys.append([_snap_time(store.current_time),
 			FxTracks.sample(track_def, store.current_time)])
 	var duration := float(FxGraphDoc.timeline(store.doc).get("duration", 1.0))
 	var normalized := FxTracks.normalize(keys, duration)
@@ -1281,7 +1444,7 @@ func _max_scroll() -> float:
 	var total := 0.0
 	for row in _rows:
 		total += _row_height(row)
-	var visible := size.y - TOP_PAD - RULER_H - 10.0
+	var visible := maxf(0.0, size.y - 24.0 - (TOP_PAD + RULER_H + 4.0))
 	return maxf(0.0, total - visible)
 
 
@@ -1295,8 +1458,8 @@ func _ensure_visible() -> void:
 		var h := _row_height(row)
 		if String((row as Dictionary).get("node_id", "")) == node_id \
 				and String((row as Dictionary).get("kind", "")) == "group":
-			var visible := size.y - lane_top
+			var visible := maxf(0.0, size.y - 24.0 - lane_top)
 			if y < _scroll or y + h > _scroll + visible:
-				_scroll = maxf(0.0, y - 4.0)
+				_scroll = clampf(y, 0.0, _max_scroll())
 			return
 		y += h

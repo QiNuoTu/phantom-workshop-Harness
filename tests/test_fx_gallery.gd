@@ -144,7 +144,7 @@ func _test_filter_insert() -> void:
 	_check(String(into_out.get("from", "")) == new_id, "下游仍在链上（输出改吃新节点）")
 	var into_new := access.doc_edge_into(store.doc, new_id, "image")
 	_check(String(into_new.get("from", "")) == src_id, "上游接上了（新节点的输入来自原上游）")
-	_check(String(store.param_value(new_id, "intensity", 0.0)) == "1.2",
+	_check(is_equal_approx(float(store.param_value(new_id, "intensity", 0.0)), 1.2),
 		"预设参数写进文档（intensity）")
 	store.undo()
 	var back := access.doc_edge_into(store.doc, out_id, image_port)

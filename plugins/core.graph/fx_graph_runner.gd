@@ -44,6 +44,9 @@ var _segment_hits: int = 0
 ## 跨帧缓存：时间无关的子图只算一次。失效判定按**每节点签名**（见 `_node_sig`），
 ## 不再靠「整份文档签名变了就全清」—— 那是差量失效的反面。
 var static_cache_enabled: bool = true
+## 单次 run 内复用纯节点；与跨帧缓存分开，可关闭用于同输入对拍。
+var frame_cache_enabled: bool = true
+var _frame_volatile: Dictionary = {}
 ## 图层图集采集袋：开启后，每个节点的「算子输出（未做图层变换）」会被
 ## `core.layer` 的钩子记进这里（键 = 节点 id，值是引用，不复制像素）。
 ##
@@ -266,6 +269,8 @@ func _finish() -> Dictionary:
 		if root_def != null and not root_def.has_exec_in:
 			_eval(root_id)
 	_end()
+	if quality > 0 and bool(ctx.option("evaluation_incomplete", false)):
+		final_image = null
 	return {
 		"image": final_image,
 		"previews": ctx.previews,
@@ -516,6 +521,7 @@ func _end() -> void:
 		# 子图输出节点写在这里；必须在清 ctx 之前抄出来。
 		boundary_outputs = ctx.subgraph_outputs.duplicate(true)
 		_last_stats = {
+			"complete": not bool(ctx.option("evaluation_incomplete", false)),
 			"steps": ctx.steps,
 			"nodes": ctx.outputs.size(),
 			"previews": ctx.previews.size(),
@@ -864,20 +870,36 @@ func _node_static_cacheable(node_data: Dictionary, def: FxNodeDef) -> bool:
 ## 否则循环里“索引 → 中间节点 → 变换”这条链会把第一轮的图缓存到最后一轮。
 func _build_volatility() -> void:
 	ctx.volatile.clear()
-	var queue: Array[String] = []
+	_frame_volatile.clear()
+	var static_queue: Array[String] = []
+	var frame_queue: Array[String] = []
 	for item in doc.get("nodes", []):
 		var node_data: Dictionary = item
 		var def := FxCatalog.def(node_data.get("type", ""))
-		if def != null and not _node_static_cacheable(node_data, def):
-			var id := String(node_data.get("id", ""))
+		if def == null:
+			continue
+		var id := String(node_data.get("id", ""))
+		if not _node_static_cacheable(node_data, def):
 			ctx.volatile[id] = true
-			queue.append(id)
-	while not queue.is_empty():
-		var current: String = queue.pop_front()
+			static_queue.append(id)
+		# 参数连线与时间会变更下一帧的值，但同一次拉取中的纯输入没有变化。
+		# 执行流、非缓存算子与汇点仍逐次执行，并把易变性传给所有下游。
+		if not def.cacheable or def.has_exec_in or def.evaluate_always:
+			_frame_volatile[id] = true
+			frame_queue.append(id)
+	_propagate_volatility(ctx.volatile, static_queue)
+	_propagate_volatility(_frame_volatile, frame_queue)
+
+
+func _propagate_volatility(flags: Dictionary, queue: Array[String]) -> void:
+	var cursor := 0
+	while cursor < queue.size():
+		var current := queue[cursor]
+		cursor += 1
 		for downstream in (_index_adj.get(current, []) as Array):
 			var to := String(downstream)
-			if not ctx.volatile.has(to):
-				ctx.volatile[to] = true
+			if not flags.has(to):
+				flags[to] = true
 				queue.append(to)
 
 
@@ -1004,7 +1026,8 @@ func _eval(node_id: String) -> Dictionary:
 			ctx.outputs[node_id] = given
 			return given as Dictionary
 	var use_cache := not ctx.volatile.has(node_id) and not ctx.time_dependent.has(node_id)
-	if use_cache and ctx.outputs.has(node_id):
+	var frame_cacheable := frame_cache_enabled and not _frame_volatile.has(node_id)
+	if (use_cache or frame_cacheable) and ctx.outputs.has(node_id):
 		return ctx.outputs[node_id] as Dictionary
 	# 旧判定把所有「自身或上游有轨道」的节点一律标成 time_dependent，于是即使
 	# 轨道是单帧常量 / step 保持段 / 到达终点后的保持段，也都逐帧重算。
@@ -1127,7 +1150,7 @@ func _eval(node_id: String) -> Dictionary:
 	if profile_frame and _profile_depth <= 1:
 		profile_us["capture"] = int(profile_us.get("capture", 0)) \
 			+ int(Time.get_ticks_usec() - capture_start)
-	if static_cacheable:
+	if static_cacheable and not bool(ctx.option("evaluation_incomplete", false)):
 		# 读数可能为空（纯图像节点），也可能是 Array；统一深拷贝一份存进来。
 		var cached_samples: Array = []
 		var raw_samples: Variant = ctx.node_values.get(node_id, [])

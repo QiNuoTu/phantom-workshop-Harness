@@ -290,8 +290,8 @@ func _test_budget() -> void:
 	var src: Image = Image.create_empty(BUDGET_CANVAS.x, BUDGET_CANVAS.y, false, Image.FORMAT_RGBA8)
 	src.fill(Color(0.9, 0.4, 0.2, 1.0))
 	var pose := {
-		"anchor": Vector2(0.5, 0.5), "follow": true, "position": Vector2(6, 3),
-		"scale": Vector2(1.1, 0.9), "rotation": 23.0, "opacity": 1.0,
+		"anchor": Vector3(0.5, 0.5, 0.0), "follow": true, "position": Vector3(6, 3, 0),
+		"scale": Vector3(1.1, 0.9, 1.0), "rotation": Vector3(0, 0, 23), "opacity": 1.0,
 		"sampling": 1, "canvas": BUDGET_CANVAS,
 	}
 	var inverse := FxLayerXform.inverse_matrix(pose)

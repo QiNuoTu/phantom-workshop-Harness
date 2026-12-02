@@ -174,6 +174,8 @@ static func render(ctx: FxEvalContext, _node: Dictionary, _def: FxNodeDef,
 		sub.inherited_subgraph_stack.append(entry)
 	var result := sub.run(doc, ctx.t * scale + offset)
 	stack.pop_back()
+	if not bool((result.get("stats", {}) as Dictionary).get("complete", true)):
+		ctx.options["evaluation_incomplete"] = true
 	# 子图的耗时合并回父级：否则性能画像里只剩一个 `graph.subgraph 80ms`，
 	# 看不出里面到底谁贵（子图执行器有自己的 ctx，计时不会自动汇总）。
 	# 只影响诊断，不参与任何求值判断。

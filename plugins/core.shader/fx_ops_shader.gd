@@ -84,8 +84,8 @@ static func _literal(text: String) -> Variant:
 	var value := text.strip_edges()
 	if value.is_empty():
 		return ""
-	var parsed: Variant = JSON.parse_string(value)
-	if parsed != null:
-		return parsed
+	var parser := JSON.new()
+	if parser.parse(value) == OK and parser.data != null:
+		return parser.data
 	# JSON 不认十六进制颜色，这里单独放行；其余按原字符串交给运行时按类型转。
 	return value

@@ -5,7 +5,7 @@ extends Control
 ## 只做六件事：
 ##   1. 创建共享服务：文档上下文 FxDocumentStore、呈现器 FxRenderHost（由插件实现）；
 ##   2. 扫描插件，节点目录与算子经 FxGraphFacade 交给图能力实现；
-##   3. 按插件贡献搭菜单栏、工具栏、四区停靠、状态栏；
+##   3. 按插件贡献搭菜单栏、工具栏、工作区服务、状态栏；
 ##   4. 实例化插件注册的面板与窗口；
 ##   5. 维护命令表与快捷键（空格播放、Ctrl+Z 等由插件声明）；
 ##   6. 提供导出入口，格式本身仍由插件处理。
@@ -16,16 +16,15 @@ extends Control
 ## 皮肤切换后广播，插件可据此刷新自绘控件的颜色缓存。
 signal skin_changed(skin_id: String)
 
-const AREAS := ["left", "center", "right", "bottom"]
-const LAYOUT_PATH := "user://layout.cfg"
-const AREA_LABELS := {"left": "左侧", "center": "中央", "right": "右侧", "bottom": "底部"}
+const LAYOUT_PATH := "user://chrome.cfg"
 
 var store := FxDocumentStore.new()
 ## 呈现器：基座契约 + 插件实现。停用 core.render 时这里是一个空呈现器，
 ## 外壳照常启动（没有画面，但菜单、面板、快捷键全都还在）。
 var render: FxRenderHost
 var services: Dictionary = {}
-var dock_areas: Dictionary = {}
+var _workspace_host: Control
+var _workspace: Control
 var panel_controls: Dictionary = {}
 var panel_specs: Dictionary = {}
 var window_layer: FxWindowLayer
@@ -50,10 +49,8 @@ var _boot_bar: ProgressBar
 var _boot_splash: FxSplash
 var _view_menu: PopupMenu
 var _window_menu: PopupMenu
-var _skin_id: String = "default"
-var _dock_style_id: String = "default"
+var _skin_id: String = "studio"
 var _toolbar_mode: String = "compact"
-var _collapsed_areas: Dictionary = {}
 ## 皮肤自定义选项：skin_id -> {key: value}（协议 v2，由图管线面板持久化）。
 var _skin_options: Dictionary = {}
 var _decoration: Control
@@ -76,14 +73,10 @@ var _reloading: bool = false
 var _reconcile_pending: bool = false
 var _settings_unsubscribe: Callable = Callable()
 ## 已分离成浮动窗口的面板：panel_id -> {window_id, spec}。
-var _detached: Dictionary = {}
 ## window_id -> Rect2，自由布局持久化到 user://layout.cfg。
 var _floating_geometry: Dictionary = {}
-var _suppress_redock: Dictionary = {}
 var _tearing_down: bool = false
-var _restore_detached: Array[String] = []
 ## 布局里记下的「独立系统窗口」面板，重启后按同样形态恢复。
-var _restore_native: Array[String] = []
 var _message: String = "就绪"
 ## 通用进度浮层：谁做长活儿（打开/保存工程、导出）谁开它，基座只管画。
 var _progress_layer: Control
@@ -105,7 +98,7 @@ func _ready() -> void:
 	# 窗口可自由拉伸：给一个下限，避免拖到无法操作的尺寸；界面全部按容器自适应。
 	var app_window := get_window()
 	if app_window != null:
-		app_window.min_size = Vector2i(960, 620)
+		_fit_startup_window()
 	# 自绘标题栏：去掉系统边框，窗口拖动/缩放/最大化由外壳自己处理。
 	if FxWindowFrame.window_available():
 		DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, true)
@@ -137,7 +130,6 @@ func _ready() -> void:
 	_build_dialogs()
 	_instantiate_panels()
 	_build_chrome()
-	_apply_saved_collapse()
 	FxBoot.step("面板、窗口与菜单")
 	# 布局函数会重排子控件，把启动页重新提到最上层。
 	if _boot_splash != null and is_instance_valid(_boot_splash):
@@ -155,8 +147,7 @@ func _ready() -> void:
 		run_command.call_deferred("project.welcome")
 
 	if get_window() != null:
-		get_window().title = FxI18n.text("幻像工坊 · 插件化工作台")
-		get_window().min_size = Vector2i(1100, 680)
+		get_window().title = "PhantomWorkshop · 幻像工坊"
 	# 打包后自检：幻像工坊.exe --headless -- --fx-diagnose
 	if OS.get_cmdline_user_args().has("--fx-diagnose"):
 		_diagnose.call_deferred()
@@ -189,10 +180,8 @@ func _diagnose() -> void:
 	var skin_ids: Array[String] = []
 	for skin_entry in FxPluginHost.skin_entries():
 		skin_ids.append(String(skin_entry.get("id", "")))
-	print("皮肤 %d %s / 停靠容器 %d / 当前皮肤 %s / 当前停靠 %s" % [
-		skin_ids.size(), str(skin_ids), FxPluginHost.dock_factory_entries().size(),
-		_skin_id, _dock_style_id,
-	])
+	print("主题 %d %s / 当前主题 %s / 工作区服务 %s" % [
+		skin_ids.size(), str(skin_ids), _skin_id, str(is_instance_valid(_workspace))])
 	print("设置项 %d / 能力键 %d / 质量策略 %d / 面板注入 %d / 语言包 %d" % [
 		FxRegistry.settings.size(), FxCapabilities.keys().size(),
 		FxRegistry.quality_policies.size(), FxRegistry.panel_features.size(),
@@ -279,71 +268,25 @@ func _on_setting_changed(setting_id: String, _value: Variant, applies: String) -
 
 func _load_layout() -> void:
 	var cfg := ConfigFile.new()
-	if cfg.load(LAYOUT_PATH) != OK:
+	if cfg.load(LAYOUT_PATH) != OK or cfg.get_value("chrome", "schema") != 2:
 		return
-	_skin_id = String(cfg.get_value("skin", "id", "default"))
-	_dock_style_id = String(cfg.get_value("skin", "dock", "default"))
-	_toolbar_mode = String(cfg.get_value("chrome", "toolbar", "compact"))
+	_skin_id = str(cfg.get_value("skin", "id", "studio"))
+	_toolbar_mode = str(cfg.get_value("chrome", "toolbar", "compact"))
 	var options: Variant = cfg.get_value("skin", "options", {})
-	_skin_options = (options as Dictionary).duplicate(true) if options is Dictionary else {}
-	var hidden: Variant = cfg.get_value("panels", "hidden", [])
-	if hidden is Array:
-		for panel_id in hidden:
-			_panel_visible[String(panel_id)] = false
-	var collapsed: Variant = cfg.get_value("panels", "collapsed_areas", [])
-	if collapsed is Array:
-		for area in collapsed:
-			_collapsed_areas[String(area)] = true
-	# 自由布局：位置是外部状态，用 coeffect 重化回 layout.cfg（§6.1）。
-	var geometry: Variant = cfg.get_value("floating", "geometry", {})
-	if geometry is Dictionary:
-		for window_id in (geometry as Dictionary).keys():
-			var raw: Variant = (geometry as Dictionary)[window_id]
-			if raw is Array and (raw as Array).size() >= 4:
-				_floating_geometry[String(window_id)] = Rect2(
-					float((raw as Array)[0]), float((raw as Array)[1]),
-					float((raw as Array)[2]), float((raw as Array)[3]))
-	var detached: Variant = cfg.get_value("floating", "detached", [])
-	if detached is Array:
-		for panel_id in detached:
-			_restore_detached.append(String(panel_id))
-	var native: Variant = cfg.get_value("floating", "native", [])
-	if native is Array:
-		for panel_id2 in native:
-			_restore_native.append(String(panel_id2))
+	_skin_options = options.duplicate(true) if options is Dictionary else {}
 
 
 func _save_layout() -> void:
 	var cfg := ConfigFile.new()
+	cfg.set_value("chrome", "schema", 2)
 	cfg.set_value("skin", "id", _skin_id)
-	cfg.set_value("skin", "dock", _dock_style_id)
 	cfg.set_value("skin", "options", _skin_options)
 	cfg.set_value("chrome", "toolbar", _toolbar_mode)
-	var hidden: Array[String] = []
-	for panel_id in _panel_visible.keys():
-		if not bool(_panel_visible[panel_id]):
-			hidden.append(String(panel_id))
-	cfg.set_value("panels", "hidden", hidden)
-	var collapsed: Array[String] = []
-	for area in _collapsed_areas.keys():
-		if bool(_collapsed_areas[area]):
-			collapsed.append(String(area))
-	cfg.set_value("panels", "collapsed_areas", collapsed)
-	var geometry: Dictionary = {}
-	for window_id in _floating_geometry.keys():
-		var rect: Rect2 = _floating_geometry[window_id]
-		geometry[String(window_id)] = [rect.position.x, rect.position.y, rect.size.x, rect.size.y]
-	cfg.set_value("floating", "geometry", geometry)
-	cfg.set_value("floating", "detached", detached_panel_ids())
-	var native_ids: Array[String] = []
-	for panel_id in _detached.keys():
-		if bool((_detached[panel_id] as Dictionary).get("native", false)):
-			native_ids.append(String(panel_id))
-	cfg.set_value("floating", "native", native_ids)
 	cfg.save(LAYOUT_PATH)
+	if is_instance_valid(_workspace):
+		_workspace.call("save_layout")
 
 
-## 从插件注册表里挑一套皮肤并注入门面。找不到就回落到基座默认皮肤。
 func _apply_skin(skin_id: String, rebuild: bool = true) -> void:
 	var chosen: FxSkin = null
 	for entry in FxPluginHost.skin_entries():
@@ -451,22 +394,13 @@ func reset_skin_options(skin_id: String) -> void:
 
 ## 换肤只重建 UI，不重扫插件、不碰文档/撤销栈/服务实例。
 func rebuild_ui() -> void:
-	var visibility := _panel_visible.duplicate()
-	# 换肤/改选项只重建面板层，浮动窗口（例如皮肤管理器自己）保持打开，
-	# 否则表单控件会在自己的 value_changed 回调里被 queue_free。
 	_teardown_ui(false, false)
 	_build_layout()
 	_instantiate_panels()
 	_build_chrome()
-	for panel_id in visibility.keys():
-		if panel_specs.has(String(panel_id)):
-			_panel_visible[String(panel_id)] = bool(visibility[panel_id])
-	_apply_saved_visibility()
-	_apply_saved_collapse()
-	status("皮肤：%s" % FxUiKit.current.display_name)
+	status("主题：%s" % FxUiKit.current.display_name)
 
 
-## 命令入口：按顺序轮换可用皮肤（含基座默认皮肤）。
 func cycle_skin() -> void:
 	var ids: Array[String] = ["default"]
 	for entry in FxPluginHost.skin_entries():
@@ -477,29 +411,21 @@ func cycle_skin() -> void:
 	_apply_skin(ids[(at + 1) % ids.size()])
 
 
-func toggle_area(area: String) -> void:
-	var dock: FxDockArea = dock_areas.get(area)
-	if dock != null:
-		dock.set_collapsed(not dock.is_collapsed())
-
 
 func current_skin_id() -> String:
 	return _skin_id
 
 
-func current_dock_style() -> String:
-	return _dock_style_id
 
 
-## 选中的停靠容器工厂；插件没提供就用基座默认 FxDockArea。
-func _dock_factory() -> Callable:
-	for entry in FxPluginHost.dock_factory_entries():
-		if String(entry.get("id", "")) == _dock_style_id:
-			return entry.get("factory", Callable())
-	return Callable()
-
-
-# ================= 布局 =================
+func _fit_startup_window() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var usable := DisplayServer.screen_get_usable_rect(DisplayServer.window_get_current_screen())
+	var window := get_window()
+	window.min_size = Vector2i(mini(960, int(usable.size.x * 0.8)), mini(620, int(usable.size.y * 0.8)))
+	window.size = Vector2i(Vector2(usable.size) * 0.94)
+	window.position = usable.position + (usable.size - window.size) / 2
 
 func _build_layout() -> void:
 	# 窗口默认 clear color 是深灰；折叠停靠区后会露出来，浅色皮肤下很突兀。
@@ -523,42 +449,35 @@ func _build_layout() -> void:
 	_build_title_bar()
 
 	var toolbar_wrap := PanelContainer.new()
-	toolbar_wrap.add_theme_stylebox_override("panel", FxUiKit.chrome_style("toolbar"))
+	toolbar_wrap.name = "CommandToolbar"
+	var toolbar_style := FxUiKit.chrome_style("toolbar")
+	if toolbar_style is StyleBoxFlat:
+		(toolbar_style as StyleBoxFlat).border_width_left = 0
+		(toolbar_style as StyleBoxFlat).border_width_right = 0
+		(toolbar_style as StyleBoxFlat).border_width_top = 0
+	toolbar_wrap.add_theme_stylebox_override("panel", toolbar_style)
 	_toolbar_wrap = toolbar_wrap
 	_root.add_child(toolbar_wrap)
 	var toolbar_margin := MarginContainer.new()
-	toolbar_margin.add_theme_constant_override("margin_left", 8)
-	toolbar_margin.add_theme_constant_override("margin_right", 8)
-	toolbar_margin.add_theme_constant_override("margin_top", 4)
-	toolbar_margin.add_theme_constant_override("margin_bottom", 4)
+	toolbar_margin.add_theme_constant_override("margin_left", 12)
+	toolbar_margin.add_theme_constant_override("margin_right", 12)
+	toolbar_margin.add_theme_constant_override("margin_top", 6)
+	toolbar_margin.add_theme_constant_override("margin_bottom", 6)
 	toolbar_wrap.add_child(toolbar_margin)
 	_toolbar = HBoxContainer.new()
 	_toolbar.add_theme_constant_override("separation", 5)
-	_toolbar.custom_minimum_size.y = 30
+	_toolbar.custom_minimum_size.y = 32
 	toolbar_margin.add_child(_toolbar)
 
-	var body := VSplitContainer.new()
-	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_root.add_child(body)
-
-	var top := HSplitContainer.new()
-	top.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	top.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	body.add_child(top)
-
-	dock_areas.clear()
-	dock_areas["left"] = _make_dock("left", Vector2(220, 0))
-	dock_areas["center"] = _make_dock("center", Vector2(0, 0))
-	dock_areas["right"] = _make_dock("right", Vector2(290, 0))
-	top.add_child(dock_areas["left"])
-	top.add_child(dock_areas["center"])
-	top.add_child(dock_areas["right"])
-	(dock_areas["center"] as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	(dock_areas["center"] as Control).size_flags_stretch_ratio = 2.2
-
-	dock_areas["bottom"] = _make_dock("bottom", Vector2(0, 180))
-	body.add_child(dock_areas["bottom"])
+	_workspace_host = MarginContainer.new()
+	_workspace_host.name = "WorkspaceHost"
+	_workspace_host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_workspace_host.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_workspace_host.add_theme_constant_override("margin_left", 8)
+	_workspace_host.add_theme_constant_override("margin_right", 8)
+	_workspace_host.add_theme_constant_override("margin_top", 6)
+	_workspace_host.add_theme_constant_override("margin_bottom", 6)
+	_root.add_child(_workspace_host)
 
 	var status_wrap := PanelContainer.new()
 	var status_style := FxUiKit.chrome_style("status")
@@ -570,14 +489,20 @@ func _build_layout() -> void:
 	status_wrap.add_theme_stylebox_override("panel", status_style)
 	_root.add_child(status_wrap)
 	var status_margin := MarginContainer.new()
-	status_margin.add_theme_constant_override("margin_left", 10)
-	status_margin.add_theme_constant_override("margin_right", 10)
-	status_margin.add_theme_constant_override("margin_top", 3)
-	status_margin.add_theme_constant_override("margin_bottom", 3)
+	status_margin.add_theme_constant_override("margin_left", 12)
+	status_margin.add_theme_constant_override("margin_right", 12)
+	status_margin.add_theme_constant_override("margin_top", 4)
+	status_margin.add_theme_constant_override("margin_bottom", 4)
 	status_wrap.add_child(status_margin)
 	var status_row := HBoxContainer.new()
 	status_row.add_theme_constant_override("separation", 12)
 	status_margin.add_child(status_row)
+	var status_mark := ColorRect.new()
+	status_mark.color = FxUiKit.OK
+	status_mark.custom_minimum_size = Vector2(3, 12)
+	status_mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	status_mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	status_row.add_child(status_mark)
 	_status_label = FxUiKit.label(_message, 11, FxUiKit.MUTED)
 	_status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_status_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -594,6 +519,7 @@ func _build_layout() -> void:
 	_save_label = FxUiKit.label("", 11, FxUiKit.MUTED)
 	_save_label.tooltip_text = ""
 	status_row.add_child(_save_label)
+	status_row.add_child(VSeparator.new())
 	_stats_label = FxUiKit.label("", 11, FxUiKit.MUTED)
 	status_row.add_child(_stats_label)
 
@@ -619,47 +545,82 @@ func _build_layout() -> void:
 func _build_title_bar() -> void:
 	_title_bar = PanelContainer.new()
 	_title_bar.name = "TitleBar"
-	_title_bar.custom_minimum_size.y = 34
+	_title_bar.custom_minimum_size.y = 42
 	_title_bar.mouse_filter = Control.MOUSE_FILTER_STOP
-	_title_bar.add_theme_stylebox_override("panel", FxUiKit.chrome_style("title"))
+	var title_style := FxUiKit.chrome_style("title")
+	if title_style is StyleBoxFlat:
+		(title_style as StyleBoxFlat).content_margin_left = 0
+		(title_style as StyleBoxFlat).content_margin_right = 0
+		(title_style as StyleBoxFlat).content_margin_top = 0
+		(title_style as StyleBoxFlat).content_margin_bottom = 0
+		(title_style as StyleBoxFlat).border_width_top = 0
+		(title_style as StyleBoxFlat).border_width_left = 0
+		(title_style as StyleBoxFlat).border_width_right = 0
+	_title_bar.add_theme_stylebox_override("panel", title_style)
 	_title_bar.gui_input.connect(_on_title_bar_input)
 	_root.add_child(_title_bar)
 
 	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 8)
+	margin.add_theme_constant_override("margin_left", 12)
 	margin.add_theme_constant_override("margin_right", 6)
-	margin.add_theme_constant_override("margin_top", 3)
-	margin.add_theme_constant_override("margin_bottom", 3)
+	margin.add_theme_constant_override("margin_top", 5)
+	margin.add_theme_constant_override("margin_bottom", 5)
 	_title_bar.add_child(margin)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 6)
+	row.add_theme_constant_override("separation", 8)
 	margin.add_child(row)
 
-	var brand := FxUiKit.label("◈", 14, FxUiKit.ACCENT)
-	brand.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(brand)
-	var brand_text := FxUiKit.strong(FxI18n.text("幻像工坊"), 12)
+	var mark := PanelContainer.new()
+	mark.custom_minimum_size = Vector2(28, 28)
+	mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var mark_style := FxUiKit.solid_panel_style(FxUiKit.current.selected, FxUiKit.current.button_border_hover, 6)
+	mark_style.content_margin_left = 3
+	mark_style.content_margin_right = 3
+	mark_style.content_margin_top = 3
+	mark_style.content_margin_bottom = 3
+	mark.add_theme_stylebox_override("panel", mark_style)
+	var logo := TextureRect.new()
+	if ResourceLoader.exists("res://branding/icon-64.png"):
+		logo.texture = load("res://branding/icon-64.png") as Texture2D
+	elif FileAccess.file_exists("res://branding/icon-64.png"):
+		var logo_image := Image.new()
+		if logo_image.load("res://branding/icon-64.png") == OK:
+			logo.texture = ImageTexture.create_from_image(logo_image)
+	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mark.add_child(logo)
+	row.add_child(mark)
+	var brand_text := FxUiKit.strong(FxI18n.text("幻像工坊"), 13)
 	brand_text.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(brand_text)
-	row.add_child(FxUiKit.spacer(6))
+	var edition := FxUiKit.label("PHANTOM WORKSHOP", 11, FxUiKit.MUTED)
+	edition.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(edition)
+	row.add_child(FxUiKit.hsep())
 
 	_menu_bar = HBoxContainer.new()
-	_menu_bar.add_theme_constant_override("separation", 1)
+	_menu_bar.add_theme_constant_override("separation", 2)
 	_menu_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(_menu_bar)
 	row.add_child(FxUiKit.spacer(0, true))
 
+	var version := FxUiKit.label("v%s" % str(ProjectSettings.get_setting("application/config/version", "0.3.0")), 11, FxUiKit.MUTED)
+	version.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	version.tooltip_text = "应用版本"
+	row.add_child(version)
+	row.add_child(FxUiKit.spacer(6))
 	if FxWindowFrame.window_available():
-		var minimize := _window_button("−", FxI18n.text("最小化"))
+		var minimize := _window_button("res://assets/icon-window-minimize.svg", FxI18n.text("最小化"))
 		minimize.pressed.connect(func() -> void:
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_MINIMIZED)
 		)
 		row.add_child(minimize)
-		_max_button = _window_button("□", FxI18n.text("最大化 / 还原"))
+		_max_button = _window_button("res://assets/icon-window-maximize.svg", FxI18n.text("最大化 / 还原"))
 		_max_button.pressed.connect(toggle_window_maximize)
 		row.add_child(_max_button)
-		var close := _window_button("×", FxI18n.text("关闭"))
-		close.add_theme_color_override("font_hover_color", FxUiKit.DANGER)
+		var close := _window_button("res://assets/icon-close.svg", FxI18n.text("关闭"))
+		close.add_theme_color_override("icon_hover_color", FxUiKit.DANGER)
 		close.pressed.connect(func() -> void:
 			get_tree().quit()
 		)
@@ -667,10 +628,17 @@ func _build_title_bar() -> void:
 	_sync_max_button()
 
 
-func _window_button(glyph: String, tooltip: String) -> Button:
-	var button := FxUiKit.flat_button(glyph, tooltip, 13)
-	button.custom_minimum_size = Vector2(34, 26)
+func _window_button(icon_path: String, tooltip: String) -> Button:
+	var button := FxUiKit.icon_button(icon_path, tooltip, 30)
+	button.custom_minimum_size = Vector2(32, 28)
 	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var normal := FxUiKit.solid_panel_style(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 4)
+	normal.content_margin_left = 4
+	normal.content_margin_right = 4
+	normal.content_margin_top = 3
+	normal.content_margin_bottom = 3
+	button.add_theme_stylebox_override("normal", normal)
+	button.add_theme_stylebox_override("hover", FxUiKit.solid_panel_style(FxUiKit.current.button_hover, Color(0, 0, 0, 0), 4))
 	return button
 
 
@@ -679,7 +647,9 @@ func _sync_max_button() -> void:
 		return
 	var maximized := FxWindowFrame.window_available() \
 		and DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_MAXIMIZED
-	_max_button.text = "❐" if maximized else "□"
+	_max_button.icon = FxUiKit.icon_texture("res://assets/icon-window-restore.svg" if maximized else "res://assets/icon-window-maximize.svg")
+	_max_button.text = ""
+	_max_button.tooltip_text = "还原窗口" if maximized else "最大化窗口"
 
 
 ## 拖动标题栏移动窗口；双击最大化/还原。
@@ -718,13 +688,13 @@ func _popup_shell_window_menu() -> void:
 		return
 	var on_top := DisplayServer.window_get_flag(DisplayServer.WINDOW_FLAG_ALWAYS_ON_TOP)
 	var menu := PopupMenu.new()
-	menu.add_item("🗕 最小化")
-	menu.add_item("🗖 最大化 / 还原")
+	menu.add_item("最小化")
+	menu.add_item("最大化 / 还原")
 	menu.add_separator()
-	menu.add_check_item("📌 总在最前", 0)
+	menu.add_check_item("总在最前", 0)
 	menu.set_item_checked(2, on_top)
 	menu.add_separator()
-	menu.add_item("× 关闭")
+	menu.add_item("关闭")
 	menu.id_pressed.connect(func(id: int) -> void:
 		match id:
 			0:
@@ -761,155 +731,21 @@ func toggle_window_maximize() -> void:
 func _connect_window_layer() -> void:
 	if window_layer == null:
 		return
-	if not window_layer.window_closed.is_connected(_on_window_closed):
-		window_layer.window_closed.connect(_on_window_closed)
 	if not window_layer.window_geometry_changed.is_connected(_on_window_geometry_changed):
 		window_layer.window_geometry_changed.connect(_on_window_geometry_changed)
 	if not window_layer.window_redock_requested.is_connected(_on_window_redock_requested):
 		window_layer.window_redock_requested.connect(_on_window_redock_requested)
 
 
-func _make_dock(area: String, min_size: Vector2) -> FxDockArea:
-	# 停靠容器本身也是插件可替换贡献；注册表里没有就用基座默认实现。
-	var dock: FxDockArea = null
-	var factory := _dock_factory()
-	if factory.is_valid():
-		var made: Variant = factory.call(area)
-		if made is FxDockArea:
-			dock = made
-		elif made != null:
-			push_warning("停靠容器工厂没有返回 FxDockArea：%s" % _dock_style_id)
-	if dock == null:
-		dock = FxDockArea.new(area)
-	dock.configure(min_size, 2.2 if area == "center" else 1.0)
-	# 底部只占最小高度，剩余空间全部给画布；左右栏同理不抢横向空间。
-	if area == "bottom":
-		dock.size_flags_vertical = Control.SIZE_FILL
-	else:
-		dock.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	dock.panel_focused.connect(_on_panel_focused)
-	dock.panel_close_requested.connect(_on_panel_close_requested)
-	dock.collapse_changed.connect(_on_dock_collapse_changed)
-	dock.panel_detach_requested.connect(_on_panel_detach_requested)
-	dock.panel_feature_requested.connect(_on_panel_feature_requested)
-	# 「开成独立系统窗口」也走分离这条路，只是窗口形态换成 force_native。
-	if dock.has_signal("panel_native_requested"):
-		dock.connect("panel_native_requested",
-			func(panel_id: String) -> void: detach_panel.call_deferred(panel_id, true))
-	return dock
 
 
-func _on_panel_close_requested(panel_id: String) -> void:
-	# 延迟：按钮此刻正在派发 pressed，不能同步把它自己所在的面板隐藏。
-	toggle_panel.call_deferred(panel_id, false)
 
 
-# ================= 面板分离 / 自由布局 =================
-
-func _on_panel_detach_requested(panel_id: String) -> void:
-	detach_panel.call_deferred(panel_id)
 
 
-func _on_panel_feature_requested(panel_id: String, command: String) -> void:
-	if command.is_empty():
-		return
-	run_command(command, [panel_id])
 
 
-func is_panel_detached(panel_id: String) -> bool:
-	return _detached.has(panel_id)
 
-
-func detached_panel_ids() -> Array[String]:
-	var out: Array[String] = []
-	for key in _detached.keys():
-		out.append(String(key))
-	out.sort()
-	return out
-
-
-## 面板 = 一个 Control 实例，停靠与浮动只是它的父节点不同；
-## 分离不重建、不销毁，画布缩放/滚动/时间轴位置全部保留（避免 coarse-grained 重建）。
-func detach_panel(panel_id: String, as_native: bool = false) -> void:
-	if _detached.has(panel_id):
-		var record: Dictionary = _detached[panel_id]
-		var existing: Variant = window_layer.window(String(record.get("window_id", "")))
-		if is_instance_valid(existing):
-			existing.raise()
-		if bool(record.get("native", false)) != as_native:
-			status("该面板已分离；先重新停靠再换另一种窗口形态")
-		return
-	var spec: Dictionary = panel_specs.get(panel_id, {})
-	if spec.is_empty() or window_layer == null:
-		return
-	var dock: FxDockArea = dock_areas.get(String(spec.get("area", "center")))
-	var control: Control = dock.detach(panel_id) if dock != null else null
-	if control == null:
-		control = panel_controls.get(panel_id)
-	if not is_instance_valid(control):
-		return
-	control.visible = true
-	var window_id := ("native:panel:" if as_native else "panel:") + panel_id
-	var size := Vector2i(520, 380)
-	var raw: Variant = spec.get("min_size", null)
-	if raw is Vector2:
-		size = Vector2i(maxi(360, int((raw as Vector2).x)), maxi(240, int((raw as Vector2).y)))
-	elif raw is Array and (raw as Array).size() >= 2:
-		size = Vector2i(maxi(360, int((raw as Array)[0])), maxi(240, int((raw as Array)[1])))
-	var title := FxI18n.text(String(spec.get("title", panel_id)))
-	var window: Variant = window_layer.open_native(window_id, title, control, size) \
-		if as_native else window_layer.open(window_id, title, control, size, true)
-	if window != null and _floating_geometry.has(window_id):
-		window.present_at(_floating_geometry[window_id] as Rect2)
-	_detached[panel_id] = {"window_id": window_id, "spec": spec, "native": as_native}
-	panel_controls[panel_id] = control
-	_save_layout()
-	_refresh_window_menu()
-	status("面板已分离为%s：%s" % [
-		"独立系统窗口" if as_native else "内嵌浮动窗口", title,
-	])
-
-
-func redock_panel(panel_id: String) -> void:
-	if not _detached.has(panel_id):
-		return
-	var record: Dictionary = _detached[panel_id]
-	var window_id := String(record.get("window_id", ""))
-	var window: Variant = window_layer.window(window_id)
-	var control: Control = window.release_content() if is_instance_valid(window) else null
-	if control == null:
-		control = panel_controls.get(panel_id)
-	_suppress_redock[window_id] = true
-	window_layer.close(window_id)
-	_suppress_redock.erase(window_id)
-	_detached.erase(panel_id)
-	var spec: Dictionary = panel_specs.get(panel_id, record.get("spec", {}))
-	var dock: FxDockArea = dock_areas.get(String(spec.get("area", "center")))
-	if is_instance_valid(control) and dock != null:
-		dock.add_panel(panel_id, FxI18n.text(String(spec.get("title", panel_id))), control,
-			int(spec.get("order", 0)), bool(_panel_visible.get(panel_id, true)))
-		panel_controls[panel_id] = control
-	_save_layout()
-	_refresh_window_menu()
-
-
-func detach_all_panels() -> void:
-	for panel_id in panel_controls.keys():
-		detach_panel.call_deferred(String(panel_id))
-
-
-func redock_all_panels() -> void:
-	for panel_id in detached_panel_ids():
-		redock_panel(panel_id)
-
-
-func _on_window_closed(window_id: String) -> void:
-	if _tearing_down or _suppress_redock.has(window_id):
-		return
-	for panel_id in _detached.keys():
-		if String((_detached[panel_id] as Dictionary).get("window_id", "")) == window_id:
-			redock_panel.call_deferred(String(panel_id))
-			return
 
 
 func _on_window_geometry_changed(window_id: String, rect: Rect2) -> void:
@@ -918,23 +754,19 @@ func _on_window_geometry_changed(window_id: String, rect: Rect2) -> void:
 
 
 func _on_window_redock_requested(window_id: String) -> void:
-	for panel_id in _detached.keys():
-		if String((_detached[panel_id] as Dictionary).get("window_id", "")) == window_id:
-			redock_panel.call_deferred(String(panel_id))
-			return
 	close_window(window_id)
 
 
-## 供插件查询：所有面板（含随软件发布的）都以同一份规格暴露，附带注入的功能。
 func exposed_panels() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for spec in panel_specs.values():
 		var entry: Dictionary = spec.duplicate(true)
 		entry.erase("factory")
-		var panel_id := String(entry.get("id", ""))
-		entry["detached"] = _detached.has(panel_id)
-		entry["visible"] = bool(_panel_visible.get(panel_id, true))
-		entry["features"] = FxPanelBroker.features(panel_id)
+		entry.erase("area")
+		var id := str(entry.get("id", ""))
+		entry["placement"] = _workspace.call("panel_info", id) if is_instance_valid(_workspace) else {}
+		entry["visible"] = bool(_panel_visible.get(id, false))
+		entry["features"] = FxPanelBroker.features(id)
 		out.append(entry)
 	return out
 
@@ -943,17 +775,6 @@ func panel_features(panel_id: String) -> Array[Dictionary]:
 	return FxPanelBroker.features(panel_id)
 
 
-func _on_dock_collapse_changed(area: String, value: bool) -> void:
-	_collapsed_areas[area] = value
-	_save_layout()
-	_refresh_window_menu()
-
-
-func _apply_saved_collapse() -> void:
-	for area in AREAS:
-		var dock: FxDockArea = dock_areas.get(area)
-		if dock != null and area != "center":
-			dock.set_collapsed(bool(_collapsed_areas.get(area, false)))
 
 
 func _clear_children(node: Node) -> void:
@@ -1163,10 +984,8 @@ func _build_menus() -> void:
 			popup.set_item_metadata(index, {
 				"panel": String(item.get("panel", "")),
 				"command": String(item.get("command", "")),
-				"collapse": String(item.get("collapse", "")),
 				"action": String(item.get("action", "")),
 				"skin": String(item.get("skin", "")),
-				"dock": String(item.get("dock", "")),
 				"checkable": checkable,
 				"toolbar": String(item.get("toolbar", "")),
 			})
@@ -1189,155 +1008,47 @@ func _view_items() -> Array[Dictionary]:
 ## 「窗口」菜单：面板显隐、停靠区折叠、皮肤与停靠样式都是可勾选/可切换的。
 func _window_items() -> Array[Dictionary]:
 	var items: Array[Dictionary] = []
-	var order := 100
-	var specs: Array[Dictionary] = []
 	for spec in panel_specs.values():
-		specs.append(spec)
-	specs.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		return int(a.get("order", 0)) < int(b.get("order", 0))
-	)
-	for spec in specs:
-		var panel_id := String(spec.get("id", ""))
-		items.append({
-			"label": String(spec.get("title", panel_id)), "panel": panel_id,
-			"checkable": true, "checked": bool(_panel_visible.get(panel_id, true)),
-			"order": order,
-		})
-		order += 1
-	items.append({"label": "", "separator": true, "order": 200})
-	for spec2 in specs:
-		var pid := String(spec2.get("id", ""))
-		var floating := _detached.has(pid)
-		items.append({
-			"label": (FxI18n.text("⤓ 停靠") if floating else FxI18n.text("⧉ 分离")) + " · " + FxI18n.text(String(spec2.get("title", pid))),
-			"action": "panel.redock:" + pid if floating else "panel.detach:" + pid,
-			"order": 210,
-		})
-		if not floating:
-			items.append({
-				"label": FxI18n.text("▣ 分离为独立窗口") + " · " + FxI18n.text(String(spec2.get("title", pid))),
-				"action": "panel.detach_native:" + pid, "order": 211,
-			})
-	for window_spec in FxPluginHost.window_entries():
-		var wid := String((window_spec as Dictionary).get("id", ""))
-		if wid.is_empty():
-			continue
-		items.append({
-			"label": FxI18n.text("▣ 独立窗口") + " · " + FxI18n.text(String((window_spec as Dictionary).get("title", wid))),
-			"action": "window.native:" + wid, "order": 212,
-		})
-	items.append({"label": "全部重新停靠", "action": "panel.redock_all", "order": 260})
-	items.append({"label": "", "separator": true, "order": 280})
-	for area in AREAS:
-		if area == "center":
-			continue
-		items.append({
-			"label": FxI18n.text("折叠") + FxI18n.text(String(AREA_LABELS.get(area, area))), "collapse": area,
-			"checkable": true, "checked": bool(_collapsed_areas.get(area, false)),
-			"order": 300,
-		})
-	items.append({"label": "全部展开", "action": "layout.expand_all", "order": 380})
-	items.append({"label": "全部折叠", "action": "layout.collapse_all", "order": 381})
-	items.append({"label": "", "separator": true, "order": 385})
-	items.append({
-		"label": FxI18n.text("工具栏") + " · " + FxI18n.text("精简"), "toolbar": "compact",
-		"checkable": true, "checked": _toolbar_mode == "compact", "order": 386,
-	})
-	items.append({
-		"label": FxI18n.text("工具栏") + " · " + FxI18n.text("完整"), "toolbar": "full",
-		"checkable": true, "checked": _toolbar_mode == "full", "order": 387,
-	})
-	items.append({
-		"label": FxI18n.text("工具栏") + " · " + FxI18n.text("隐藏"), "toolbar": "hidden",
-		"checkable": true, "checked": _toolbar_mode == "hidden", "order": 388,
-	})
-	items.append({"label": "", "separator": true, "order": 390})
-
-	items.append({
-		"label": FxI18n.text("皮肤") + " · " + FxI18n.text("默认深色"), "skin": "default",
-		"checkable": true, "checked": _skin_id == "default", "order": 400,
-	})
+		var panel_id := str(spec.get("id", ""))
+		items.append({"label": str(spec.get("title", panel_id)), "panel": panel_id,
+			"checkable": true, "checked": bool(_panel_visible.get(panel_id, false)), "order": 100})
+	for entry in FxPluginHost.window_entries():
+		var id := str(entry.get("id", ""))
+		items.append({"label": "独立窗口 · " + str(entry.get("title", id)), "action": "window.native:" + id, "order": 200})
+	for option in ["compact", "full", "hidden"]:
+		var labels := {"compact": "精简", "full": "完整", "hidden": "隐藏"}
+		items.append({"label": "工具栏 · " + labels[option], "toolbar": option,
+			"checkable": true, "checked": _toolbar_mode == option, "order": 300})
 	for entry in FxPluginHost.skin_entries():
-		var skin_id := String(entry.get("id", ""))
-		if skin_id.is_empty():
-			continue
-		items.append({
-			"label": FxI18n.text("皮肤") + " · " + String(entry.get("name", skin_id)), "skin": skin_id,
-			"checkable": true, "checked": _skin_id == skin_id, "order": 401,
-		})
-	items.append({"label": "", "separator": true, "order": 490})
-	items.append({
-		"label": FxI18n.text("停靠样式") + " · " + FxI18n.text("默认"), "dock": "default",
-		"checkable": true, "checked": _dock_style_id == "default", "order": 500,
-	})
-	for entry2 in FxPluginHost.dock_factory_entries():
-		var dock_id := String(entry2.get("id", ""))
-		if dock_id.is_empty():
-			continue
-		items.append({
-			"label": FxI18n.text("停靠样式") + " · " + String(entry2.get("name", dock_id)), "dock": dock_id,
-			"checkable": true, "checked": _dock_style_id == dock_id, "order": 501,
-		})
-	items.append({"label": "", "separator": true, "order": 890})
-	items.append({"label": "重置布局", "command": "view.reset", "order": 900})
+		var id := str(entry.get("id", ""))
+		items.append({"label": "主题 · " + str(entry.get("name", id)), "skin": id,
+			"checkable": true, "checked": _skin_id == id, "order": 400})
+	items.append({"label": "重置当前工作区", "command": "view.reset", "order": 900})
 	return items
 
 
 func _refresh_window_menu() -> void:
 	if _window_menu == null:
 		return
-	for index in range(_window_menu.item_count):
-		var meta: Variant = _window_menu.get_item_metadata(index)
-		if not meta is Dictionary:
+	for index in _window_menu.item_count:
+		var raw: Variant = _window_menu.get_item_metadata(index)
+		if not raw is Dictionary:
 			continue
-		var data: Dictionary = meta
 		var checked := false
-		if not String(data.get("panel", "")).is_empty():
-			checked = bool(_panel_visible.get(String(data["panel"]), true))
-		elif not String(data.get("collapse", "")).is_empty():
-			checked = bool(_collapsed_areas.get(String(data["collapse"]), false))
-		elif not String(data.get("skin", "")).is_empty():
-			checked = String(data["skin"]) == _skin_id
-		elif not String(data.get("dock", "")).is_empty():
-			checked = String(data["dock"]) == _dock_style_id
-		elif not String(data.get("toolbar", "")).is_empty():
-			checked = String(data["toolbar"]) == _toolbar_mode
+		if not str(raw.get("panel", "")).is_empty():
+			checked = bool(_panel_visible.get(str(raw.panel), false))
+		elif not str(raw.get("skin", "")).is_empty():
+			checked = str(raw.skin) == _skin_id
+		elif not str(raw.get("toolbar", "")).is_empty():
+			checked = str(raw.toolbar) == _toolbar_mode
 		else:
 			continue
 		_window_menu.set_item_checked(index, checked)
 
 
 func _handle_layout_action(action: String) -> void:
-	if action.begins_with("panel.detach_native:"):
-		detach_panel.call_deferred(action.trim_prefix("panel.detach_native:"), true)
-		return
 	if action.begins_with("window.native:"):
 		open_window_native.call_deferred(action.trim_prefix("window.native:"))
-		return
-	if action.begins_with("panel.detach:"):
-		detach_panel.call_deferred(action.trim_prefix("panel.detach:"))
-		return
-	if action.begins_with("panel.redock:"):
-		redock_panel(action.trim_prefix("panel.redock:"))
-		return
-	if action == "panel.redock_all":
-		redock_all_panels()
-		return
-	match action:
-		"layout.expand_all":
-			for panel_id in panel_specs.keys():
-				_panel_visible[String(panel_id)] = true
-			_collapsed_areas.clear()
-		"layout.collapse_all":
-			for area in AREAS:
-				if area != "center":
-					_collapsed_areas[area] = true
-		_:
-			return
-	_apply_saved_visibility()
-	_apply_saved_collapse()
-	_save_layout()
-	_refresh_window_menu()
 
 
 func _on_menu_pressed(id: int, popup: PopupMenu) -> void:
@@ -1349,21 +1060,9 @@ func _on_menu_pressed(id: int, popup: PopupMenu) -> void:
 	if not panel_id.is_empty():
 		toggle_panel(panel_id)
 		return
-	var collapse := String(data.get("collapse", ""))
-	if not collapse.is_empty():
-		var dock: FxDockArea = dock_areas.get(collapse)
-		if dock != null:
-			dock.set_collapsed(not dock.is_collapsed())
-		return
 	var skin_id := String(data.get("skin", ""))
 	if not skin_id.is_empty():
 		_apply_skin(skin_id)
-		return
-	var dock_id := String(data.get("dock", ""))
-	if not dock_id.is_empty():
-		_dock_style_id = dock_id
-		_save_layout()
-		rebuild_ui()
 		return
 	var toolbar_mode := String(data.get("toolbar", ""))
 	if not toolbar_mode.is_empty():
@@ -1378,19 +1077,41 @@ func _on_menu_pressed(id: int, popup: PopupMenu) -> void:
 		run_command(command)
 
 
+func _toolbar_icon_path(entry: Dictionary) -> String:
+	var label := String(entry.get("label", ""))
+	var command := String(entry.get("command", ""))
+	var key := label + " " + command
+	if "选择" in key: return "res://assets/icon-pointer.png"
+	if "抓手" in key or "平移" in key: return "res://assets/icon-hand-move.png"
+	if "缩放" in key: return "res://assets/icon-zoom-in.png"
+	if "锚点" in key: return "res://assets/icon-anchor.png"
+	if "文字" in key: return "res://assets/icon-text.png"
+	if "蒙版" in key: return "res://assets/icon-mask.png"
+	if "播放" in key: return "res://assets/icon-play.png"
+	if "停止" in key: return "res://assets/icon-stop.png"
+	if "设置" in key: return "res://assets/icon-settings.png"
+	if "适应" in key or command == "graph.fit": return "res://assets/icon-layout.png"
+	if "添加节点" in key: return "res://assets/icon-graph.png"
+	return ""
+
+
 func _build_toolbar() -> void:
 	if _toolbar == null:
 		return
+	# 模式条属于工作区；借出后重建工具区，避免销毁正在使用的控件。
+	var workspace = service("workspace")
+	var modes: Control
+	if workspace != null and workspace.has_method("take_mode_bar"):
+		modes = workspace.take_mode_bar()
+	_toolbar_info = null
 	_clear_children(_toolbar)
 	_play_buttons.clear()
 	if is_instance_valid(_toolbar_wrap):
 		_toolbar_wrap.visible = _toolbar_mode != "hidden"
 	if _toolbar_mode == "hidden":
+		if modes != null:
+			_toolbar.add_child(modes)
 		return
-	# 工具条分两类：
-	#   · `kind: "tool"` —— 画布工具（选择/抓手/缩放/插入），互斥、常驻；
-	#   · 其余 —— 菜单项的快捷按钮（保存/撤销/播放/导出…），**只在完整模式出现**。
-	# 精简模式不显示后者：这些入口菜单里都有，工具栏留给工具。
 	var tools: Array[Dictionary] = []
 	var shortcuts: Array[Dictionary] = []
 	for item in FxPluginHost.toolbar_entries():
@@ -1398,18 +1119,13 @@ func _build_toolbar() -> void:
 			tools.append(item)
 		else:
 			shortcuts.append(item)
-	var entries: Array[Dictionary] = []
-	if _toolbar_mode == "compact":
-		# 没有工具插件（被停用）时回落到旧行为，免得工具栏剩一条空条。
-		entries = tools if not tools.is_empty() else shortcuts
-	else:
-		entries = tools + shortcuts
-	entries.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		return int(a.get("order", 0)) < int(b.get("order", 0))
+	var entries: Array[Dictionary] = tools if _toolbar_mode == "compact" and not tools.is_empty() else tools + shortcuts
+	if _toolbar_mode == "compact" and tools.is_empty():
+		entries = shortcuts
+	entries.sort_custom(func(a_entry: Dictionary, b_entry: Dictionary) -> bool:
+		return int(a_entry.get("order", 0)) < int(b_entry.get("order", 0))
 	)
 	var last_was_separator := true
-	# 工具按钮互斥：ButtonGroup 让「同一时刻只有一个工具」由引擎保证，
-	# 而不是靠每个 pressed 回调里互相 set_pressed(false)（那会漏掉键盘触发的那一路）。
 	var tool_group := ButtonGroup.new()
 	for entry in entries:
 		if bool(entry.get("separator", false)):
@@ -1421,14 +1137,23 @@ func _build_toolbar() -> void:
 		if label.is_empty() and command.is_empty() and String(entry.get("menu", "")).is_empty():
 			continue
 		var is_tool := String(entry.get("kind", "")) == "tool"
-		var button := FxUiKit.button(label, 12, 26)
-		button.tooltip_text = String(entry.get("tooltip", ""))
+		var icon_path := _toolbar_icon_path(entry)
+		var button: Button = FxUiKit.icon_button(icon_path, label, 30) if not icon_path.is_empty() else FxUiKit.button(label, 12, 30)
+		button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		button.tooltip_text = label + (" · " + String(entry.get("tooltip", "")) if not String(entry.get("tooltip", "")).is_empty() else "")
 		var shortcut := _parse_shortcut(String(entry.get("shortcut", "")))
-		if not shortcut.is_empty() and button.tooltip_text.is_empty():
-			button.tooltip_text = _shortcut_text(shortcut)
+		if not shortcut.is_empty():
+			button.tooltip_text += "  " + _shortcut_text(shortcut)
 		if is_tool:
-			# 工具：互斥 + 按下即生效。**不进 `_play_buttons`** —— 那个表是用
-			# 「render.playing」回写按下状态的，混进来会让工具按钮跟着播放/暂停闪。
+			button.custom_minimum_size = Vector2(32, 30)
+			var idle := FxUiKit.solid_panel_style(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 5)
+			idle.content_margin_left = 4
+			idle.content_margin_right = 4
+			idle.content_margin_top = 3
+			idle.content_margin_bottom = 3
+			button.add_theme_stylebox_override("normal", idle)
+			button.add_theme_stylebox_override("hover", FxUiKit.solid_panel_style(FxUiKit.current.button_hover, FxUiKit.current.button_border_hover, 5))
+			button.add_theme_stylebox_override("pressed", FxUiKit.solid_panel_style(FxUiKit.current.selected, FxUiKit.ACCENT.darkened(0.2), 5))
 			button.toggle_mode = true
 			button.button_group = tool_group
 			if tool_group.get_buttons().is_empty():
@@ -1450,17 +1175,33 @@ func _build_toolbar() -> void:
 			_play_buttons.append(button)
 		else:
 			button.pressed.connect(func() -> void: run_command(command))
+		if _toolbar_mode == "full" and not is_tool and button.icon != null:
+			button.text = label
+			button.add_theme_constant_override("h_separation", 6)
 		_toolbar.add_child(button)
 		last_was_separator = false
 	_toolbar.add_child(FxUiKit.spacer(0, true))
-	var info_sep := VSeparator.new()
-	_toolbar.add_child(info_sep)
+	var info_badge := PanelContainer.new()
+	info_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var info_style := FxUiKit.solid_panel_style(FxUiKit.current.input_bg, FxUiKit.BORDER_SOFT, 4)
+	info_style.content_margin_left = 9
+	info_style.content_margin_right = 9
+	info_style.content_margin_top = 2
+	info_style.content_margin_bottom = 2
+	info_badge.add_theme_stylebox_override("panel", info_style)
 	_toolbar_info = FxUiKit.label("", 11, FxUiKit.MUTED)
 	_toolbar_info.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_toolbar_info.custom_minimum_size = Vector2(0, 26)
-	_toolbar.add_child(_toolbar_info)
+	_toolbar_info.custom_minimum_size = Vector2(0, 24)
+	info_badge.add_child(_toolbar_info)
+	_toolbar.add_child(info_badge)
 	_update_play_buttons()
 	_refresh_toolbar_info()
+	if modes != null:
+		_toolbar.add_child(FxUiKit.spacer(10, false))
+		var caption := FxUiKit.label("工作区", 11, FxUiKit.MUTED)
+		caption.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_toolbar.add_child(caption)
+		_toolbar.add_child(modes)
 
 
 ## 画布尺寸 / 帧率 / 播放倍率。三个数字都来自文档与渲染服务，不另存副本。
@@ -1496,7 +1237,14 @@ func _update_play_buttons() -> void:
 		if not is_instance_valid(button):
 			continue
 		button.set_pressed_no_signal(render.playing)
-		button.text = FxI18n.text("暂停") if render.playing else FxI18n.text("播放")
+		var label := FxI18n.text("暂停") if render.playing else FxI18n.text("播放")
+		if button.icon != null:
+			button.icon = FxUiKit.icon_texture("res://assets/icon-pause.svg" if render.playing else "res://assets/icon-play.svg")
+			button.text = ""
+		else:
+			button.text = label
+		button.tooltip_text = label
+		button.accessibility_name = label
 	_syncing_play = false
 
 
@@ -1553,7 +1301,8 @@ func _command_entry(id: String) -> Dictionary:
 	return {}
 
 
-func _input(event: InputEvent) -> void:
+## 局部控件先处理 Delete / Ctrl+C 等编辑键，未消费时才执行全局命令。
+func _unhandled_key_input(event: InputEvent) -> void:
 	if not (event is InputEventKey):
 		return
 	var key := event as InputEventKey
@@ -1695,7 +1444,7 @@ func _reconcile_services() -> void:
 		if not factories.has(id):
 			var node: Node = _service_nodes[id]
 			if is_instance_valid(node):
-				_services_root.remove_child(node)
+				node.get_parent().remove_child(node)
 				node.queue_free()
 			_service_nodes.erase(id)
 			services.erase(id)
@@ -1737,60 +1486,52 @@ func service(id: String) -> Variant:
 # ================= 面板 / 窗口 =================
 
 func _instantiate_panels() -> void:
-	for area in AREAS:
-		var dock: FxDockArea = dock_areas.get(area)
-		if dock != null:
-			dock.clear_all()
+	_install_workspace()
 	panel_controls.clear()
 	panel_specs.clear()
-
-	var specs: Array[Dictionary] = []
-	for item in FxPluginHost.panel_entries():
-		specs.append(item)
-	specs.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		return int(a.get("order", 0)) < int(b.get("order", 0))
-	)
-	for spec in specs:
-		var panel_id := String(spec.get("id", ""))
-		# 已分离的面板不该被重新实例化：它此刻正挂在浮动窗口里。
-		if _detached.has(panel_id):
-			panel_specs[panel_id] = spec
-			_panel_visible[panel_id] = not bool(spec.get("hidden", false))
-			continue
-		var area := String(spec.get("area", "center"))
-		if not dock_areas.has(area):
-			area = "center"
-		var factory: Callable = spec.get("factory", Callable())
-		if panel_id.is_empty() or not factory.is_valid():
-			continue
-		var control: Variant = factory.call(_context)
-		if not control is Control:
-			push_warning("面板工厂没有返回 Control：%s" % panel_id)
-			continue
-		var dock: FxDockArea = dock_areas[area]
-		var hidden := bool(spec.get("hidden", false))
-		dock.add_panel(panel_id, FxI18n.text(String(spec.get("title", panel_id))), control,
-			int(spec.get("order", 0)), not hidden)
-		panel_controls[panel_id] = control
-		panel_specs[panel_id] = spec
-		_panel_visible[panel_id] = not hidden
-
-	_apply_saved_visibility()
-	_refresh_view_menu()
-	_restore_floating()
-
-
-func _restore_floating() -> void:
-	if _restore_detached.is_empty():
+	if not is_instance_valid(_workspace):
 		return
-	var ids := _restore_detached.duplicate()
-	_restore_detached.clear()
-	for panel_id in ids:
-		if panel_specs.has(panel_id):
-			detach_panel.call_deferred(panel_id, _restore_native.has(panel_id))
-	_restore_native.clear()
-## 只增删变化的面板/服务/窗口，其余面板连同它们的滚动位置、选中状态一律保留。
-## 这与 reload_plugins() 的「全量拆掉重搭」是两条不同的路径。
+	for spec in FxPluginHost.panel_entries():
+		_mount_panel(spec)
+	_workspace.call("finish_registration")
+	_on_workspace_changed()
+
+func _install_workspace() -> void:
+	var candidate: Variant = services.get("workspace")
+	if not candidate is Control or not is_instance_valid(candidate):
+		_workspace = null
+		return
+	_workspace = candidate
+	if _workspace.get_parent() != _workspace_host:
+		_workspace.reparent(_workspace_host, false)
+	_workspace.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if not _workspace.is_connected("layout_changed", _on_workspace_changed):
+		_workspace.connect("layout_changed", _on_workspace_changed)
+
+func _mount_panel(spec: Dictionary) -> void:
+	var panel_id := str(spec.get("id", ""))
+	var factory: Callable = spec.get("factory", Callable())
+	if panel_id.is_empty() or not factory.is_valid():
+		return
+	var control: Variant = panel_controls.get(panel_id)
+	if not is_instance_valid(control):
+		control = factory.call(_context)
+	if not control is Control:
+		push_warning("面板工厂没有返回 Control：%s" % panel_id)
+		return
+	panel_controls[panel_id] = control
+	panel_specs[panel_id] = spec
+	_workspace.call("add_panel", panel_id, spec, control)
+
+func _on_workspace_changed() -> void:
+	if not is_instance_valid(_workspace):
+		return
+	for panel_id in panel_specs:
+		_panel_visible[panel_id] = bool(_workspace.call("is_panel_visible", panel_id))
+	_refresh_view_menu()
+
+
+
 func reconcile_plugins() -> void:
 	if _reloading or _reconcile_pending:
 		return
@@ -1804,79 +1545,45 @@ func _do_reconcile() -> void:
 	_reconcile_pending = false
 	if _reloading or not is_inside_tree():
 		return
-	var specs: Array[Dictionary] = []
+	var factories := FxPluginHost.service_factories()
+	if not factories.has("workspace") and is_instance_valid(_workspace):
+		for control in panel_controls.values():
+			if is_instance_valid(control):
+				control.reparent(_workspace_host, false)
+				control.visible = false
+	_reconcile_services()
+	_install_workspace()
 	var desired: Dictionary = {}
-	for item in FxPluginHost.panel_entries():
-		var panel_id := String(item.get("id", ""))
-		if panel_id.is_empty() or desired.has(panel_id):
+	for spec in FxPluginHost.panel_entries():
+		desired[str(spec.get("id", ""))] = spec
+	for panel_id in panel_controls.keys():
+		if desired.has(panel_id):
 			continue
-		desired[panel_id] = item
-		specs.append(item)
-
-	for existing_id in panel_controls.keys():
-		if desired.has(existing_id):
-			continue
-		if _detached.has(existing_id):
-			var window_id := String((_detached[existing_id] as Dictionary).get("window_id", ""))
-			_suppress_redock[window_id] = true
-			window_layer.close(window_id)
-			_suppress_redock.erase(window_id)
-			_detached.erase(existing_id)
-		var old_spec: Dictionary = panel_specs.get(existing_id, {})
-		var old_dock: FxDockArea = dock_areas.get(String(old_spec.get("area", "center")))
-		if old_dock != null and old_dock.has_panel(String(existing_id)):
-			old_dock.remove_panel(String(existing_id))
-		panel_controls.erase(existing_id)
-		panel_specs.erase(existing_id)
-		_panel_visible.erase(existing_id)
-
-	specs.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		return int(a.get("order", 0)) < int(b.get("order", 0))
-	)
-	for spec in specs:
-		var panel_id := String(spec.get("id", ""))
-		if panel_controls.has(panel_id):
-			continue
-		var area := String(spec.get("area", "center"))
-		if not dock_areas.has(area):
-			area = "center"
-		var factory: Callable = spec.get("factory", Callable())
-		if not factory.is_valid():
-			continue
-		var control: Variant = factory.call(_context)
-		if not control is Control:
-			continue
-		var dock: FxDockArea = dock_areas[area]
-		var hidden := bool(spec.get("hidden", false))
-		dock.add_panel(panel_id, FxI18n.text(String(spec.get("title", panel_id))), control,
-			int(spec.get("order", 0)), not hidden)
-		panel_controls[panel_id] = control
-		panel_specs[panel_id] = spec
-		_panel_visible[panel_id] = not hidden
-
+		if is_instance_valid(_workspace):
+			_workspace.call("remove_panel", panel_id)
+		elif is_instance_valid(panel_controls[panel_id]):
+			panel_controls[panel_id].queue_free()
+		panel_controls.erase(panel_id)
+		panel_specs.erase(panel_id)
+		_panel_visible.erase(panel_id)
+	if is_instance_valid(_workspace):
+		for spec in desired.values():
+			_mount_panel(spec)
+		_workspace.call("finish_registration")
 	var live_windows: Dictionary = {}
 	for entry in FxRegistry.windows:
-		live_windows[String(entry.get("id", ""))] = true
+		live_windows[str(entry.get("id", ""))] = true
 	if window_layer != null:
 		for window_id in window_layer.open_ids():
 			if not live_windows.has(window_id):
 				window_layer.close(window_id)
-
-	_reconcile_services()
 	_build_chrome()
-	_apply_saved_visibility()
+	_on_workspace_changed()
 	status(FxPluginHost.summary())
 
 
 func _apply_saved_visibility() -> void:
-	for panel_id in panel_specs.keys():
-		var dock: FxDockArea = dock_areas.get(String((panel_specs[panel_id] as Dictionary).get("area", "center")))
-		if dock == null:
-			continue
-		var want := bool(_panel_visible.get(panel_id, true))
-		# 只恢复可见性，不换当前面板：默认显示谁由停靠区的 order 规则决定。
-		dock.set_panel_visible(String(panel_id), want, false)
-	_refresh_view_menu()
+	_on_workspace_changed()
 
 
 func panel(panel_id: String) -> Control:
@@ -1884,47 +1591,21 @@ func panel(panel_id: String) -> Control:
 
 
 func open_panel(panel_id: String) -> void:
-	var spec: Dictionary = panel_specs.get(panel_id, {})
-	if spec.is_empty():
-		status("没有这个面板：%s" % panel_id)
+	if not panel_specs.has(panel_id) or not is_instance_valid(_workspace):
+		status("面板不可用：%s" % panel_id)
 		return
-	if _detached.has(panel_id):
-		var floating: Variant = window_layer.window(String((_detached[panel_id] as Dictionary).get("window_id", "")))
-		if is_instance_valid(floating):
-			floating.raise()
-		return
-	var dock: FxDockArea = dock_areas.get(String(spec.get("area", "center")))
-	if dock == null:
-		return
-	dock.set_panel_visible(panel_id, true)
-	_panel_visible[panel_id] = true
-	_refresh_view_menu()
-	window_layer.move_to_front()
+	_workspace.call("show_panel", panel_id)
+	_on_workspace_changed()
 
 
 func toggle_panel(panel_id: String, visible: Variant = null) -> void:
-	if not panel_specs.has(panel_id):
+	if not panel_specs.has(panel_id) or not is_instance_valid(_workspace):
 		return
-	var want := not bool(_panel_visible.get(panel_id, true)) if visible == null else bool(visible)
-	if _detached.has(panel_id):
-		if want:
-			open_panel(panel_id)
-		else:
-			redock_panel(panel_id)
-	var spec: Dictionary = panel_specs[panel_id]
-	var dock: FxDockArea = dock_areas.get(String(spec.get("area", "center")))
-	if dock == null:
-		return
-	dock.set_panel_visible(panel_id, want)
-	_panel_visible[panel_id] = want
-	_refresh_view_menu()
-	_save_layout()
+	var shown := bool(_workspace.call("is_panel_visible", panel_id))
+	var want := not shown if visible == null else bool(visible)
+	_workspace.call("show_panel" if want else "close_panel", panel_id)
+	_on_workspace_changed()
 
-
-func _on_panel_focused(panel_id: String) -> void:
-	_panel_visible[panel_id] = true
-	_refresh_view_menu()
-	_save_layout()
 
 
 func _refresh_view_menu() -> void:
@@ -1942,21 +1623,9 @@ func _refresh_view_menu() -> void:
 
 
 func reset_layout(_ctx: Variant = null) -> void:
-	redock_all_panels()
-	_floating_geometry.clear()
-	for panel_id in panel_specs.keys():
-		var spec: Dictionary = panel_specs[panel_id]
-		_panel_visible[String(panel_id)] = not bool(spec.get("hidden", false))
-	_collapsed_areas.clear()
-	_apply_saved_visibility()
-	_apply_saved_collapse()
-	_save_layout()
-	_refresh_window_menu()
-	if window_layer != null:
-		_tearing_down = true
-		window_layer.close_all()
-		_tearing_down = false
-	status("布局已重置")
+	if is_instance_valid(_workspace):
+		_workspace.call("reset_current")
+	status("当前工作区布局已重置")
 
 
 func open_window(window_id: String, as_native: bool = false) -> Variant:
@@ -2237,6 +1906,7 @@ func _do_reload() -> void:
 	_teardown_ui()
 	_build_layout()
 	_instantiate_services()
+	_install_render()
 	_instantiate_panels()
 	_build_chrome()
 	for panel_id in visibility.keys():
@@ -2252,27 +1922,16 @@ func _do_reload() -> void:
 
 
 func _teardown_ui(close_windows: bool = true, teardown_services: bool = true) -> void:
-	# 分离出去的面板实例活在浮动窗口里；只重建面板层时必须保留引用。
-	var kept_controls: Dictionary = {}
-	if not close_windows:
-		for panel_id in _detached.keys():
-			var control: Variant = panel_controls.get(panel_id)
-			if control is Control and is_instance_valid(control):
-				kept_controls[panel_id] = control
 	if close_windows and window_layer != null:
-		_tearing_down = true
 		window_layer.close_all()
-		_tearing_down = false
-		_detached.clear()
-	for area in dock_areas.keys():
-		var dock: FxDockArea = dock_areas[area]
-		if is_instance_valid(dock):
-			dock.clear_all()
-	dock_areas.clear()
+	if is_instance_valid(_workspace):
+		_workspace.call("save_layout")
+		_workspace.call("clear_panels")
+		_workspace.reparent(_services_root, false)
+	_workspace = null
 	panel_controls.clear()
 	panel_specs.clear()
-	for panel_id in kept_controls.keys():
-		panel_controls[String(panel_id)] = kept_controls[panel_id]
+	_panel_visible.clear()
 	if teardown_services and _services_root != null:
 		for child in _services_root.get_children():
 			_services_root.remove_child(child)
@@ -2281,7 +1940,8 @@ func _teardown_ui(close_windows: bool = true, teardown_services: bool = true) ->
 		remove_child(_root)
 		_root.queue_free()
 		_root = null
-	if _progress_layer != null and is_instance_valid(_progress_layer):
+	_workspace_host = null
+	if is_instance_valid(_progress_layer):
 		remove_child(_progress_layer)
 		_progress_layer.queue_free()
 	_progress_layer = null

@@ -30,12 +30,29 @@ static func load_presets() -> Array:
 	return list if list is Array else []
 
 
+## 每次入树建立作用域，离树按 LIFO 撤回；重挂使用新的作用域。
+class LivePanel extends VBoxContainer:
+	var context: Object
+	var refresh := Callable()
+	var scope: FxEffectScope
+
+	func _enter_tree() -> void:
+		scope = FxEffectScope.new()
+		if is_instance_valid(context) and context.has_signal("changed"):
+			scope.add_signal(Signal(context, &"changed"), refresh)
+
+	func _exit_tree() -> void:
+		if scope != null:
+			scope.dispose()
+			scope = null
+
+
 static func build(ctx: Dictionary) -> Control:
 	var store = ctx.get("store")
 	var shell = ctx.get("shell")
 	var presets := load_presets()
 
-	var root := VBoxContainer.new()
+	var root := LivePanel.new()
 	root.add_theme_constant_override("separation", 6)
 	root.custom_minimum_size = Vector2(240, 240)
 
@@ -106,8 +123,8 @@ static func build(ctx: Dictionary) -> Control:
 		grid.add_child(card)
 
 	refresh.call()
-	if store != null and store.has_signal("changed") and not store.is_connected("changed", refresh):
-		store.connect("changed", refresh)
+	root.context = store
+	root.refresh = refresh
 	return root
 
 

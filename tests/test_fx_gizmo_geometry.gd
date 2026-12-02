@@ -119,6 +119,7 @@ func _run() -> void:
 	await process_frame
 	gizmo.refresh()
 
+	_test_resize_cursor_axes()
 	_test_2d_poses()
 	_test_view_zoom()
 	_test_3d_poses()
@@ -252,6 +253,31 @@ func _worst(a: PackedVector2Array, b: PackedVector2Array) -> float:
 
 
 # ================= 2D 位姿 =================
+
+func _test_resize_cursor_axes() -> void:
+	# 期望方向由已知旋转角给出，不复用待测的法线/角度量化函数。
+	var cases := [
+		[0.0, Control.CURSOR_VSIZE, Control.CURSOR_HSIZE],
+		[30.0, Control.CURSOR_BDIAGSIZE, Control.CURSOR_FDIAGSIZE],
+		[60.0, Control.CURSOR_BDIAGSIZE, Control.CURSOR_FDIAGSIZE],
+		[90.0, Control.CURSOR_HSIZE, Control.CURSOR_VSIZE],
+		[135.0, Control.CURSOR_FDIAGSIZE, Control.CURSOR_BDIAGSIZE],
+		[180.0, Control.CURSOR_VSIZE, Control.CURSOR_HSIZE],
+	]
+	for case in cases:
+		_pose_corners("n_back", {"layer_rotation": [0.0, 0.0, float(case[0])]})
+		if gizmo._corners.size() != 4:
+			_check(false, "拉伸光标测试拥有完整选框")
+			continue
+		for edge in range(4):
+			var mid := (gizmo._corners[edge] + gizmo._corners[(edge + 1) % 4]) * 0.5
+			gizmo._update_cursor(mid)
+			var expected := int(case[1 if edge % 2 == 0 else 2])
+			_check(gizmo.mouse_default_cursor_shape == expected,
+				"旋转 %.0f° 边 %d：光标沿边法线" % [float(case[0]), edge])
+	_reset("n_back")
+	gizmo.refresh()
+
 
 func _test_2d_poses() -> void:
 	print("-- 2D 位姿：选框 vs 解析解")

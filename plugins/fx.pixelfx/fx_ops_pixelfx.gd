@@ -23,6 +23,7 @@ extends RefCounted
 const Px := preload("res://plugins/fx.pixelfx/core/px.gd")
 const Baker := preload("res://plugins/fx.pixelfx/bake/baker.gd")
 const REGISTRY := preload("res://plugins/fx.pixelfx/fx/registry.gd")
+const Track := preload("res://plugins/fx.pixelfx/fx_baked_track.gd")
 
 ## 全局帧缓存上限（字节）。不设上限时，换几次参数就能把几百 MB 留在内存里。
 const CACHE_BYTES := 96 * 1024 * 1024
@@ -30,6 +31,7 @@ const CACHE_BYTES := 96 * 1024 * 1024
 static var _tracks: Dictionary = {}
 static var _order: Array[String] = []
 static var _mutex := Mutex.new()
+static var _support_mutex := Mutex.new()
 static var _native_support: Object = null
 static var _native_checked := false
 
@@ -58,6 +60,8 @@ static func render(ctx: FxEvalContext, _node: Dictionary, _def: FxNodeDef,
 			return {"image": null}
 		_tracks[key] = track
 		_order.append(key)
+	_order.erase(key)
+	_order.append(key)
 	_mutex.unlock()
 
 	var speed := clampf(float(params.get("speed", 1.0)), 0.1, 4.0)
@@ -67,17 +71,17 @@ static func render(ctx: FxEvalContext, _node: Dictionary, _def: FxNodeDef,
 		index = posmod(index, track.n)
 	else:
 		index = clampi(index, 0, track.n - 1)
-	var image := track.image_at(index)
-	_evict_if_needed()
-	return {"image": image}
+	var exact := ctx.quality > 0
+	var image := track.image_at(index, exact, ctx.int_option("pixelfx.wait_timeout_ms", 30000))
+	if exact and image == null:
+		ctx.options["evaluation_incomplete"] = true
+		ctx.warn("pixelfx 节点 %s 未取得精确帧 %d：%s" % [String(_node.get("id", "")), index, String(track.status().get("failure", ""))])
+	_evict_if_needed(track)
+	return {"image": image, "exact": exact and image != null}
 
 
 static func _key(effect_id: String, params: Dictionary) -> String:
-	return "%s|%s|%d|%.2f|%d|%.1f" % [
-		effect_id, String(params.get("palette", "")), int(params.get("seed", -1)),
-		float(params.get("light", 1.0)), 1 if bool(params.get("flip", false)) else 0,
-		float(params.get("angle", 0.0)),
-	]
+	return var_to_bytes([effect_id, _options(params)]).hex_encode()
 
 
 static func _make_track(effect_id: String, params: Dictionary) -> Track:
@@ -88,7 +92,7 @@ static func _make_track(effect_id: String, params: Dictionary) -> Track:
 	if not ResourceLoader.exists(path):
 		push_error("pixelfx：效果脚本不存在 %s" % path)
 		return null
-	return Track.new(load(path), _options(params), _mutex)
+	return Track.new(load(path), _options(params), composite_frame, fade_light)
 
 
 static func _options(params: Dictionary) -> Dictionary:
@@ -107,6 +111,13 @@ static func _options(params: Dictionary) -> Dictionary:
 
 ## 原生合成器（缺席时返回 null，调用方回落 GDScript）。
 static func _support() -> Object:
+	_support_mutex.lock()
+	var result := _support_locked()
+	_support_mutex.unlock()
+	return result
+
+
+static func _support_locked() -> Object:
 	if not _native_checked:
 		_native_checked = true
 		if ClassDB.class_exists(&"FxFxColor"):
@@ -134,25 +145,30 @@ static func fade_light(frame: Variant, e: int) -> void:
 static func _total_bytes() -> int:
 	var total := 0
 	for track in _tracks.values():
-		total += int((track as Track).bytes)
+		total += int((track as Track).status().get("bytes", 0))
 	return total
 
 
-static func _evict_if_needed() -> void:
-	var victims: Array = []
+static func _evict_if_needed(protected_track: Track = null) -> void:
+	var victims: Array[Track] = []
 	_mutex.lock()
 	var total := _total_bytes()
-	while total > CACHE_BYTES and _order.size() > 1:
-		var oldest: String = String(_order.pop_front())
-		var track: Track = _tracks.get(oldest)
-		if track != null:
-			total -= track.bytes
-			victims.append(track)
-		_tracks.erase(oldest)
+	for key in _order.duplicate():
+		if total <= CACHE_BYTES or _tracks.size() <= 1:
+			break
+		var candidate: Track = _tracks.get(key)
+		if candidate == null or candidate == protected_track:
+			continue
+		var state := candidate.status()
+		if int(state.get("waiters", 0)) > 0:
+			continue
+		total -= int(state.get("bytes", 0))
+		victims.append(candidate)
+		_tracks.erase(key)
+		_order.erase(key)
 	_mutex.unlock()
-	# join 必须在锁外：烘焙线程补一帧时要拿这把锁。
 	for victim in victims:
-		(victim as Track).dispose()
+		victim.dispose()
 
 
 ## 清空缓存（插件停用 / 测试用）。
@@ -169,13 +185,15 @@ static func clear_cache() -> void:
 ## 烘焙进度（诊断 / 测试用）：baked 是已烘好的帧数，total 是应当烘的总帧数。
 static func bake_progress() -> Dictionary:
 	_mutex.lock()
+	var tracks := _tracks.values()
+	_mutex.unlock()
 	var baked := 0
 	var total := 0
-	for track in _tracks.values():
-		total += int((track as Track).n)
-		baked += int((track as Track).cache.size())
-	_mutex.unlock()
-	return {"tracks": _tracks.size(), "baked": baked, "total": total}
+	for raw in tracks:
+		var state: Dictionary = (raw as Track).status()
+		total += int(state.get("total", 0))
+		baked += int(state.get("baked", 0))
+	return {"tracks": tracks.size(), "baked": baked, "total": total}
 
 
 static func cache_report() -> String:
@@ -184,104 +202,3 @@ static func cache_report() -> String:
 		_tracks.size(), float(_total_bytes()) / 1048576.0, CACHE_BYTES / 1048576]
 	_mutex.unlock()
 	return text
-
-
-## 一个效果的时间线。帧在后台线程里按顺序烘，主线程只读已经烘好的。
-class Track:
-	extends RefCounted
-	var meta: Dictionary
-	var fps: float
-	var n: int
-	var loop: bool
-	var w: int
-	var h: int
-	var mod: Script
-	var options: Dictionary
-	var fade: bool
-	var lock: Mutex
-
-	var cache: Dictionary = {}
-	var bytes: int = 0
-	var _blank: Image = null
-	var _thread: Thread = null
-	var _cancel := false
-
-	func _init(p_mod: Script, p_options: Dictionary, p_lock: Mutex) -> void:
-		mod = p_mod
-		options = p_options
-		lock = p_lock
-		meta = Px.Fx.metaOf(mod)
-		fps = maxf(float(meta.get("fps", 30.0)), 1.0)
-		loop = bool(meta.get("loop", false))
-		var size: Array = meta.get("size", [64, 64])
-		w = maxi(int(size[0]), 1)
-		h = maxi(int(size[1]), 1)
-		var origin: Array = meta.get("origin", [w / 2, h])
-		n = maxi(1, int(round(float(meta.get("duration", 1.0)) * fps)) + (0 if loop else 1))
-		fade = not Baker.is_screen(meta)
-		# 效果的绘制以 origin（脚底 / 撞击点 / 火把根部）为原点，不是画布左上角。
-		# 少传这两个值，整幅画面会偏出去 —— 表现为「只有零星几个像素」。
-		var placed := {"x": float(origin[0]), "y": float(origin[1])}
-		placed.merge(options, true)
-		options = placed
-
-	## 要第 i 帧。已经烘好就直接给；没好就起烘焙线程，并先给「最近的一张」。
-	func image_at(i: int) -> Image:
-		i = clampi(i, 0, n - 1)
-		lock.lock()
-		var hit: Variant = cache.get(i)
-		if hit == null:
-			_start_bake()
-			var j := i
-			while j >= 0 and not cache.has(j):
-				j -= 1
-			if j >= 0:
-				hit = cache[j]
-			else:
-				if _blank == null:
-					_blank = Image.create_empty(w, h, false, Image.FORMAT_RGBA8)
-				hit = _blank
-		lock.unlock()
-		return hit
-
-	func _start_bake() -> void:
-		if _thread != null:
-			return
-		_cancel = false
-		_thread = Thread.new()
-		_thread.start(_bake_all)
-
-	func _bake_all() -> void:
-		var inst: Variant = Px.createFx(mod, options)
-		var frame: Variant = Px.createFrame(w, h)
-		for i in range(n):
-			lock.lock()
-			var stop := _cancel or cache.has(i)
-			lock.unlock()
-			if stop:
-				if _cancel:
-					return
-				continue
-			if i > 0:
-				inst.update(1.0 / fps)
-			frame.clear()
-			inst.draw(frame, "")
-			if fade:
-				FxOpsPixelfx.fade_light(frame, 8)
-			var image := Image.create_from_data(w, h, false, Image.FORMAT_RGBA8,
-				FxOpsPixelfx.composite_frame(frame))
-			lock.lock()
-			if not cache.has(i):
-				cache[i] = image
-				bytes += int(image.get_data().size())
-			lock.unlock()
-
-	## 取消并等待烘焙线程结束。必须在**不持锁**时调用。
-	func dispose() -> void:
-		lock.lock()
-		_cancel = true
-		lock.unlock()
-		if _thread != null:
-			if _thread.is_started():
-				_thread.wait_to_finish()
-			_thread = null

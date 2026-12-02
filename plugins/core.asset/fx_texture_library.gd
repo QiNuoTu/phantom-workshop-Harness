@@ -55,7 +55,16 @@ static func image(path: String) -> Image:
 			_mutex.unlock()
 			return hit.get("image") as Image
 	_mutex.unlock()
-	var loaded := Image.load_from_file(full)
+	var loaded: Image = null
+	var physical := ProjectSettings.globalize_path(full)
+	if FileAccess.file_exists(physical):
+		loaded = Image.load_from_file(physical)
+	elif is_supported(full) and ResourceLoader.exists(full):
+		var resource: Resource = load(full)
+		if resource is Texture2D:
+			loaded = (resource as Texture2D).get_image()
+		elif resource is Image:
+			loaded = resource as Image
 	if loaded == null:
 		return null
 	if loaded.is_compressed():

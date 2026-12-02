@@ -19,9 +19,17 @@ enum Kind { PURE, SIM, FACTORY }
 
 ## Per-script facts, found once: { kind, back (pure drawBack), alpha (actorAlpha) }.
 static var _info := {}
+static var _info_mutex := Mutex.new()
 
 
 static func info(mod: Script) -> Dictionary:
+	_info_mutex.lock()
+	var result := _info_locked(mod)
+	_info_mutex.unlock()
+	return result
+
+
+static func _info_locked(mod: Script) -> Dictionary:
 	var key := mod.resource_path if mod.resource_path else str(mod.get_instance_id())
 	var hit: Variant = _info.get(key)
 	if hit != null:

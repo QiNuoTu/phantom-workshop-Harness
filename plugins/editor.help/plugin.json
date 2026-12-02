@@ -2,7 +2,7 @@
 	"id": "editor.help",
 	"name": "帮助",
 	"version": "0.1.0",
-	"contract": ">=0.1.12 <0.2.0",
+	"contract": ">=0.2.0 <0.3.0",
 	"description": "快捷键一览与关于信息",
 	"script": "plugin.gd",
 	"inject": [

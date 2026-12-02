@@ -65,43 +65,48 @@ var _section_previews: Array[Dictionary] = []
 var _preview_list: Array[Dictionary] = []
 var _dropped: Dictionary = {}
 var _sources: Array[String] = []
+var _failures: int = 0
 
 
 func _initialize() -> void:
 	var check_only := "--check" in OS.get_cmdline_args()
 	FxPluginHost.ensure()
 	FxCatalog.ensure_loaded()
-
-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(DIR + "/assets"))
 	if not check_only:
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(DIR + "/assets"))
 		_write_sheet(SHEET_PATH)
 		_write_orb(ORB_PATH)
 		_write_plate(PLATE_PATH)
 		_used.clear()
 		var child := _build_child()
-		print("写入 %s：%s" % [SUB_PATH, error_string(FxGraphDoc.save(child, SUB_PATH))])
-		print("")
-
+		var saved := FxGraphDoc.save(child, SUB_PATH)
+		print("写入 %s：%s" % [SUB_PATH, error_string(saved)])
+		if saved != OK:
+			_failures += 1
 	_used.clear()
 	_sources.clear()
 	_doc = _build_bench()
 	var issues := FxGraphDoc.validate(_doc)
 	for issue in issues:
 		print("结构问题：", issue)
-
-	if not check_only:
-		print("写入 %s：%s" % [DOC_PATH, error_string(FxGraphDoc.save(_doc, DOC_PATH))])
+		_failures += 1
+	if not _run_sections():
+		_failures += 1
+	if not _report():
+		_failures += 1
+	# 先证明候选图出图与覆盖有效，再替换主工程包；避免生成失败仍宣告成功。
+	if not check_only and _failures == 0:
+		var saved := FxGraphDoc.save(_doc, DOC_PATH)
+		print("写入 %s：%s" % [DOC_PATH, error_string(saved)])
+		if saved != OK:
+			_failures += 1
 		var packed := FxProjectArchive.save_zip(_doc, PROJ_PATH, {"include_assets": true})
-		print("打包 %s：%s · 素材 %d 个 · 插件 %d 个" % [
-			PROJ_PATH, str(packed.get("ok", false)),
-			(packed.get("manifest", {}).get("assets", []) as Array).size(),
-			(packed.get("manifest", {}).get("plugins", []) as Array).size(),
-		])
-		print("")
-	_run_sections()
-	_report()
+		print("打包 %s：%s" % [PROJ_PATH, str(packed.get("ok", false))])
+		if not bool(packed.get("ok", false)):
+			_failures += 1
+	print("生成校验失败数：%d" % _failures)
 	FxPluginHost.shutdown()
-	quit(0)
+	quit(0 if _failures == 0 else 1)
 
 
 # ================= 素材：用代码画，不依赖外部文件 =================
@@ -245,10 +250,15 @@ func _build_bench() -> Dictionary:
 	_build_energy_board()
 	_build_atmos_post_glitch()
 	_build_drivers()
+	_build_timeline_board()
+	_build_stretch_board()
 	_build_flow_and_export()
 	_build_subgraph()
 	_build_comp()
+	_build_contour_board()
+	_build_palette_board()
 	_build_tour()
+	_build_cleanup_board()
 	_close_frame()
 	return doc
 
@@ -998,6 +1008,52 @@ func _build_drivers() -> void:
 	_link(_doc, drv_shake, "vec", "flt_shadow", "offset")
 
 
+# ================= ⑱ 时间轴与关键帧交互 =================
+
+## 两条真实动画轨道驱动可预览图像：用于检查帧吸附、播放头、轨道分组和多选编辑。
+func _build_timeline_board() -> void:
+	_section("⑱ 时间轴编辑（帧对齐 / 多轨选择）", Vector2(7450, 3900), COL * 3.0, ROW * 2.6)
+	var source := _add("image.checker", "timeline_source", Vector2(7490, 3960), {
+		"cell": 12, "color_a": "#14304a", "color_b": "#c5ecff",
+	})
+	var motion := _add("image.transform", "timeline_motion", Vector2(7820, 3960), {
+		"scale": [0.72, 0.72],
+		"offset": {"track": [[0.0, [0.0, 0.0]], [0.5, [24.0, -10.0]],
+			[1.0, [0.0, 0.0]], [1.5, [-24.0, 10.0]], [2.0, [0.0, 0.0]]], "interp": "linear"},
+	})
+	_link(_doc, source, "image", motion, "image")
+	var dense_keys: Array = []
+	for frame in range(int(FPS * DURATION)):
+		dense_keys.append([float(frame) / FPS, 0.5 + 0.35 * sin(float(frame) * TAU / 30.0)])
+	var tint := _add("image.tint", "timeline_tint", Vector2(8150, 3960), {
+		"color": "#ff9a54",
+		"amount": {"track": dense_keys, "interp": "ease"},
+	})
+	_link(_doc, motion, "image", tint, "image")
+	_preview(tint, "image", Vector2(8480, 3960),
+		"位移 + 每帧调色：滚轮放大；Shift 框选添加 / Ctrl 框选排除；拖动整帧吸附，Ctrl+Z 撤销")
+
+
+# ================= ⑲ 横竖拉伸与旋转光标 =================
+
+func _build_stretch_board() -> void:
+	_section("⑲ 横竖拉伸（边法线 / 旋转方向）", Vector2(7450, 4700), COL * 3.6, ROW * 2.7)
+	for index in range(3):
+		var id := ["stretch_wide", "stretch_tall", "stretch_rotated"][index] as String
+		var pos := Vector2(7490 + index * 440, 4760)
+		_add("image.checker", id, pos, {
+			"cell": 10, "color_a": "#15374a", "color_b": "#68e5cd",
+		})
+		_patch_params(id, {
+			"layer_scale": [0.85, 0.28, 1.0] if index != 1 else [0.24, 0.85, 1.0],
+			"layer_rotation": [0.0, 0.0, 45.0] if index == 2 else [0.0, 0.0, 0.0],
+		})
+		var hint := ["横板：左右边水平拉伸，上下边垂直拉伸",
+			"竖板：光标随屏幕法线，横竖方向一致",
+			"45° 板：边柄显示斜向光标，拖动方向沿边法线"][index] as String
+		_preview(id, "image", pos + Vector2(0, 240), hint + "；选中源节点操作，Ctrl+Z 撤销")
+
+
 # ================= ⑬ 流程与导出 =================
 
 ## 导出节点一律 `run = false`：工程是给人打开看的，不该一按播放就往磁盘写东西。
@@ -1088,6 +1144,54 @@ func _build_comp() -> void:
 ## 为什么可以不挂：`output.preview` 是汇点，节点只有被汇点或主干走到才会算。
 ## 巡展只用来保证「新加一个节点类型，测试工程里至少有一个实例」——
 ## 出图与否由各族的板块负责，这里只保证类型齐。
+## ⑰ 清理与优化验收：共享动画、精确烘焙、配方与文字缓存都接真实汇点。
+func _build_cleanup_board() -> void:
+	_section("⑰ 共享动画、精确烘焙与文字缓存", Vector2(5400, 3900), COL * 4.4, ROW * 3.6)
+	var gradient := _add("image.gradient", "cleanup_gradient", Vector2(5440, 3960), {})
+	var tint := _add("image.tint", "cleanup_tint", Vector2(5860, 3960), {
+		"color": "#ff8844", "amount": {"track": [[0.0, 0.0], [1.0, 1.0], [2.0, 0.0]], "interp": "linear"}})
+	var shared := _add("image.blend2", "cleanup_shared", Vector2(6280, 3960), {})
+	_link(_doc, gradient, "image", tint, "image")
+	_link(_doc, tint, "image", shared, "a")
+	_link(_doc, tint, "image", shared, "b")
+	_preview(shared, "image", Vector2(6700, 3960), "同帧共享动画上游只算一次；跨帧仍应变化")
+	_preview("src_pfx2", "image", Vector2(5440, 4360), "程序化像素特效：精确请求不得以占位帧成功返回")
+	_preview("src_pixelfx", "image", Vector2(5860, 4360), "预烘焙素材源也必须实际出图")
+	_preview("src_recipe", "image", Vector2(6280, 4360), "配方源的真实执行与组合验收")
+	var label := _add("image.text", "cleanup_text", Vector2(5440, 4720), {"text": "CACHE / 精确帧", "size": 20})
+	_preview(label, "image", Vector2(5860, 4720), "文字冷/热缓存与并发输出应一致；帮助菜单诊断默认只查结构")
+
+
+func _build_contour_board() -> void:
+	_section("⑳ 轮廓工坊（贴纸 / 霓虹 / 浮雕）", Vector2(9300, 4700), COL * 5.5, ROW * 4.2)
+	var shape := _add("image.shape", "contour_source", Vector2(9340, 4760), {
+		"shape":"circle", "size":0.45, "feather":0.04, "color":"#e67c60"})
+	var text := _add("image.text", "contour_text", Vector2(9340, 5160), {"text":"FX", "size":42,"color":"#ea9670"})
+	var presets: Array = preload("res://plugins/fx.contour/fx_contour_panel.gd").PRESETS
+	for index in range(presets.size()):
+		var preset: Dictionary = presets[index]
+		var pos := Vector2(9760 + (index % 3) * 500, 4760 + (index / 3) * 440)
+		var id := _add(String(preset.type), "contour_case_%d" % index, pos, preset.params)
+		_link(_doc,shape if index < 3 else text,"image",id,"image")
+		_preview(id,"image",pos+Vector2(0,210),String(preset.label)+"：轮廓工坊插入同款；属性修改、重置及 Ctrl+Z 应一致")
+
+
+func _build_palette_board() -> void:
+	_section("㉑ 配色实验室（和谐色板 / 可撤销应用）", Vector2(12100, 4700), COL * 4.4, ROW * 3.2)
+	var recipes := [
+		{"id":"palette_analogous","label":"类似色 · 自然渐变","colors":["#2563eb","#06b6d4"],"angle":35.0},
+		{"id":"palette_complement","label":"互补色 · 高对比","colors":["#f97316","#2563eb"],"angle":0.0},
+		{"id":"palette_triad","label":"三分色 · 角色方案","colors":["#dc426b","#e5ad36"],"angle":60.0},
+		{"id":"palette_mono","label":"单色明暗 · 材质层次","colors":["#423785","#bdafea"],"angle":90.0},
+	]
+	for index in range(recipes.size()):
+		var entry: Dictionary = recipes[index]
+		var pos := Vector2(12140 + index * 430, 4760)
+		var id := _add("image.gradient", String(entry.id), pos, {
+			"mode":"linear", "angle":entry.angle, "color_a":entry.colors[0], "color_b":entry.colors[1]})
+		_preview(id,"image",pos+Vector2(0,240),String(entry.label)+"：在配色实验室选中渐变并可撤销地应用新色")
+
+
 func _build_tour() -> void:
 	_section("⑮ 巡展补齐（只保证类型齐，不挂预览）", Vector2(4000, 1900), COL * 6.2,
 		ROW * 7.0)
@@ -1260,9 +1364,11 @@ func _preview(from: String, from_port: String, pos: Vector2, note: String) -> vo
 ##
 ## 这是测试工程与示范工程最大的区别：示范工程的巡展区一半节点从不求值，
 ## 坏掉也没人知道；这里每一块都有自己的汇点，坏了当场红。
-func _run_sections() -> void:
+func _run_sections() -> bool:
 	print("== 分块出图校验 ==")
 	var runner := FxGraphRunner.new()
+	runner.skip_sinks = true
+	runner.static_cache_enabled = false
 	var ok := 0
 	var total := 0
 	for entry in _preview_list:
@@ -1289,9 +1395,10 @@ func _run_sections() -> void:
 				String(entry.get("note", ""))])
 	print("出图 %d/%d 个预览（%d 块板块）" % [ok, total, _section_previews.size()])
 	print("")
+	return ok == total
 
 
-func _report() -> void:
+func _report() -> bool:
 	var types := {}
 	var previews := 0
 	for raw in _doc.get("nodes", []):
@@ -1324,3 +1431,4 @@ func _report() -> void:
 		print("被丢掉的未知参数（写错了就是这里）：")
 		for type_id in _dropped:
 			print("  %s ← %s" % [type_id, str(_dropped[type_id])])
+	return missing.is_empty() and _dropped.is_empty()

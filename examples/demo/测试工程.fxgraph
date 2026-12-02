@@ -1141,6 +1141,42 @@
 			"to_port": "offset"
 		},
 		{
+			"from": "timeline_source",
+			"from_port": "image",
+			"to": "timeline_motion",
+			"to_port": "image"
+		},
+		{
+			"from": "timeline_motion",
+			"from_port": "image",
+			"to": "timeline_tint",
+			"to_port": "image"
+		},
+		{
+			"from": "timeline_tint",
+			"from_port": "image",
+			"to": "prev_timeline_tint",
+			"to_port": "image"
+		},
+		{
+			"from": "stretch_wide",
+			"from_port": "image",
+			"to": "prev_stretch_wide",
+			"to_port": "image"
+		},
+		{
+			"from": "stretch_tall",
+			"from_port": "image",
+			"to": "prev_stretch_tall",
+			"to_port": "image"
+		},
+		{
+			"from": "stretch_rotated",
+			"from_port": "image",
+			"to": "prev_stretch_rotated",
+			"to_port": "image"
+		},
+		{
 			"from": "drv_cmp",
 			"from_port": "result",
 			"to": "fl_branch",
@@ -1241,6 +1277,102 @@
 			"from_port": "camera",
 			"to": "comp",
 			"to_port": "camera"
+		},
+		{
+			"from": "contour_source",
+			"from_port": "image",
+			"to": "contour_case_0",
+			"to_port": "image"
+		},
+		{
+			"from": "contour_case_0",
+			"from_port": "image",
+			"to": "prev_contour_case_0",
+			"to_port": "image"
+		},
+		{
+			"from": "contour_source",
+			"from_port": "image",
+			"to": "contour_case_1",
+			"to_port": "image"
+		},
+		{
+			"from": "contour_case_1",
+			"from_port": "image",
+			"to": "prev_contour_case_1",
+			"to_port": "image"
+		},
+		{
+			"from": "contour_source",
+			"from_port": "image",
+			"to": "contour_case_2",
+			"to_port": "image"
+		},
+		{
+			"from": "contour_case_2",
+			"from_port": "image",
+			"to": "prev_contour_case_2",
+			"to_port": "image"
+		},
+		{
+			"from": "contour_text",
+			"from_port": "image",
+			"to": "contour_case_3",
+			"to_port": "image"
+		},
+		{
+			"from": "contour_case_3",
+			"from_port": "image",
+			"to": "prev_contour_case_3",
+			"to_port": "image"
+		},
+		{
+			"from": "contour_text",
+			"from_port": "image",
+			"to": "contour_case_4",
+			"to_port": "image"
+		},
+		{
+			"from": "contour_case_4",
+			"from_port": "image",
+			"to": "prev_contour_case_4",
+			"to_port": "image"
+		},
+		{
+			"from": "contour_text",
+			"from_port": "image",
+			"to": "contour_case_5",
+			"to_port": "image"
+		},
+		{
+			"from": "contour_case_5",
+			"from_port": "image",
+			"to": "prev_contour_case_5",
+			"to_port": "image"
+		},
+		{
+			"from": "palette_analogous",
+			"from_port": "image",
+			"to": "prev_palette_analogous",
+			"to_port": "image"
+		},
+		{
+			"from": "palette_complement",
+			"from_port": "image",
+			"to": "prev_palette_complement",
+			"to_port": "image"
+		},
+		{
+			"from": "palette_triad",
+			"from_port": "image",
+			"to": "prev_palette_triad",
+			"to_port": "image"
+		},
+		{
+			"from": "palette_mono",
+			"from_port": "image",
+			"to": "prev_palette_mono",
+			"to_port": "image"
 		},
 		{
 			"from": "src_sheet",
@@ -1456,6 +1588,54 @@
 			"from": "src_sheet",
 			"from_port": "image",
 			"to": "tour_tone_posterize_pro",
+			"to_port": "image"
+		},
+		{
+			"from": "cleanup_gradient",
+			"from_port": "image",
+			"to": "cleanup_tint",
+			"to_port": "image"
+		},
+		{
+			"from": "cleanup_tint",
+			"from_port": "image",
+			"to": "cleanup_shared",
+			"to_port": "a"
+		},
+		{
+			"from": "cleanup_tint",
+			"from_port": "image",
+			"to": "cleanup_shared",
+			"to_port": "b"
+		},
+		{
+			"from": "cleanup_shared",
+			"from_port": "image",
+			"to": "prev_cleanup_shared",
+			"to_port": "image"
+		},
+		{
+			"from": "src_pfx2",
+			"from_port": "image",
+			"to": "prev_src_pfx2",
+			"to_port": "image"
+		},
+		{
+			"from": "src_pixelfx",
+			"from_port": "image",
+			"to": "prev_src_pixelfx",
+			"to_port": "image"
+		},
+		{
+			"from": "src_recipe",
+			"from_port": "image",
+			"to": "prev_src_recipe",
+			"to_port": "image"
+		},
+		{
+			"from": "cleanup_text",
+			"from_port": "image",
+			"to": "prev_cleanup_text",
 			"to_port": "image"
 		}
 	],
@@ -1836,6 +2016,40 @@
 		{
 			"id": "sec_13",
 			"nodes": [
+				"timeline_source",
+				"timeline_motion",
+				"timeline_tint",
+				"prev_timeline_tint"
+			],
+			"rect": [
+				7450.0,
+				3900.0,
+				1260.0,
+				676.0
+			],
+			"title": "⑱ 时间轴编辑（帧对齐 / 多轨选择）"
+		},
+		{
+			"id": "sec_14",
+			"nodes": [
+				"stretch_wide",
+				"prev_stretch_wide",
+				"stretch_tall",
+				"prev_stretch_tall",
+				"stretch_rotated",
+				"prev_stretch_rotated"
+			],
+			"rect": [
+				7450.0,
+				4700.0,
+				1512.0,
+				702.0
+			],
+			"title": "⑲ 横竖拉伸（边法线 / 旋转方向）"
+		},
+		{
+			"id": "sec_15",
+			"nodes": [
 				"fl_branch",
 				"fl_seq",
 				"fl_loop",
@@ -1857,7 +2071,7 @@
 			"title": "⑬ 流程与导出（run 全关）"
 		},
 		{
-			"id": "sec_14",
+			"id": "sec_16",
 			"nodes": [
 				"sub_ring",
 				"prev_sub_ring"
@@ -1871,7 +2085,7 @@
 			"title": "⑭ 子图（边界：进强度 / 出进度）"
 		},
 		{
-			"id": "sec_15",
+			"id": "sec_17",
 			"nodes": [
 				"comp"
 			],
@@ -1884,7 +2098,53 @@
 			"title": "主干：合成输出（打开工程看到的就是它）"
 		},
 		{
-			"id": "sec_16",
+			"id": "sec_18",
+			"nodes": [
+				"contour_source",
+				"contour_text",
+				"contour_case_0",
+				"prev_contour_case_0",
+				"contour_case_1",
+				"prev_contour_case_1",
+				"contour_case_2",
+				"prev_contour_case_2",
+				"contour_case_3",
+				"prev_contour_case_3",
+				"contour_case_4",
+				"prev_contour_case_4",
+				"contour_case_5",
+				"prev_contour_case_5"
+			],
+			"rect": [
+				9300.0,
+				4700.0,
+				2310.0,
+				1092.0
+			],
+			"title": "⑳ 轮廓工坊（贴纸 / 霓虹 / 浮雕）"
+		},
+		{
+			"id": "sec_19",
+			"nodes": [
+				"palette_analogous",
+				"prev_palette_analogous",
+				"palette_complement",
+				"prev_palette_complement",
+				"palette_triad",
+				"prev_palette_triad",
+				"palette_mono",
+				"prev_palette_mono"
+			],
+			"rect": [
+				12100.0,
+				4700.0,
+				1848.0,
+				832.0
+			],
+			"title": "㉑ 配色实验室（和谐色板 / 可撤销应用）"
+		},
+		{
+			"id": "sec_20",
 			"nodes": [
 				"tour_camera_orbit",
 				"tour_image_stage3d",
@@ -1943,6 +2203,27 @@
 				1820.0
 			],
 			"title": "⑮ 巡展补齐（只保证类型齐，不挂预览）"
+		},
+		{
+			"id": "sec_21",
+			"nodes": [
+				"cleanup_gradient",
+				"cleanup_tint",
+				"cleanup_shared",
+				"prev_cleanup_shared",
+				"prev_src_pfx2",
+				"prev_src_pixelfx",
+				"prev_src_recipe",
+				"cleanup_text",
+				"prev_cleanup_text"
+			],
+			"rect": [
+				5400.0,
+				3900.0,
+				1848.0,
+				936.0
+			],
+			"title": "⑰ 共享动画、精确烘焙与文字缓存"
 		}
 	],
 	"meta": {
@@ -4998,6 +5279,452 @@
 		},
 		{
 			"collapsed": false,
+			"id": "timeline_source",
+			"params": {
+				"cell": 12,
+				"color_a": "#14304a",
+				"color_b": "#c5ecff"
+			},
+			"pos": [
+				7490.0,
+				3960.0
+			],
+			"type": "image.checker"
+		},
+		{
+			"collapsed": false,
+			"id": "timeline_motion",
+			"params": {
+				"offset": {
+					"interp": "linear",
+					"track": [
+						[
+							0.0,
+							[
+								0.0,
+								0.0
+							]
+						],
+						[
+							0.5,
+							[
+								24.0,
+								-10.0
+							]
+						],
+						[
+							1.0,
+							[
+								0.0,
+								0.0
+							]
+						],
+						[
+							1.5,
+							[
+								-24.0,
+								10.0
+							]
+						],
+						[
+							2.0,
+							[
+								0.0,
+								0.0
+							]
+						]
+					]
+				},
+				"scale": [
+					0.72,
+					0.72
+				]
+			},
+			"pos": [
+				7820.0,
+				3960.0
+			],
+			"type": "image.transform"
+		},
+		{
+			"collapsed": false,
+			"id": "timeline_tint",
+			"params": {
+				"amount": {
+					"interp": "ease",
+					"track": [
+						[
+							0.0,
+							0.5
+						],
+						[
+							0.0333333333333333,
+							0.572769091786216
+						],
+						[
+							0.0666666666666667,
+							0.64235782507653
+						],
+						[
+							0.1,
+							0.705724838302366
+						],
+						[
+							0.133333333333333,
+							0.760100688917088
+						],
+						[
+							0.166666666666667,
+							0.803108891324553
+						],
+						[
+							0.2,
+							0.832869780703304
+						],
+						[
+							0.233333333333333,
+							0.848082663378896
+						],
+						[
+							0.266666666666667,
+							0.848082663378896
+						],
+						[
+							0.3,
+							0.832869780703304
+						],
+						[
+							0.333333333333333,
+							0.803108891324554
+						],
+						[
+							0.366666666666667,
+							0.760100688917088
+						],
+						[
+							0.4,
+							0.705724838302366
+						],
+						[
+							0.433333333333333,
+							0.64235782507653
+						],
+						[
+							0.466666666666667,
+							0.572769091786216
+						],
+						[
+							0.5,
+							0.5
+						],
+						[
+							0.533333333333333,
+							0.427230908213784
+						],
+						[
+							0.566666666666667,
+							0.35764217492347
+						],
+						[
+							0.6,
+							0.294275161697634
+						],
+						[
+							0.633333333333333,
+							0.239899311082912
+						],
+						[
+							0.666666666666667,
+							0.196891108675447
+						],
+						[
+							0.7,
+							0.167130219296696
+						],
+						[
+							0.733333333333333,
+							0.151917336621104
+						],
+						[
+							0.766666666666667,
+							0.151917336621104
+						],
+						[
+							0.8,
+							0.167130219296696
+						],
+						[
+							0.833333333333333,
+							0.196891108675447
+						],
+						[
+							0.866666666666667,
+							0.239899311082912
+						],
+						[
+							0.9,
+							0.294275161697634
+						],
+						[
+							0.933333333333333,
+							0.35764217492347
+						],
+						[
+							0.966666666666667,
+							0.427230908213784
+						],
+						[
+							1.0,
+							0.5
+						],
+						[
+							1.03333333333333,
+							0.572769091786215
+						],
+						[
+							1.06666666666667,
+							0.64235782507653
+						],
+						[
+							1.1,
+							0.705724838302366
+						],
+						[
+							1.13333333333333,
+							0.760100688917088
+						],
+						[
+							1.16666666666667,
+							0.803108891324553
+						],
+						[
+							1.2,
+							0.832869780703304
+						],
+						[
+							1.23333333333333,
+							0.848082663378896
+						],
+						[
+							1.26666666666667,
+							0.848082663378896
+						],
+						[
+							1.3,
+							0.832869780703304
+						],
+						[
+							1.33333333333333,
+							0.803108891324554
+						],
+						[
+							1.36666666666667,
+							0.760100688917088
+						],
+						[
+							1.4,
+							0.705724838302366
+						],
+						[
+							1.43333333333333,
+							0.64235782507653
+						],
+						[
+							1.46666666666667,
+							0.572769091786216
+						],
+						[
+							1.5,
+							0.5
+						],
+						[
+							1.53333333333333,
+							0.427230908213785
+						],
+						[
+							1.56666666666667,
+							0.35764217492347
+						],
+						[
+							1.6,
+							0.294275161697635
+						],
+						[
+							1.63333333333333,
+							0.239899311082912
+						],
+						[
+							1.66666666666667,
+							0.196891108675446
+						],
+						[
+							1.7,
+							0.167130219296696
+						],
+						[
+							1.73333333333333,
+							0.151917336621104
+						],
+						[
+							1.76666666666667,
+							0.151917336621104
+						],
+						[
+							1.8,
+							0.167130219296696
+						],
+						[
+							1.83333333333333,
+							0.196891108675447
+						],
+						[
+							1.86666666666667,
+							0.239899311082912
+						],
+						[
+							1.9,
+							0.294275161697634
+						],
+						[
+							1.93333333333333,
+							0.35764217492347
+						],
+						[
+							1.96666666666667,
+							0.427230908213784
+						]
+					]
+				},
+				"color": "#ff9a54"
+			},
+			"pos": [
+				8150.0,
+				3960.0
+			],
+			"type": "image.tint"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_timeline_tint",
+			"params": {
+				"note": "位移 + 每帧调色：滚轮放大；Shift 框选添加 / Ctrl 框选排除；拖动整帧吸附，Ctrl+Z 撤销"
+			},
+			"pos": [
+				8480.0,
+				3960.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "stretch_wide",
+			"params": {
+				"cell": 10,
+				"color_a": "#15374a",
+				"color_b": "#68e5cd",
+				"layer_rotation": [
+					0.0,
+					0.0,
+					0.0
+				],
+				"layer_scale": [
+					0.85,
+					0.28,
+					1.0
+				]
+			},
+			"pos": [
+				7490.0,
+				4760.0
+			],
+			"type": "image.checker"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_stretch_wide",
+			"params": {
+				"note": "横板：左右边水平拉伸，上下边垂直拉伸；选中源节点操作，Ctrl+Z 撤销"
+			},
+			"pos": [
+				7490.0,
+				5000.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "stretch_tall",
+			"params": {
+				"cell": 10,
+				"color_a": "#15374a",
+				"color_b": "#68e5cd",
+				"layer_rotation": [
+					0.0,
+					0.0,
+					0.0
+				],
+				"layer_scale": [
+					0.24,
+					0.85,
+					1.0
+				]
+			},
+			"pos": [
+				7930.0,
+				4760.0
+			],
+			"type": "image.checker"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_stretch_tall",
+			"params": {
+				"note": "竖板：光标随屏幕法线，横竖方向一致；选中源节点操作，Ctrl+Z 撤销"
+			},
+			"pos": [
+				7930.0,
+				5000.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "stretch_rotated",
+			"params": {
+				"cell": 10,
+				"color_a": "#15374a",
+				"color_b": "#68e5cd",
+				"layer_rotation": [
+					0.0,
+					0.0,
+					45.0
+				],
+				"layer_scale": [
+					0.85,
+					0.28,
+					1.0
+				]
+			},
+			"pos": [
+				8370.0,
+				4760.0
+			],
+			"type": "image.checker"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_stretch_rotated",
+			"params": {
+				"note": "45° 板：边柄显示斜向光标，拖动方向沿边法线；选中源节点操作，Ctrl+Z 撤销"
+			},
+			"pos": [
+				8370.0,
+				5000.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
 			"id": "fl_branch",
 			"params": {
 				"condition": true
@@ -5277,6 +6004,304 @@
 				760.0
 			],
 			"type": "output.final"
+		},
+		{
+			"collapsed": false,
+			"id": "contour_source",
+			"params": {
+				"color": "#e67c60",
+				"feather": 0.04,
+				"shape": "circle",
+				"size": 0.45
+			},
+			"pos": [
+				9340.0,
+				4760.0
+			],
+			"type": "image.shape"
+		},
+		{
+			"collapsed": false,
+			"id": "contour_text",
+			"params": {
+				"color": "#ea9670",
+				"size": 42,
+				"text": "FX"
+			},
+			"pos": [
+				9340.0,
+				5160.0
+			],
+			"type": "image.text"
+		},
+		{
+			"collapsed": false,
+			"id": "contour_case_0",
+			"params": {
+				"color": "#ffffffff",
+				"placement": "outside",
+				"softness": 1.0,
+				"width": 4.0
+			},
+			"pos": [
+				9760.0,
+				4760.0
+			],
+			"type": "contour.stroke"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_contour_case_0",
+			"params": {
+				"note": "白边贴纸：轮廓工坊插入同款；属性修改、重置及 Ctrl+Z 应一致"
+			},
+			"pos": [
+				9760.0,
+				4970.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "contour_case_1",
+			"params": {
+				"color": "#14243bff",
+				"placement": "inside",
+				"softness": 0.7,
+				"width": 2.5
+			},
+			"pos": [
+				10260.0,
+				4760.0
+			],
+			"type": "contour.stroke"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_contour_case_1",
+			"params": {
+				"note": "漫画墨线：轮廓工坊插入同款；属性修改、重置及 Ctrl+Z 应一致"
+			},
+			"pos": [
+				10260.0,
+				4970.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "contour_case_2",
+			"params": {
+				"color": "#ffd479ff",
+				"placement": "center",
+				"softness": 1.2,
+				"width": 3.0
+			},
+			"pos": [
+				10760.0,
+				4760.0
+			],
+			"type": "contour.stroke"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_contour_case_2",
+			"params": {
+				"note": "金色边框：轮廓工坊插入同款；属性修改、重置及 Ctrl+Z 应一致"
+			},
+			"pos": [
+				10760.0,
+				4970.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "contour_case_3",
+			"params": {
+				"color": "#4de8ffff",
+				"opacity": 0.9,
+				"radius": 14.0
+			},
+			"pos": [
+				9760.0,
+				5200.0
+			],
+			"type": "contour.halo"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_contour_case_3",
+			"params": {
+				"note": "青色霓虹：轮廓工坊插入同款；属性修改、重置及 Ctrl+Z 应一致"
+			},
+			"pos": [
+				9760.0,
+				5410.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "contour_case_4",
+			"params": {
+				"color": "#ff598cff",
+				"opacity": 0.75,
+				"radius": 20.0
+			},
+			"pos": [
+				10260.0,
+				5200.0
+			],
+			"type": "contour.halo"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_contour_case_4",
+			"params": {
+				"note": "绯红光晕：轮廓工坊插入同款；属性修改、重置及 Ctrl+Z 应一致"
+			},
+			"pos": [
+				10260.0,
+				5410.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "contour_case_5",
+			"params": {
+				"angle": 135.0,
+				"depth": 5.0,
+				"light_color": "#fff1c9ff",
+				"shadow_color": "#17264dff",
+				"strength": 0.8
+			},
+			"pos": [
+				10760.0,
+				5200.0
+			],
+			"type": "contour.bevel"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_contour_case_5",
+			"params": {
+				"note": "立体徽章：轮廓工坊插入同款；属性修改、重置及 Ctrl+Z 应一致"
+			},
+			"pos": [
+				10760.0,
+				5410.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "palette_analogous",
+			"params": {
+				"angle": 35.0,
+				"color_a": "#2563eb",
+				"color_b": "#06b6d4",
+				"mode": "linear"
+			},
+			"pos": [
+				12140.0,
+				4760.0
+			],
+			"type": "image.gradient"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_palette_analogous",
+			"params": {
+				"note": "类似色 · 自然渐变：在配色实验室选中渐变并可撤销地应用新色"
+			},
+			"pos": [
+				12140.0,
+				5000.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "palette_complement",
+			"params": {
+				"angle": 0.0,
+				"color_a": "#f97316",
+				"color_b": "#2563eb",
+				"mode": "linear"
+			},
+			"pos": [
+				12570.0,
+				4760.0
+			],
+			"type": "image.gradient"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_palette_complement",
+			"params": {
+				"note": "互补色 · 高对比：在配色实验室选中渐变并可撤销地应用新色"
+			},
+			"pos": [
+				12570.0,
+				5000.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "palette_triad",
+			"params": {
+				"angle": 60.0,
+				"color_a": "#dc426b",
+				"color_b": "#e5ad36",
+				"mode": "linear"
+			},
+			"pos": [
+				13000.0,
+				4760.0
+			],
+			"type": "image.gradient"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_palette_triad",
+			"params": {
+				"note": "三分色 · 角色方案：在配色实验室选中渐变并可撤销地应用新色"
+			},
+			"pos": [
+				13000.0,
+				5000.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "palette_mono",
+			"params": {
+				"angle": 90.0,
+				"color_a": "#423785",
+				"color_b": "#bdafea",
+				"mode": "linear"
+			},
+			"pos": [
+				13430.0,
+				4760.0
+			],
+			"type": "image.gradient"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_palette_mono",
+			"params": {
+				"note": "单色明暗 · 材质层次：在配色实验室选中渐变并可撤销地应用新色"
+			},
+			"pos": [
+				13430.0,
+				5000.0
+			],
+			"type": "output.preview"
 		},
 		{
 			"collapsed": false,
@@ -5767,8 +6792,130 @@
 				3400.0
 			],
 			"type": "image.rays"
+		},
+		{
+			"collapsed": false,
+			"id": "cleanup_gradient",
+			"params": {},
+			"pos": [
+				5440.0,
+				3960.0
+			],
+			"type": "image.gradient"
+		},
+		{
+			"collapsed": false,
+			"id": "cleanup_tint",
+			"params": {
+				"amount": {
+					"interp": "linear",
+					"track": [
+						[
+							0.0,
+							0.0
+						],
+						[
+							1.0,
+							1.0
+						],
+						[
+							2.0,
+							0.0
+						]
+					]
+				},
+				"color": "#ff8844"
+			},
+			"pos": [
+				5860.0,
+				3960.0
+			],
+			"type": "image.tint"
+		},
+		{
+			"collapsed": false,
+			"id": "cleanup_shared",
+			"params": {},
+			"pos": [
+				6280.0,
+				3960.0
+			],
+			"type": "image.blend2"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_cleanup_shared",
+			"params": {
+				"note": "同帧共享动画上游只算一次；跨帧仍应变化"
+			},
+			"pos": [
+				6700.0,
+				3960.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_src_pfx2",
+			"params": {
+				"note": "程序化像素特效：精确请求不得以占位帧成功返回"
+			},
+			"pos": [
+				5440.0,
+				4360.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_src_pixelfx",
+			"params": {
+				"note": "预烘焙素材源也必须实际出图"
+			},
+			"pos": [
+				5860.0,
+				4360.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_src_recipe",
+			"params": {
+				"note": "配方源的真实执行与组合验收"
+			},
+			"pos": [
+				6280.0,
+				4360.0
+			],
+			"type": "output.preview"
+		},
+		{
+			"collapsed": false,
+			"id": "cleanup_text",
+			"params": {
+				"size": 20,
+				"text": "CACHE / 精确帧"
+			},
+			"pos": [
+				5440.0,
+				4720.0
+			],
+			"type": "image.text"
+		},
+		{
+			"collapsed": false,
+			"id": "prev_cleanup_text",
+			"params": {
+				"note": "文字冷/热缓存与并发输出应一致；帮助菜单诊断默认只查结构"
+			},
+			"pos": [
+				5860.0,
+				4720.0
+			],
+			"type": "output.preview"
 		}
 	],
 	"output": "comp",
-	"version": 1
+	"version": 2
 }

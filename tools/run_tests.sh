@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 全量无头回归：42 套，逐套打印断言数与失败数。
+# 全量无头回归：实际套件由下方 SUITES 与 TIMING_SUITES 组合决定，逐套报告结果。
 #
 # 用法：
 #   bash tools/run_tests.sh                        # 全量（默认并行）
@@ -9,7 +9,7 @@
 #
 # ================= 为什么并行 =================
 #
-# 串行时这套要 8 分 02 秒（42 套 × 平均 11.5 秒）。拆开看，**每套的固定开销
+# 历史测量：当时串行需 8 分 02 秒（42 套 × 平均 11.5 秒）。每套的固定开销
 # 是启动税**：引擎起 0.5 秒 + 插件脚本编译 5.4 秒 + 目录加载 0.04 秒 ≈ 6 秒，
 # 剩下的才是套件自己的断言。42 套 × 6 秒 = 252 秒，占总时长的 52%——
 # 也就是说，一半以上的时间花在「重复启动」上，而不是在测东西。
@@ -61,11 +61,14 @@ SUITES=(test_kernel test_graph_core test_editor_ui test_plugins test_pixelfx tes
         test_fx_sop test_fx_pixelcomp test_fx_pixelops \
         test_fx_node_layout test_fx_preview_interaction test_fx_gizmo_geometry \
         test_fx_layer3d_space test_fx_plate_reuse test_fx_kind_cache \
-        test_fx_camera_independent test_fx_atmos)
+        test_fx_camera_independent test_fx_atmos \
+        test_graph_frame_memo test_diagnostics_safety test_plugin_cleanup test_text_cache \
+        test_pixelfx_native test_pixelfx_exact test_export_completeness \
+        test_workspaces test_current_formats test_ui_polish test_fx_contour test_color_lab)
 
 # 墙钟门禁：与任何其它套件同时跑都会因 CPU 争抢而误红（见文件头说明）。
 #
-# 这四个套件都有**硬墙钟断言**（「每像素 ≤ 135 ns」「192×108 下 ≤ 3 ms」），
+# 这些独占套件都有**硬墙钟断言**（「每像素 ≤ 135 ns」「192×108 下 ≤ 3 ms」），
 # 断言的是真实耗时而不是比例：并发时同一算子实测 123 ns → 148 ns，
 # 代码一行没变而门禁红了。所以它们全部单独串行跑，且**不与任何其它套件同时**。
 #
@@ -75,7 +78,7 @@ SUITES=(test_kernel test_graph_core test_editor_ui test_plugins test_pixelfx tes
 #
 # `test_fx_sop` 也有毫秒断言，但量的是「1200 点的网格渲染 ≤ 数百 ms」，
 # 余量两个数量级，CPU 争抢动不了它 —— 所以留在并行组。
-TIMING_SUITES=(test_fx_budget test_fx_pixelcomp test_fx_look test_fx_pixelops test_fx_atmos)
+TIMING_SUITES=(test_fx_budget test_fx_pixelcomp test_fx_look test_fx_pixelops test_fx_atmos bench_contour)
 
 # **并行组 = 全部套件 − 独占组。**
 #
@@ -101,7 +104,7 @@ build_parallel_group() {
   done
 }
 
-# 并发度：默认取「核数 - 2」，留两个核给系统与用户。
+# 并发度与默认值由下方参数计算决定；性能墙钟组仍须独占。
 # 太多反而更慢 —— 每个 Godot 进程都要编译 73 个插件脚本，那是 CPU 密集的。
 JOBS="${FX_TEST_JOBS:-}"
 SERIAL=0

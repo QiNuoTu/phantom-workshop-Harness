@@ -878,6 +878,9 @@ func _draw_axis_gizmo() -> void:
 func _ring_hit(at: Vector2) -> bool:
 	if not _has_ring:
 		return false
+	# 视口很小时环会穿过 Z 端点；精确点中端点不能误触滚转。
+	if _has_depth_handle and at.distance_to(_depth_handle) <= minf(DEPTH_GRAB, 5.0):
+		return false
 	return absf(at.distance_to(_ring_center) - _ring_radius) <= RING_GRAB
 
 
@@ -996,19 +999,27 @@ func _update_cursor(at: Vector2) -> void:
 	for i in range(4):
 		var mid := (_corners[i] + _corners[(i + 1) % 4]) * 0.5
 		if at.distance_to(mid) <= EDGE_HANDLE + 5.0:
-			var span := _corners[(i + 1) % 4] - _corners[i]
-			mouse_default_cursor_shape = Control.CURSOR_HSIZE \
-				if absf(span.x) >= absf(span.y) else Control.CURSOR_VSIZE
+			# 从可见边求法线；透视/斜切时中心到中点并不垂直于边。
+			var tangent := _corners[(i + 1) % 4] - _corners[i]
+			mouse_default_cursor_shape = _resize_cursor(Vector2(-tangent.y, tangent.x)) \
+				if tangent.length_squared() > 0.0 else Control.CURSOR_ARROW
 			return
 	mouse_default_cursor_shape = Control.CURSOR_MOVE \
 		if Geometry2D.is_point_in_polygon(at, _corners) else Control.CURSOR_ARROW
 
 
+## 双箭头按屏幕方向每 45° 选最近的一档，旋转后也保持法线方向。
+static func _resize_cursor(direction: Vector2) -> int:
+	var octant := posmod(int(round(direction.angle() / (PI / 4.0))), 4)
+	match octant:
+		0: return Control.CURSOR_HSIZE
+		1: return Control.CURSOR_FDIAGSIZE
+		2: return Control.CURSOR_VSIZE
+	return Control.CURSOR_BDIAGSIZE
+
+
 ## Esc = 撤销这一次拖动。
-##
-## 为什么必须有：拖歪了只能靠 Ctrl+Z，而拖动期间的写入是**攒成一条撤销记录**的，
-## 用户按一次撤销回到的是「拖之前」，但手上还按着鼠标 —— 状态会错位。
-## 这里在松开之前把起始位姿写回去，等于这一下没发生。
+## 拖动期间的写入攒成一条撤销记录；在松开之前恢复起始位姿，避免状态错位。
 func _input(event: InputEvent) -> void:
 	if _drag_mode.is_empty():
 		return
@@ -1076,6 +1087,8 @@ func layer_at(local: Vector2) -> String:
 ## 调用方（预览面板）在同一个位置连点时按这张表轮换，等于 AE 的「点透」——
 ## 叠了七八层也点得到想点的那一层。
 func hits_at(local: Vector2) -> Array[String]:
+	if stage != null and (local.x < 0.0 or local.y < 0.0 or local.x >= stage.size.x or local.y >= stage.size.y):
+		return []
 	var out: Array[String] = []
 	if store == null or stage == null:
 		return out
@@ -1570,9 +1583,15 @@ func _push_if_changed(params: Dictionary, pid: String, value: Array) -> void:
 ## 也就是用户心里「这一层在哪」。取画布中心或原点都不行 ——
 ## 层推到 z=120 或缩到画面角落时，绕原点转等于「转一张远在天边的纸」。
 func selected_world_center() -> Variant:
-	if not _has_box or _pose.is_empty():
+	if store == null or store.selected_id.is_empty():
 		return null
-	return _anchor_world(_pose)
+	# 聚焦必须能够找回镜头外或近裁面后的图层，不能依赖屏幕选框可投影。
+	var node := FxGraphDoc.node(store.doc, store.selected_id)
+	if node.is_empty():
+		return null
+	_canvas = FxGraphDoc.canvas(store.doc)
+	var pose := _pose_of(node.get("params", {}))
+	return null if pose.is_empty() else _anchor_world(pose)
 
 
 ## 把「正在拖控制柄」这件事报给渲染服务：拖的时候只算当前帧，

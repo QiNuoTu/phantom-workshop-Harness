@@ -2,7 +2,7 @@
 	"id": "core.pixels",
 	"name": "像素工具",
 	"version": "0.1.2",
-	"contract": ">=0.1.12 <0.2.0",
+	"contract": ">=0.2.0 <0.3.0",
 	"description": "像素混合与几何工具，供图像节点共用",
 	"inject": [
 		"kernel.graph"

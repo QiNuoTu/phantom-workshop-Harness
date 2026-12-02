@@ -462,6 +462,11 @@ func _test_panel_insert() -> void:
 	})
 	_check(ramp_built.get("control") is Control and ramp_built.has("sync"),
 		"色带控件能构建并同步")
+	for owned in [control, path_built.get("control"), ramp_built.get("control")]:
+		if is_instance_valid(owned):
+			owned.free()
+	path_built.clear()
+	ramp_built.clear()
 
 
 # ================= 预算 =================

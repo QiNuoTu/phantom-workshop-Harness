@@ -1,6 +1,6 @@
 class_name FxNodeParams
 extends RefCounted
-## 节点内联参数：**一个参数一行**，直接长在 GraphNode 里。
+## 共享参数表单：用于节点展开态和属性检查器，写入与关键帧语义只有这一份实现。
 ##
 ## 设计要点：
 ##   · 不再是“标签一行 + 控件一行”的面板，也不是节点底部的一块面板；
@@ -23,7 +23,12 @@ var apply_edit: Callable = Callable()
 ## 需要读取文档级有效值（画布宽高等）的参数控件会用到。
 var store: FxDocumentStore = null
 
-var _host: GraphNode
+var _host: Control
+var _fold_groups := false
+var _current_group := ""
+var _group_rows: Dictionary = {}
+var _group_closed: Dictionary = {}
+var _group_buttons: Dictionary = {}
 ## 绑定型参数（`binds: canvas.*`）的防抖计时：拖滑块会连着写几十次，
 ## 每一次都换桶就要把整段缓存重建几十遍 —— 那正是「改宽高直接卡飞」。
 var _bind_timer: Timer = null
@@ -56,10 +61,10 @@ var _axis_gates: Array[Dictionary] = []
 
 ## 把参数行挂到 host（GraphNode）里。attach(row, port) 由节点视图提供：
 ## port 非空时它会调用 set_slot，让端口贴在参数行左侧。
-func mount(host: GraphNode, p_node_id: String, p_def: FxNodeDef, p_data: Dictionary,
+func mount(host: Control, p_node_id: String, p_def: FxNodeDef, p_data: Dictionary,
 		p_time: float, p_duration: float, p_apply: Callable, attach: Callable,
 		ports: Dictionary = {}, p_store: FxDocumentStore = null,
-		bound: Dictionary = {}) -> void:
+		bound: Dictionary = {}, presentation: Dictionary = {}) -> void:
 	_host = host
 	node_id = p_node_id
 	def = p_def
@@ -71,6 +76,10 @@ func mount(host: GraphNode, p_node_id: String, p_def: FxNodeDef, p_data: Diction
 	_port_specs = ports
 	store = p_store
 	_bound = bound
+	_fold_groups = bool(presentation.get("fold_groups", false))
+	_current_group = ""
+	_group_rows.clear()
+	_group_buttons.clear()
 	_live.clear()
 	_rows.clear()
 	_keys.clear()
@@ -79,6 +88,22 @@ func mount(host: GraphNode, p_node_id: String, p_def: FxNodeDef, p_data: Diction
 	_layer_syncs.clear()
 	_axis_gates.clear()
 	_build_all()
+
+
+## 控件由 host 拥有；这里断开 helper → 同步闭包 → helper 的回持。
+## 保留控件正在退出时可能读取的数据，释放最后一个 helper 引用后自然回收。
+func dispose() -> void:
+	if is_instance_valid(_bind_timer):
+		_bind_timer.stop()
+	_rows.clear()
+	_layer_syncs.clear()
+	_axis_gates.clear()
+	_keys.clear()
+	_layer_keys.clear()
+	_lock_buttons.clear()
+	_group_rows.clear()
+	_group_buttons.clear()
+	placed_rows.clear()
 
 
 func _build_all() -> void:
@@ -90,8 +115,11 @@ func _build_all() -> void:
 		# 美工第一眼分不清「这个位置是节点的还是图层的」。标题行只做视觉分区，
 		# **不动布局与端口**：往行里塞容器会改端口坐标，进而让连线画歪。
 		var group := String(param.get("group", ""))
-		if not group.is_empty() and group != last_group:
-			_build_group_header(group)
+		if group != last_group:
+			_current_group = ""
+			if not group.is_empty():
+				_build_group_header(group)
+			_current_group = group
 			last_group = group
 		var kind := String(param.get("kind", "float"))
 		if kind == "layers":
@@ -104,15 +132,36 @@ func _build_all() -> void:
 ## 参数组标题：一行小字，左侧一条竖线暗示「下面这些属于它」。
 func _build_group_header(title_text: String) -> void:
 	var row := _new_row()
-	row.custom_minimum_size = Vector2(0, 18)
-	var label := Label.new()
-	label.text = "▸ " + title_text
-	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	label.add_theme_font_size_override("font_size", 10)
-	label.add_theme_color_override("font_color", FxUiKit.MUTED)
-	label.tooltip_text = "这一组参数属于「%s」，不是节点本身的参数。" % title_text
-	row.add_child(label)
+	row.custom_minimum_size.y = 26
+	if _fold_groups:
+		if not _group_closed.has(title_text):
+			_group_closed[title_text] = "3D" in title_text or "变换" in title_text or "高级" in title_text or "相机" in title_text
+		var button := Button.new()
+		button.flat = true
+		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.text = ("▸ " if _group_closed[title_text] else "▾ ") + title_text
+		button.pressed.connect(_toggle_group.bind(title_text))
+		_group_buttons[title_text] = button
+		row.add_child(button)
+	else:
+		row.add_child(FxUiKit.label(title_text, 11))
 	_place_row(row)
+
+func _toggle_group(group: String) -> void:
+	_group_closed[group] = not bool(_group_closed.get(group, false))
+	var closed := bool(_group_closed[group])
+	if _group_buttons.has(group):
+		_group_buttons[group].text = ("▸ " if closed else "▾ ") + group
+	for row in _group_rows.get(group, []):
+		if is_instance_valid(row):
+			row.visible = not closed
+
+static func color_for_kind(kind: String) -> Color:
+	var types := {"float": "number", "int": "int", "angle": "number", "range": "number",
+		"vec2": "vec2", "vec3": "vec3", "color": "color", "bool": "bool", "layers": "layer",
+		"string": "string", "text": "string", "path": "string", "file": "string", "enum": "string"}
+	return FxGraphFacade.access().port_color_of(types.get(kind, "any"))
 
 
 ## 声明了 display_fallback 的参数：把「0 = 跟随文档」翻译成当前实际值给控件显示。
@@ -166,13 +215,21 @@ func _build_param_row(param: Dictionary) -> void:
 		row.add_child(_make_aspect_lock())
 	if _can_key(kind):
 		row.add_child(_make_key_button(pid))
-	_rows.append({"pid": pid, "sync": sync, "row": row})
+	_rows.append({"pid": pid, "sync": sync, "row": row, "group": _current_group,
+		"search": (pid + " " + str(param.get("label", ""))).to_lower()})
 	_place_row(row, _port_specs.get(pid, {}))
 	_refresh_keys()
 
 
 ## 任何参数都能打关键帧：数值插值，文本/资源路径按 step 切换。
 ## 只有 layers 是复合参数（它由每层自己的 ◆ 负责）。
+func set_filter(query: String) -> void:
+	var text := query.strip_edges().to_lower()
+	for entry in _rows:
+		var group := str(entry.get("group", ""))
+		var matched := text.is_empty() or text in str(entry.get("search", "")) or text in group.to_lower()
+		entry.row.visible = matched and (not text.is_empty() or not _fold_groups or not bool(_group_closed.get(group, false)))
+
 func _can_key(kind: String) -> bool:
 	return kind != "layers"
 
@@ -183,8 +240,9 @@ func _make_label(param: Dictionary) -> Label:
 	label.custom_minimum_size = Vector2(LABEL_W, ROW_H)
 	label.clip_text = true
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.add_theme_font_size_override("font_size", 12)
-	label.add_theme_color_override("font_color", FxUiKit.TEXT_STRONG)
+	label.add_theme_font_size_override("font_size", 13)
+	label.add_theme_color_override("font_color", color_for_kind(str(param.get("kind", "float"))))
+	label.tooltip_text = label.text
 	if _bound.has(String(param.get("id", ""))):
 		# 被连线驱动的参数：值来自上游，标签上加个标记，免得用户以为是文档里的值。
 		label.text = "⇠ " + label.text
@@ -284,6 +342,11 @@ func _place_row(row: Control, port: Dictionary = {}) -> void:
 	if _host == null:
 		return
 	_host.add_child(row)
+	if _fold_groups and not _current_group.is_empty():
+		var rows: Array = _group_rows.get(_current_group, [])
+		rows.append(row)
+		_group_rows[_current_group] = rows
+		row.visible = not bool(_group_closed.get(_current_group, false))
 	placed_rows.append({"row": row, "port_id": String(port.get("id", ""))})
 	if _attach.is_valid():
 		_attach.call(row, port)
@@ -545,10 +608,6 @@ func set_time(value: float) -> void:
 	if absf(value - time) < 0.00001:
 		return
 	time = value
-	if _host != null and _host.is_inside_tree():
-		var focus := _host.get_viewport().gui_get_focus_owner()
-		if focus != null and _host.is_ancestor_of(focus) and focus is LineEdit:
-			return
 	refresh_time_dependent()
 	_refresh_keys_time()
 
@@ -561,7 +620,16 @@ func set_time(value: float) -> void:
 ## 指针甩出去几帧，画面才跟一格，看起来就是「拖进度条根本没用」。
 ## 静态参数与时间无关，重设它们只是把同一件事重复几百遍。
 func refresh_time_dependent() -> void:
+	var focused_line_edit: Control = null
+	if _host != null and _host.is_inside_tree():
+		var focus_owner := _host.get_viewport().gui_get_focus_owner()
+		if focus_owner is LineEdit and _host.is_ancestor_of(focus_owner):
+			focused_line_edit = focus_owner
 	for row in _rows:
+		var row_control: Variant = row.get("row")
+		if focused_line_edit != null and row_control is Control \
+				and (row_control as Control).is_ancestor_of(focused_line_edit):
+			continue
 		var pid := String(row.get("pid", ""))
 		if not _time_dependent(pid):
 			continue

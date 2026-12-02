@@ -18,6 +18,7 @@ var out_dir := "user://graph_test"
 
 
 func _initialize() -> void:
+	root.size = Vector2i(1440, 900)
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	print("== P2 编辑器冒烟测试（插件化工作台） ==")
 	var packed: PackedScene = load("res://scenes/main.tscn")
@@ -46,6 +47,10 @@ func _bind() -> bool:
 func _run() -> void:
 	for i in range(6):
 		await process_frame
+	# 无头驱动的物理窗口固定64px；显式提供被测UI的逻辑视口。
+	root.content_scale_size = Vector2i(1440, 900)
+	root.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+	await process_frame
 	if not _bind():
 		_quit(1)
 		return
@@ -60,6 +65,8 @@ func _run() -> void:
 		await process_frame
 	_check(preview.preview_rect.texture != null, "启动即渲染出输出预览")
 	var blur_view: FxGraphNodeView = editor.node_views.get("blur")
+	_check(blur_view != null and blur_view.collapsed and blur_view.params_ui == null, "节点默认真实折叠")
+	_edit_form("blur")
 	_check(blur_view != null and blur_view.params_ui != null, "节点自带参数编辑器")
 	if blur_view != null and blur_view.params_ui != null:
 		# 参数行数 = 节点自己的参数 + 横切参数组注入的（图层变换 / 3D）。
@@ -118,12 +125,21 @@ func _run() -> void:
 		_quit(1)
 
 
+func _edit_form(id: String) -> FxNodeParams:
+	var view: FxGraphNodeView = editor.node_views.get(id)
+	if view == null:
+		return null
+	editor.call("_queue_port_refresh")
+	view.set_collapsed(false)
+	editor._select(id)
+	return view.params_ui
+
 func _test_keyframe() -> void:
 	editor._select("blur")
 	var radius_row := timeline.find_track("blur", "radius")
 	_check(radius_row >= 0, "底部轨道显示 blur.radius")
 	_check((timeline.get("_rows") as Array).size() >= 2, "轨道按节点分组（组头 + 轨道行）")
-	var panel := editor.param_panel
+	var panel := _edit_form("blur")
 	var blur := FxGraphDoc.node(store.doc, "blur")
 	var before: Array = (blur["params"]["radius"]["track"] as Array).duplicate(true)
 	# 当前时间 0，删掉 0 帧 → 2 帧；再加回来 → 3 帧。
@@ -174,7 +190,7 @@ func _test_timeline_scope() -> void:
 
 func _test_layers() -> void:
 	editor._select("out")
-	var panel := editor.param_panel
+	var panel := _edit_form("out")
 	var out_node := FxGraphDoc.node(store.doc, "out")
 	panel._add_layer()
 	for i in range(4):
@@ -188,12 +204,13 @@ func _test_layers() -> void:
 		if String((p as Dictionary).get("id", "")) == "layer_3":
 			has_layer3 = true
 	_check(has_layer3, "动态生成 layer_3 端口")
+	_edit_form("out")
 	var view: FxGraphNodeView = editor.node_views.get("out")
 	_check(view != null and view.left_slots.size() >= 8,
 		"输出节点视图含背景 / 4 个图层 / 3 个参数插槽（实际 %d）" % (view.left_slots.size() if view else -1))
 	_check(view != null and view.input_port_index("layer_3") >= 0, "图层端口是普通输入插槽")
 	_check(view != null and view.input_port_index("canvas_width") >= 0, "画布宽也能连线")
-	panel = editor.param_panel
+	panel = _edit_form("out")
 	panel._delete_layer(3)
 	for i in range(4):
 		await process_frame
@@ -267,7 +284,7 @@ func _test_connect_and_save() -> void:
 	var tint_view: FxGraphNodeView = editor.node_views.get("tint")
 	# 重新添加一层，把 tint 连到 layer_2。
 	editor._select("out")
-	editor.param_panel._add_layer()
+	_edit_form("out")._add_layer()
 	for i in range(4):
 		await process_frame
 	out_view = editor.node_views.get("out")
@@ -280,7 +297,7 @@ func _test_connect_and_save() -> void:
 	await process_frame
 	_check((store.doc.get("edges", []) as Array).size() == edges_before + 1, "连线写入文档")
 	# 图层换序后，端口 id 应跟着图层走，而不是跟着下标走。
-	editor.param_panel._move_layer(3, -1)
+	_edit_form("out")._move_layer(3, -1)
 	for i in range(3):
 		await process_frame
 	var still_connected := false
@@ -332,7 +349,7 @@ func _test_space_and_undo() -> void:
 	var space := InputEventKey.new()
 	space.keycode = KEY_SPACE
 	space.pressed = true
-	shell._input(space)
+	shell._unhandled_key_input(space)
 	await process_frame
 	_check(shell.render.playing, "空格开始播放")
 	var time_before := store.current_time
@@ -347,7 +364,7 @@ func _test_space_and_undo() -> void:
 	var space2 := InputEventKey.new()
 	space2.keycode = KEY_SPACE
 	space2.pressed = true
-	shell._input(space2)
+	shell._unhandled_key_input(space2)
 	_check(not shell.render.playing, "再次空格暂停")
 
 	var blur := FxGraphDoc.node(store.doc, "blur")
@@ -466,6 +483,7 @@ func _test_color_keyframes() -> void:
 	var view := FxGraphNodeView.new()
 	view.setup("s", FxCatalog.def("image.solid"), FxGraphDoc.node(doc, "s"), store2, Callable())
 	root.add_child(view)
+	view.set_collapsed(false)
 	await process_frame
 	var ui: FxNodeParams = view.params_ui
 	ui.set_time(0.0)
@@ -506,6 +524,7 @@ func _test_bound_param_display() -> void:
 	var view := FxGraphNodeView.new()
 	view.setup("blur", FxCatalog.def("image.blur"), FxGraphDoc.node(doc, "blur"), store2, Callable())
 	root.add_child(view)
+	view.set_collapsed(false)
 	await process_frame
 	var ui: FxNodeParams = view.params_ui
 	_check(ui._bound.has("radius"), "连线后该参数行被标记为驱动")
@@ -524,6 +543,7 @@ func _test_bound_param_display() -> void:
 	var fresh := FxGraphNodeView.new()
 	fresh.setup("blur", FxCatalog.def("image.blur"), FxGraphDoc.node(store2.doc, "blur"), store2, Callable())
 	root.add_child(fresh)
+	fresh.set_collapsed(false)
 	await process_frame
 	_check(fresh.params_ui != null and not fresh.params_ui._bound.has("radius"),
 		"断开连线后参数不再被驱动")
@@ -561,6 +581,7 @@ func _test_aspect_lock() -> void:
 	var view := FxGraphNodeView.new()
 	view.setup("out", FxCatalog.def("output.final"), FxGraphDoc.node(doc, "out"), store2, Callable())
 	root.add_child(view)
+	view.set_collapsed(false)
 	await process_frame
 	var ui: FxNodeParams = view.params_ui
 	var locks := 0
@@ -1188,11 +1209,12 @@ func _test_tabs_and_menus() -> void:
 	dialog._input(release)
 	_check(not dialog.dragging(), "松开鼠标结束拖拽")
 
+	var resize_before := dialog.panel_size()
 	dialog._begin_drag("resize", Vector2(300, 300))
 	var grow := InputEventMouseMotion.new()
 	grow.position = Vector2(420, 400)
 	dialog._input(grow)
-	_check(dialog.panel_size().x > 700.0, "拖右下角抓手把面板拉大（宽 %.0f）" % dialog.panel_size().x)
+	_check(is_equal_approx(dialog.panel_size().x, resize_before.x + 120.0), "拖右下角抓手按输入位移把面板拉大（宽 %.0f）" % dialog.panel_size().x)
 
 	dialog.resize_panel(Vector2(1, 1))
 	await process_frame

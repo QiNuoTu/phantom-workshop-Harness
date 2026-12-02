@@ -2,7 +2,7 @@
 	"id": "core.recipe",
 	"name": "特效配方",
 	"version": "0.1.2",
-	"contract": ">=0.1.12 <0.2.0",
+	"contract": ">=0.2.0 <0.3.0",
 	"description": "用参数化配方生成火焰、能量环、冲击波等特效",
 	"script": "plugin.gd",
 	"inject": [

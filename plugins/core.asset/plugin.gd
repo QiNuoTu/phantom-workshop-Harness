@@ -24,3 +24,7 @@ func status_fragments() -> Array[Dictionary]:
 		"handler": FxAssetStatus.fragment,
 		"diagnostic": FxAssetStatus.diagnostic,
 	}]
+
+
+func deactivate() -> void:
+	FxTextureLibrary.clear()

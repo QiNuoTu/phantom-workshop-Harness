@@ -1,8 +1,8 @@
 {
 	"id": "pixels.native",
 	"name": "原生像素内核",
-	"version": "0.2.0",
-	"contract": ">=0.1.12 <0.2.0",
+	"version": "0.2.1",
+	"contract": ">=0.2.0 <0.3.0",
 	"description": "五个算子族的逐像素循环用 C++ 跑；库缺失或停用时自动回落 GDScript",
 	"script": "plugin.gd",
 	"icon": "⬢",

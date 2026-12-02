@@ -126,3 +126,14 @@ plugins/fx.post-native/fx_post.gdextension.uid
 plugins/*/native/*.template_release.x86_64.dll
 plugins/*/native/*.template_release.x86_64.exp
 plugins/*/native/*.template_release.x86_64.lib
+
+# 独立pixelfx原生支持：源码与模板入库，库与生成描述跟构建产物走。
+plugins/fx.pixelfx-native/native/
+plugins/fx.pixelfx-native/build/
+plugins/fx.pixelfx-native/fx_pixelfx.gdextension
+plugins/fx.pixelfx-native/fx_pixelfx.gdextension.uid
+
+# 独立精确轮廓原生族：源码与构建脚本随插件，库、描述和中间产物由构建生成。
+plugins/fx.contour-native/native/
+plugins/fx.contour-native/build/
+plugins/fx.contour-native/fx_contour.gdextension

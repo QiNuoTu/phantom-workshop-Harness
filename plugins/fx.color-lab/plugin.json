@@ -1,0 +1,19 @@
+{
+	"id": "fx.color-lab",
+	"name": "配色实验室",
+	"version": "0.1.0",
+	"contract": ">=0.2.0 <0.3.0",
+	"description": "按色彩关系生成可视色板，复制色值并可撤销地应用到所选节点颜色参数。",
+	"script": "plugin.gd",
+	"icon": "◉",
+	"color": "#4cc2ff",
+	"category": "工作流插件",
+	"inject": [
+		"core.shell",
+		"kernel.graph",
+		"graph.facade"
+	],
+	"provide": {
+		"plugin.fx.color-lab": "1.0"
+	}
+}

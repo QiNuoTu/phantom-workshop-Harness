@@ -20,6 +20,7 @@ const CACHE_LIMIT := 24
 ## 原生原语：`plugins/fx.text-native` 提供 FxTextBlit。缺席时为 false（走脚本回落）。
 const NATIVE_CLASS := &"FxTextBlit"
 
+static var _raster_mutex := Mutex.new()
 static var _cache: Dictionary = {}
 static var _order: Array[String] = []
 static var _native_checked: bool = false
@@ -35,14 +36,25 @@ static func rasterize(font_path: String, text: String, font_size: int, color: Co
 		align: String = "center", offset: Vector2 = Vector2.ZERO, line_spacing: float = 1.1,
 		outline: int = 0, outline_color: Color = Color.BLACK, canvas: Vector2i = Vector2i(128, 128),
 		alpha: float = 1.0, box_width: int = 0) -> Image:
+	_raster_mutex.lock()
+	var image := _rasterize_locked(font_path, text, font_size, color, align, offset, line_spacing,
+		outline, outline_color, canvas, alpha, box_width)
+	_raster_mutex.unlock()
+	return image
+
+
+static func _rasterize_locked(font_path: String, text: String, font_size: int, color: Color,
+		align: String = "center", offset: Vector2 = Vector2.ZERO, line_spacing: float = 1.1,
+		outline: int = 0, outline_color: Color = Color.BLACK, canvas: Vector2i = Vector2i(128, 128),
+		alpha: float = 1.0, box_width: int = 0) -> Image:
 	var size := clampi(font_size, 4, 256)
-	var key := "%s|%s|%d|%s|%s|%s|%.3f|%d|%s|%dx%d|%.3f|%d" % [
-		font_path, text, size, color.to_html(), align, str(offset), line_spacing,
-		outline, outline_color.to_html(), canvas.x, canvas.y, alpha, box_width,
-	]
+	var resolved := FxFontLibrary.resolve_path(font_path)
+	# 按真实参数编码，不以小数格式化截断alpha/行距造成静默碰撞。
+	var key := var_to_bytes([resolved, text, size, color, align, offset, line_spacing, outline,
+		outline_color, canvas, alpha, box_width, FxFontLibrary.revision(), force_script]).hex_encode()
 	if _cache.has(key):
 		return _cache[key] as Image
-	var image := _build(font_path, text, size, color, align, offset, line_spacing,
+	var image := _build(resolved, text, size, color, align, offset, line_spacing,
 		outline, outline_color, canvas, alpha, box_width)
 	_cache[key] = image
 	_order.append(key)
@@ -53,13 +65,31 @@ static func rasterize(font_path: String, text: String, font_size: int, color: Co
 
 
 ## 清空进程级缓存。测试量「首帧真实成本」时必须先清，否则量到的是命中。
-static func reset_cache() -> void:
+static func reset_cache(clear_fonts: bool = false) -> void:
+	_raster_mutex.lock()
 	_cache.clear()
 	_order.clear()
+	if clear_fonts:
+		FxFontLibrary.clear()
+	_raster_mutex.unlock()
+
+
+static func cache_size() -> int:
+	_raster_mutex.lock()
+	var count := _cache.size()
+	_raster_mutex.unlock()
+	return count
 
 
 ## 原生原语在不在。结果缓存：ClassDB 查询比一次字形合成便宜，但也不必每帧问。
 static func native_available() -> bool:
+	_raster_mutex.lock()
+	var available := _native_available_locked()
+	_raster_mutex.unlock()
+	return available
+
+
+static func _native_available_locked() -> bool:
 	if force_script:
 		return false
 	if not _native_checked:
@@ -181,7 +211,7 @@ static func _compose(placements: Array[Dictionary], canvas: Vector2i, color: Col
 		outline: int, outline_color: Color, alpha: float) -> Image:
 	if placements.is_empty():
 		return FxImageUtil.new_canvas(canvas)
-	if native_available():
+	if _native_available_locked():
 		var atlases: Array = []
 		var flags := PackedInt32Array()
 		var index_of: Dictionary = {}

@@ -2,7 +2,7 @@
 	"id": "core.camera",
 	"name": "3D 摄像机",
 	"version": "0.1.10",
-	"contract": ">=0.1.12 <0.2.0",
+	"contract": ">=0.2.0 <0.3.0",
 	"description": "自由机位与环绕机位、3D 舞台（按每层的 Z 与倾角做透视合成）—— 让所有画面功能都能进 3D 空间",
 	"icon": "▤",
 	"color": "#ffd166",

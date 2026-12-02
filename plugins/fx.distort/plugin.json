@@ -2,7 +2,7 @@
 	"id": "fx.distort",
 	"name": "几何扭曲",
 	"version": "0.3.1",
-	"contract": ">=0.1.12 <0.2.0",
+	"contract": ">=0.2.0 <0.3.0",
 	"description": "波浪、漩涡、像素化、镜像与涟漪",
 	"script": "plugin.gd",
 	"icon": "◒",

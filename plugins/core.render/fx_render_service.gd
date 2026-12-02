@@ -216,7 +216,11 @@ var _draft_report: Dictionary = {}
 var _draft_submits: int = 0
 
 
+var _shutdown_started := false
+
+
 func setup(p_store: FxDocumentStore) -> void:
+	_shutdown_started = false
 	store = p_store
 	# 服务重建（插件被停用后又启用）时把「收尾」标记复位：
 	# 否则新实例会以为引擎正在退出，GPU 桥永远走回落，画面一直不对。
@@ -2100,6 +2104,19 @@ func _submit(frame_index: int = -1, purpose: String = "live") -> void:
 
 ## 退出前停线程：不等它结束就释放会崩在 C++ 里。
 func _exit_tree() -> void:
+	_shutdown()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		_shutdown()
+
+
+## setup 可在入树前创建 worker；未入树即 free 也必须停止并 join。
+func _shutdown() -> void:
+	if _shutdown_started:
+		return
+	_shutdown_started = true
 	# **先宣告收尾**：GPU / 着色器桥从这一刻起立刻回落，不再等主线程。
 	# 预渲染的帧因此能很快算完、线程停得掉 ——
 	# 否则就是「每个 GPU 节点等满 1.5–2 秒」，整帧算不完，进程挂着不退。

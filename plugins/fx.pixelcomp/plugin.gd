@@ -61,13 +61,7 @@ static func _open(ctx: Dictionary) -> void:
 	var shell = ctx.get("shell")
 	if shell == null:
 		return
-	var areas: Variant = shell.get("dock_areas")
-	if areas is Dictionary:
-		var dock = (areas as Dictionary).get("right")
-		if dock != null:
-			dock.show_panel("fx.pixelcomp.stage")
-			return
-	shell.status("合成台在右侧面板条里（可能需要先打开右侧区域）。")
+	shell.open_panel("fx.pixelcomp.stage")
 
 
 static func _badge(_stats: Dictionary) -> Dictionary:

@@ -47,8 +47,8 @@ var store: FxDocumentStore = null
 var apply_edit: Callable = Callable()
 var _fiber: FxFiber = null
 
-## 折叠只作用于**下方那块预览图**：参数与端口行一律不动，
-## 因此收起不会改变插槽数量，GraphEdit 的端口缓存不会失效（那是越界报错的来源）。
+## 折叠态只构建结构端口与已连接的参数端口；展开态使用共享参数表单。
+## 切换时清理原生插槽并由编辑器重连，连接始终按端口 id 恢复。
 ## 默认由编辑器根据设置指定；这里给 true，避免 setup() 到 set_collapsed() 之间闪一下预览。
 var collapsed: bool = true
 var collapse_changed: Callable = Callable()
@@ -80,37 +80,49 @@ func setup(p_node_id: String, p_def: FxNodeDef, p_node_data: Dictionary,
 	resize_request.connect(_on_resize_request)
 
 
-## 节点卡片的"身份色"：标题栏左侧 3px 竖条，按分类取色。
-## 一眼能分出"这是生成器 / 调色 / 蒙版"，比读标题快；
-## 同分类必然是同一颜色，因此颜色本身也成了导航线索。
 func _apply_node_chrome() -> void:
 	if def == null:
 		return
-	var hue := float(absi(String(def.category).hash()) % 360) / 360.0
-	var tint := Color.from_hsv(hue, 0.42, 0.78)
+	var primary := "any"
+	var ports := FxGraphFacade.access().catalog_ports(def, node_data.get("params", {}))
+	for port in ports.get("outputs", []):
+		if str(port.get("type", "")) != "exec":
+			primary = str(port.get("type", "any"))
+			break
+	var tint := FxGraphFacade.access().port_color_of(primary)
+	var body := FxUiKit.solid_panel_style(FxUiKit.PANEL, FxUiKit.BORDER_SOFT, 7)
+	body.content_margin_left = 8
+	body.content_margin_right = 8
+	body.content_margin_top = 5
+	body.content_margin_bottom = 5
+	add_theme_stylebox_override("panel", body)
+	add_theme_stylebox_override("panel_selected", FxUiKit.solid_panel_style(FxUiKit.PANEL_ALT, FxUiKit.ACCENT, 7))
 	var bar := StyleBoxFlat.new()
 	bar.bg_color = FxUiKit.PANEL_ALT
 	bar.border_color = tint
 	bar.border_width_left = 3
-	bar.border_width_bottom = 1
-	bar.corner_radius_top_left = 3
-	bar.corner_radius_top_right = 3
-	bar.content_margin_left = 8.0
-	bar.content_margin_right = 6.0
-	bar.content_margin_top = 3.0
-	bar.content_margin_bottom = 3.0
-	bar.anti_aliasing = false
+	bar.corner_radius_top_left = 6
+	bar.corner_radius_top_right = 6
+	bar.content_margin_left = 10.0
+	bar.content_margin_right = 8.0
+	bar.content_margin_top = 5.0
+	bar.content_margin_bottom = 5.0
 	add_theme_stylebox_override("titlebar", bar)
 	var selected := bar.duplicate() as StyleBoxFlat
-	selected.bg_color = FxUiKit.PANEL_ALT.lightened(0.06)
+	selected.bg_color = FxUiKit.current.selected
+	selected.border_color = FxUiKit.ACCENT
 	selected.border_width_left = 3
-	selected.border_color = tint
 	add_theme_stylebox_override("titlebar_selected", selected)
 	add_theme_color_override("title_color", FxUiKit.TEXT_STRONG)
-	add_theme_color_override("title_color_selected", Color.WHITE)
+	add_theme_color_override("title_color_selected", FxUiKit.TEXT_STRONG)
 
 
 func _rebuild() -> void:
+	_dispose_time_fiber()
+	clear_all_slots()
+	_body_rows.clear()
+	_collapse_button = null
+	_summary_label = null
 	for child in get_children():
 		remove_child(child)
 		child.free()
@@ -125,6 +137,8 @@ func _rebuild() -> void:
 	_bake_state = -1
 	_bake_frame = -2
 	_bake_shown = -2
+	if params_ui != null:
+		params_ui.dispose()
 	params_ui = null
 	_expanded_size = Vector2.ZERO
 
@@ -158,17 +172,27 @@ func _rebuild() -> void:
 	var param_ids: Dictionary = {}
 	for prm in def.params:
 		param_ids[String((prm as Dictionary).get("id", ""))] = true
-	for p in data_inputs:
-		var in_id := String((p as Dictionary).get("id", ""))
-		# 图层端口（layer_<id>）由 FxNodeParams 画在对应图层的参数行上，
-		# 这样「图层名 + 混合 + 透明度 + 位移 + 端口」是同一行。
-		if param_ids.has(in_id) or in_id.begins_with("layer_"):
-			param_ports[in_id] = p
-			continue
-		_add_row(p, {})
-	_add_params(param_ports)
-	for p in data_outputs:
-		_add_row({}, p)
+	if collapsed:
+		var compact_inputs: Array = []
+		for port in data_inputs:
+			var id := str(port.get("id", ""))
+			if not param_ids.has(id) or (store != null and not FxGraphFacade.access().doc_edge_into(store.doc, node_id, id).is_empty()):
+				compact_inputs.append(port)
+		for id in _bound_params(param_ports):
+			compact_inputs.append(param_ports[id])
+		for index in maxi(compact_inputs.size(), data_outputs.size()):
+			_add_row(compact_inputs[index] if index < compact_inputs.size() else {},
+				data_outputs[index] if index < data_outputs.size() else {})
+	else:
+		for port in data_inputs:
+			var id := str(port.get("id", ""))
+			if param_ids.has(id) or id.begins_with("layer_"):
+				param_ports[id] = port
+			else:
+				_add_row(port, {})
+		_add_params(param_ports)
+		for port in data_outputs:
+			_add_row({}, port)
 	if _has_image_output(data_outputs):
 		_add_preview_row()
 	else:
@@ -258,10 +282,27 @@ func _create_time_fiber() -> void:
 	_fiber = store.use(fiber_component, {}, null)
 
 
-func _exit_tree() -> void:
+func _dispose_time_fiber() -> void:
 	if _fiber != null and is_instance_valid(_fiber):
 		_fiber.dispose()
 		_fiber = null
+
+
+func _enter_tree() -> void:
+	if params_ui != null and _fiber == null:
+		_create_time_fiber()
+
+
+func _exit_tree() -> void:
+	_dispose_time_fiber()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		_dispose_time_fiber()
+		if params_ui != null:
+			params_ui.dispose()
+			params_ui = null
 
 
 func _add_row(in_port: Dictionary, out_port: Dictionary) -> void:
@@ -460,9 +501,6 @@ func bake_frame() -> int:
 ## 收起的只是「没接线的参数行 + 预览」；已接线的参数行与全部端口行留在原处，
 ## 所以节点变矮了，连线也不会错位。
 func _add_collapse_row() -> void:
-	# 只有带预览的节点才需要这个三角；纯数值节点本来就没有可收的东西。
-	if _preview == null:
-		return
 	_summary_label = Label.new()
 	_summary_label.text = ""
 	_summary_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -494,16 +532,22 @@ func _add_collapse_row() -> void:
 
 
 func _toggle_collapse() -> void:
-	collapsed = not collapsed
-	_apply_collapse(true)
+	var target := not collapsed
+	_collapse_button.disabled = true
+	set_collapsed.call_deferred(target)
 	if collapse_changed.is_valid():
-		collapse_changed.call(node_id, collapsed)
+		collapse_changed.call(node_id, target)
 
 
 ## 外部（编辑器重建时）设置折叠状态：不动尺寸，调用方随后会按记录恢复尺寸。
 func set_collapsed(value: bool) -> void:
+	if value == collapsed:
+		return
+	var expanded := size if value else _expanded_size
 	collapsed = value
-	_apply_collapse(false)
+	_rebuild()
+	_expanded_size = expanded
+	_apply_collapse(true)
 
 
 ## 重建后按「内容最小尺寸」把收起的节点压矮（不改用户拖过的尺寸记录）。
@@ -532,9 +576,9 @@ func _apply_collapse(refit: bool = true) -> void:
 	if _preview != null:
 		_preview.visible = not collapsed
 	if is_instance_valid(_summary_label):
-		_summary_label.text = "预览已收起" if collapsed else ""
+		_summary_label.text = "%d 项属性 · 在属性面板编辑" % def.params.size() if collapsed else ""
 	_collapse_button.text = "▶" if collapsed else "▼"
-	_collapse_button.tooltip_text = "展开预览" if collapsed else "收起预览"
+	_collapse_button.tooltip_text = "展开参数与预览" if collapsed else "折叠参数与预览"
 	if refit:
 		_refit_size.call_deferred()
 

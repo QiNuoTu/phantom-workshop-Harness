@@ -38,10 +38,4 @@ static func _open(ctx: Dictionary) -> void:
 	if shell == null:
 		return
 	# 面板在右侧停靠区；把它切到当前标签即可（不抢焦点、不改布局）。
-	var areas: Variant = shell.get("dock_areas")
-	if areas is Dictionary:
-		var dock = (areas as Dictionary).get("right")
-		if dock != null:
-			dock.show_panel("fx.gallery")
-			return
-	shell.status("效果库在右侧面板条里（可能需要先打开右侧区域）。")
+	shell.open_panel("fx.gallery")

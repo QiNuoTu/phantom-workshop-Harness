@@ -1,6 +1,6 @@
 extends SceneTree
 ## 开发期截图工具：加载插件化外壳，渲染几帧后把视口存成 PNG。
-## 运行（不要加 --headless，需要真实渲染）：
+## 使用 godot_run_project 启动真实渲染；也可在 Godot 开发命令行运行：
 ##   godot --path . --script res://tests/capture_ui.gd --resolution 1440x900
 
 func _initialize() -> void:
@@ -15,10 +15,15 @@ func _initialize() -> void:
 
 
 func _capture(shell: Control) -> void:
-	for i in range(8):
+	var ready_at := Time.get_ticks_msec()
+	while shell.service("workspace") == null or shell.service("document") == null or shell.get("store").doc.is_empty():
+		if Time.get_ticks_msec() - ready_at > 30000:
+			push_error("工作台启动超时")
+			_quit(1)
+			return
 		await process_frame
 	# 截图固定从「官方默认」开始：皮肤选择是持久化的，别让上次实验影响基线。
-	shell.call("apply_skin", "default")
+	shell.call("apply_skin", "studio")
 	for i in range(4):
 		await process_frame
 	var graph: Control = shell.call("panel", "editor.graph")
@@ -28,7 +33,7 @@ func _capture(shell: Control) -> void:
 		return
 	_save("user://graph_test/ui.png")
 
-	# 预览折叠：只收起预览框，参数行与端口保持原位。
+	# 预览折叠：紧凑状态只保留必要端口，不修改文档内容。
 	var out_view = graph.get("node_views").get("out")
 	if out_view != null:
 		out_view.call("_toggle_collapse")
@@ -65,43 +70,16 @@ func _capture(shell: Control) -> void:
 	_save("user://graph_test/ui_help.png")
 	shell.call("close_window", "editor.help.window")
 
-	# 皮肤切换：整套视觉由插件贡献，重建 UI 后所有面板取新颜色 token。
-	shell.call("_apply_skin", "light", true)
-	for i in range(6):
-		await process_frame
-	_save("user://graph_test/ui_skin_light.png")
-
-	# 停靠区折叠：只留细条，面板实例不销毁。
-	shell.call("_handle_layout_action", "layout.collapse_all")
-	for i in range(4):
-		await process_frame
-	_save("user://graph_test/ui_collapsed.png")
-	shell.call("_apply_skin", "default", true)
-	shell.call("_handle_layout_action", "layout.expand_all")
-	for i in range(4):
-		await process_frame
-
-	# 移植的皮肤管理器窗口 + 深海女仆工坊皮肤。
-	shell.call("open_window", "skin.manager.window")
-	for i in range(5):
-		await process_frame
-	_save("user://graph_test/ui_skin_manager.png")
-	shell.call("close_window", "skin.manager.window")
-
-	shell.call("apply_skin", "maid-atelier")
-	for i in range(6):
-		await process_frame
-	_save("user://graph_test/ui_maid_atelier.png")
-
-	# 皮肤管理器里的效果预览图（preview.webp 来自外部贴图包）。
-	shell.call("open_window", "skin.manager.window")
-	for i in range(5):
-		await process_frame
-	_save("user://graph_test/ui_skin_preview.png")
-	shell.call("close_window", "skin.manager.window")
-	shell.call("apply_skin", "default")
-	for i in range(4):
-		await process_frame
+	var workspace = shell.service("workspace")
+	workspace.persistence_path = "user://capture-workspaces.json"
+	for mode in ["pixel", "standard", "film", "professional", "layer"]:
+		workspace.set_mode(mode)
+		workspace.reset_current()
+		for i in range(6):
+			await process_frame
+		_save("user://graph_test/ui_" + mode + ".png")
+	workspace.set_mode("standard")
+	workspace.reset_current()
 
 	# 声明式配置：设置中心的表单由插件贡献的条目生成。
 	shell.call("open_window", "settings.window")
@@ -136,7 +114,7 @@ func _capture(shell: Control) -> void:
 		hub.call("present_at", Rect2(Vector2(60, 50), Vector2(1060, 700)))
 		var content: Control = hub.get("content")
 		if content != null and content.has_method("select"):
-			content.call("select", "skin.maid-atelier")
+			content.call("select", "editor.workspaces")
 	for i in range(5):
 		await process_frame
 	_save("user://graph_test/ui_plugin_hub.png")
@@ -155,22 +133,15 @@ func _capture(shell: Control) -> void:
 	for i in range(6):
 		await process_frame
 
-	# 面板分离：同一个 Control 挂进可拖动的浮动窗口。
-	var exposed: Array[Dictionary] = shell.call("exposed_panels")
-	var pick := ""
-	for entry in exposed:
-		if String(entry.get("area", "")) == "right":
-			pick = String(entry.get("id", ""))
-			break
-	if not pick.is_empty():
-		shell.call("detach_panel", pick)
-		for i in range(5):
-			await process_frame
-		_save("user://graph_test/ui_detached.png")
-		shell.call("redock_panel", pick)
+	# 浮动承载保持面板内容实例与父节点稳定。
+	workspace.move_panel("editor.inspector", "", "float")
+	for i in range(5):
+		await process_frame
+	_save("user://graph_test/ui_floating.png")
+	workspace.reset_current()
 
 	# ---- 文档标签：双击子图节点 → 顶部多一个可关闭的标签 ----
-	# 皮肤切换会重建面板，前面拿到的 panel 引用此刻已经释放，重新取一次。
+	# 重新取得当前图面板，不依赖此前的布局。
 	graph = shell.call("panel", "editor.graph") as Control
 	var child := FxGraphDoc.create("探针子图")
 	FxGraphDoc.set_canvas(child, 96, 64)
@@ -209,16 +180,13 @@ func _capture(shell: Control) -> void:
 		node_menu.hide()
 
 	# ---- 停靠标签右键（面板菜单） ----
-	var docks: Dictionary = shell.get("dock_areas")
-	var center_dock: FxDockArea = docks.get("center")
-	if center_dock != null:
-		center_dock.call("show_panel_menu", "editor.graph", Vector2(380, 96))
+	if workspace != null:
+		var placement: Dictionary = workspace.panel_info("editor.graph")
+		workspace.show_panel_menu("editor.graph", str(placement.get("group", "")))
 		for i in range(4):
 			await process_frame
 		_save("user://graph_test/ui_panel_menu.png")
-		var ctx: PopupMenu = center_dock.get("_ctx_menu")
-		if ctx != null:
-			ctx.hide()
+		workspace._menu.hide()
 
 	# ---- 帧缓存：预渲染整段 → 标尺色块变绿、状态栏显示进度 ----
 	var render_svc: Object = shell.call("service", "render")

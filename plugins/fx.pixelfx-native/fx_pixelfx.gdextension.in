@@ -1,0 +1,8 @@
+[configuration]
+entry_symbol = "fx_pixelfx_library_init"
+compatibility_minimum = "4.7"
+reloadable = false
+
+[libraries]
+windows.debug.x86_64 = "res://plugins/fx.pixelfx-native/native/fx_pixelfx.windows.template_debug.x86_64.dll"
+windows.release.x86_64 = "res://plugins/fx.pixelfx-native/native/fx_pixelfx.windows.template_release.x86_64.dll"

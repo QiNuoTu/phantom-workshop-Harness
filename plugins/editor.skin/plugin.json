@@ -1,9 +1,9 @@
 {
 	"id": "editor.skin",
 	"name": "皮肤与停靠样式",
-	"version": "0.1.0",
-	"contract": ">=0.1.12 <0.2.0",
-	"description": "内置三套皮肤与一种紧凑停靠样式",
+	"version": "1.0.0",
+	"contract": ">=0.2.0 <0.3.0",
+	"description": "Studio石墨主题、显式中西文字体与可见键盘焦点",
 	"script": "plugin.gd",
 	"inject": [
 		"core.shell",

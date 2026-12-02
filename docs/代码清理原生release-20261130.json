@@ -1,0 +1,48 @@
+{
+  "date": "2026-11-30",
+  "scope": "Godot 4.7.2 Windows tools executable, release DLL selected temporarily; not an exported application validation",
+  "descriptor_restored": true,
+  "libraries": [
+    {
+      "status": "completed",
+      "path": "E:\\dsh\\特效大师\\phantom-workshop\\plugins\\fx.pixelfx-native\\native\\fx_pixelfx.windows.template_debug.x86_64.dll",
+      "bytes": 309248,
+      "sha256": "6cb176eb56bd102d922b94e862e6ff316137b821d3b6478a9c185a1484ec935d"
+    },
+    {
+      "status": "completed",
+      "path": "E:\\dsh\\特效大师\\phantom-workshop\\plugins\\fx.pixelfx-native\\native\\fx_pixelfx.windows.template_release.x86_64.dll",
+      "bytes": 307712,
+      "sha256": "934f8c7a56b0ff32d284f82e2e38ca3a1d76d6b5d65b2c5aecb94ef9a01140ba"
+    }
+  ],
+  "cases": [
+    {
+      "name": "test_pixelfx_native",
+      "exit_code": 0,
+      "timed_out": false,
+      "assertions": 9,
+      "passed": true,
+      "errors": [],
+      "log": ".testwork/native_release_1795979899250_test_pixelfx_native.log"
+    },
+    {
+      "name": "test_pixelfx_exact",
+      "exit_code": 0,
+      "timed_out": false,
+      "assertions": 15,
+      "passed": true,
+      "errors": [],
+      "log": ".testwork/native_release_1795979899250_test_pixelfx_exact.log"
+    },
+    {
+      "name": "test_fx_pixelfx",
+      "exit_code": 0,
+      "timed_out": false,
+      "assertions": 16,
+      "passed": true,
+      "errors": [],
+      "log": ".testwork/native_release_1795979899250_test_fx_pixelfx.log"
+    }
+  ]
+}

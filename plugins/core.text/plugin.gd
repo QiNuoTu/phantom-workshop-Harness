@@ -11,3 +11,7 @@ func ops() -> Dictionary:
 
 func param_kinds() -> Dictionary:
 	return {"font": FxFontWidget.build}
+
+
+func deactivate() -> void:
+	FxTextRaster.reset_cache(true)

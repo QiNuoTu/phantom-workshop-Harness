@@ -18,7 +18,7 @@ const KINDS := [
 	"node_file", "op", "time_op", "param_kind", "exporter",
 	"panel", "window", "command", "menu", "menu_item", "toolbar",
 	"service", "runtime_plugin", "plugin_info", "error", "root",
-	"skin", "dock_factory", "setting", "capability", "quality_policy",
+	"skin", "setting", "capability", "quality_policy",
 	"panel_feature", "locale", "graph_access", "render_backend", "node_picker",
 	"drop_handler", "status_fragment", "clock",
 ]
@@ -44,7 +44,6 @@ static var toolbar: Array[Dictionary] = []
 static var services: Dictionary = {}
 ## 视觉与停靠容器也是一等贡献：换皮肤 / 换 dock 不需要改基座。
 static var skins: Array[Dictionary] = []
-static var dock_factories: Array[Dictionary] = []
 ## 声明式配置条目（论文 Definition 74 的 config / disabled 字段）。
 ## 插件贡献「设置项」，基座只负责持久化、校验与按字段协调，不认识任何具体设置。
 static var settings: Array[Dictionary] = []
@@ -154,7 +153,6 @@ static func rebuild() -> void:
 	toolbar.clear()
 	services.clear()
 	skins.clear()
-	dock_factories.clear()
 	settings.clear()
 	capabilities.clear()
 	quality_policies.clear()
@@ -216,9 +214,6 @@ static func rebuild() -> void:
 			"skin":
 				if value is Dictionary:
 					skins.append(value)
-			"dock_factory":
-				if value is Dictionary:
-					dock_factories.append(value)
 			"setting", "capability", "quality_policy", "panel_feature", "locale", "graph_access", "render_backend", "node_picker", "drop_handler", "status_fragment", "clock":
 				if value is Dictionary:
 					match kind:

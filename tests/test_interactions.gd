@@ -19,7 +19,15 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	for i in range(6):
+	var boot_deadline := Time.get_ticks_msec() + 30000
+	while FxBoot.active() and Time.get_ticks_msec() < boot_deadline:
+		await process_frame
+	_check(not FxBoot.active(), "等待真实启动完成")
+	root.content_scale_size = Vector2i(1440, 900)
+	root.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+	shell.service("workspace").set_mode("standard")
+	shell.service("workspace").reset_current()
+	for frame in range(6):
 		await process_frame
 	if shell == null:
 		_check(false, "外壳实例化")
@@ -146,7 +154,13 @@ func _test_transport() -> void:
 	if preview == null:
 		return
 	var play_button: Variant = preview.get("_transport_play")
-	_check(play_button != null, "预览底部有播放条")
+	_check(play_button is Button and (play_button as Button).icon != null, "预览播放按钮显示图标")
+	if play_button is Button:
+		var preview: FxPreviewPanel = shell.panel("editor.preview") as FxPreviewPanel
+		preview.call("_on_playback_changed", true)
+		_check((play_button as Button).icon == preview._transport_icon("res://assets/icon-pause.svg"), "播放时显示暂停图标")
+		preview.call("_on_playback_changed", false)
+		_check((play_button as Button).icon == preview._transport_icon("res://assets/icon-play.svg"), "暂停时恢复播放图标")
 	var frame_label: Variant = preview.get("_transport_frame")
 	_check(frame_label is Label and not String((frame_label as Label).text).is_empty(),
 		"播放条显示帧号（%s）" % (String((frame_label as Label).text) if frame_label is Label else ""))
@@ -292,7 +306,7 @@ func _test_canvas_navigation() -> void:
 	ev2.pressed = true
 	ev2.position = center
 	editor._input(ev2)
-	_check(is_equal_approx(graph.scroll_offset.x, graph.scroll_offset.x), "无 Ctrl 的滚轮不被拦截")
+	_check(is_equal_approx(graph.scroll_offset.x, before + 72.0 / maxf(graph.zoom, 0.1)), "无 Ctrl 的滚轮不被横向导航拦截")
 
 
 ## 从输出口拖到空白 → 面板按 image 类型限定 → 选节点后自动连线。
@@ -360,6 +374,18 @@ func _test_tracks() -> void:
 	timeline._drag_now = Vector2(1200, 160)
 	timeline._apply_box_selection()
 	_check(timeline._selected_keys.size() >= 1, "框选命中关键帧（%d 个）" % timeline._selected_keys.size())
+	var selected_seed: String = String(timeline._selected_keys.keys()[0]) if not timeline._selected_keys.is_empty() else ""
+	timeline._selected_keys = {selected_seed: 0.0} if not selected_seed.is_empty() else {}
+	timeline._box_selection_base = timeline._selected_keys.duplicate(true)
+	timeline._box_selection_mode = "add"
+	timeline._apply_box_selection()
+	_check(not selected_seed.is_empty() and timeline._selected_keys.has(selected_seed) and timeline._selected_keys.size() >= 2, "Shift 框选保留已有关键帧并添加命中项")
+	timeline._box_selection_mode = "exclude"
+	timeline._apply_box_selection()
+	_check(timeline._selected_keys.is_empty(), "Ctrl 框选排除范围内全部关键帧")
+	var fps := maxf(1.0, float(FxGraphDoc.timeline(store.doc).get("fps", 30)))
+	var snapped := timeline._snap_time(0.101)
+	_check(absf(snapped * fps - round(snapped * fps)) < 0.0001, "时间轴吸附结果落在整数帧")
 	var keys_before := _total_keys()
 	timeline._selected_keys.clear()
 	timeline._selected_keys[timeline._sel_key(row, 0)] = 0.0
@@ -407,54 +433,27 @@ func _test_recipe_form() -> void:
 
 
 func _test_transplanted_skins() -> void:
-	var maid: Dictionary = {}
-	for entry in FxPluginHost.skin_entries():
-		if String(entry.get("id", "")) == "maid-atelier":
-			maid = entry
-	_check(not maid.is_empty(), "移植皮肤 maid-atelier 已注册")
-	_check(int(maid.get("protocol", 0)) == 2, "皮肤声明版本化选项协议 v2")
-	_check((maid.get("options", []) as Array).size() >= 7, "移植皮肤暴露完整选项集")
-	_check(FxPluginHost.is_active("editor.skin-manager"), "移植的皮肤管理器组件已激活")
-	_check(not FxRegistry.window("skin.manager.window").is_empty(), "管理器注册了浮动窗口")
-
-	shell.apply_skin("maid-atelier")
-	await process_frame
-	_check(FxUiKit.current.id == "maid-atelier", "可选中移植皮肤")
-	_check(FxUiKit.current.build_theme() is Theme, "移植皮肤能产出 Theme")
-	shell.set_skin_option("maid-atelier", "variant", "light")
-	await process_frame
-	_check(FxUiKit.BG.r > 0.7, "「陶瓷白」选项把背景切到亮色")
-	_check(shell.skin_options("maid-atelier").get("variant", "") == "light", "选项按 skinId 持久化")
-	shell.set_skin_option("maid-atelier", "show_lace", false)
-	await process_frame
-	_check(FxUiKit.current.corner_radius == 0, "关闭 U 形花边后回归直角")
-	shell.set_skin_option("maid-atelier", "show_lace", true)
-	await process_frame
-	_check(FxUiKit.current.corner_radius > 0, "重新开启花边")
-
-	var window: Variant = shell.open_window("skin.manager.window")
-	await process_frame
-	_check(window != null, "皮肤管理器窗口可打开")
-	var manager: Control = window.get("_content") if window != null else null
-	if manager == null and window != null:
-		manager = window.get("content")
-	if manager is FxSkinManagerWindow:
-		_check((manager.get("_list") as VBoxContainer).get_child_count() >= 5,
-			"管理器列出默认 + 4 套皮肤")
-		_check((manager.get("_form") as VBoxContainer).get_child_count() >= 7,
-			"管理器按协议渲染选项表单")
-	shell.set_skin_option("maid-atelier", "background_brightness", 70)
-	await process_frame
-	_check(shell.window_layer.has("skin.manager.window"), "改选项时管理器窗口保持打开（不被信号回调销毁）")
-	shell.reset_skin_options("maid-atelier")
-	shell.apply_skin("default")
-	await process_frame
-
+	var workspace = shell.service("workspace")
+	var original := shell.panel("editor.graph")
+	var parent := original.get_parent()
+	var content_revision := shell.store.content_revision()
+	for mode in ["pixel", "standard", "film", "professional", "layer"]:
+		workspace.set_mode(mode)
+		await process_frame
+		_check(workspace.state.mode == mode, "模式实际生效：" + mode)
+		_check(shell.panel("editor.graph") == original and original.get_parent() == parent, "模式切换保持面板实例与父节点：" + mode)
+	_check(shell.store.content_revision() == content_revision, "模式切换不改变工程内容修订")
+	workspace.set_mode("standard")
+	_check(FxUiKit.current.id == "studio", "模式共享Studio视觉基线")
 
 ## 预览窗视图：滚轮缩放（以光标为锚点）、中键拖动平移、点击选层。
 ## 这三件事都必须走预览面板那**一份**映射 —— 控制柄与命中测试各算一套，
 ## 滚一次轮就会看到选框和画面错位。
 func _test_view_nav() -> void:
+	_check(FxPreviewPanel.axis_view_for_key(KEY_1) == "z", "1 键对应正面轴向视图")
+	_check(FxPreviewPanel.axis_view_for_key(KEY_3) == "x", "3 键对应侧面轴向视图")
+	_check(FxPreviewPanel.axis_view_for_key(KEY_7) == "y", "7 键对应顶面轴向视图")
+	_check(FxPreviewPanel.axis_view_for_key(KEY_2) == "", "未配置的数字键不会改变机位")
 	var store := shell.store
 	var preview: Variant = shell.panel("editor.preview")
 	if preview == null:

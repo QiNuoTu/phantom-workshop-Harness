@@ -20,7 +20,15 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	for i in range(6):
+	var boot_deadline := Time.get_ticks_msec() + 30000
+	while FxBoot.active() and Time.get_ticks_msec() < boot_deadline:
+		await process_frame
+	_check(not FxBoot.active(), "等待真实启动完成")
+	root.content_scale_size = Vector2i(1440, 900)
+	root.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+	shell.service("workspace").set_mode("standard")
+	shell.service("workspace").reset_current()
+	for frame in range(6):
 		await process_frame
 	_test_boot_report()
 	_test_doc_roundtrip()

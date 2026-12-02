@@ -28,6 +28,56 @@ const THUMB_W := 38
 const THUMB_H := 24
 
 
+## 订阅与延迟调用属于面板实例；重挂可恢复，销毁时撤回并打破闭包环。
+class StagePanel extends VBoxContainer:
+	var refresh := Callable()
+	var callbacks: Dictionary = {}
+	var bindings: Array[Dictionary] = []
+	var pending := false
+
+	func subscribe(source: Object, event: StringName, callback: Callable) -> void:
+		bindings.append({"source": source, "event": event, "callback": callback})
+		if not source.is_connected(event, callback):
+			source.connect(event, callback)
+
+	func _set_subscriptions(enabled: bool) -> void:
+		for binding in bindings:
+			var source = binding["source"]
+			if not is_instance_valid(source):
+				continue
+			var event: StringName = binding["event"]
+			var callback: Callable = binding["callback"]
+			if enabled and not source.is_connected(event, callback):
+				source.connect(event, callback)
+			elif not enabled and source.is_connected(event, callback):
+				source.disconnect(event, callback)
+
+	func _enter_tree() -> void:
+		_set_subscriptions(true)
+		queue_refresh()
+
+	func _exit_tree() -> void:
+		_set_subscriptions(false)
+
+	func queue_refresh(_keys: Variant = null) -> void:
+		if not is_inside_tree() or pending:
+			return
+		pending = true
+		_flush.call_deferred()
+
+	func _flush() -> void:
+		pending = false
+		if is_inside_tree() and refresh.is_valid():
+			refresh.call()
+
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_PREDELETE:
+			_set_subscriptions(false)
+			refresh = Callable()
+			callbacks.clear()
+			bindings.clear()
+
+
 static func build(ctx: Dictionary) -> Control:
 	var store = ctx.get("store")
 	var shell = ctx.get("shell")
@@ -36,18 +86,19 @@ static func build(ctx: Dictionary) -> Control:
 	# thumbs: node_id → Image（最近一张预览）；tex: node_id → ImageTexture（复用，不重复建）；
 	# at: node_id → 上次刷新时刻（按节点节流，不按全局 —— 全局节流会让挤在同一个 120ms
 	# 窗口里的其他图层永远拿不到缩略图）。
-	var state := {"thumbs": {}, "tex": {}, "at": {}, "rows": {}, "pending": false}
+	var state := {"thumbs": {}, "tex": {}, "at": {}, "rows": {}}
 	# 回调表：GDScript 的 lambda 在**定义时**解析自由变量，`refresh` 里不能直接写
 	# `refresh`（那时它还没声明）。用一张表把「稍后才存在」的回调传进去，
 	# 行按钮触发的是 queue（合并刷新），而不是自己重建自己。
 	var cbs := {"refresh": Callable(), "queue": Callable()}
 
-	var root := VBoxContainer.new()
+	var root := StagePanel.new()
+	root.callbacks = cbs
 	root.add_theme_constant_override("separation", 6)
-	root.custom_minimum_size = Vector2(252, 340)
+	root.custom_minimum_size = Vector2(220, 0)
 
 	var head := Label.new()
-	head.text = "合成台 · 点一下就加一层"
+	head.text = "图层堆栈"
 	head.add_theme_font_size_override("font_size", 12)
 	head.add_theme_color_override("font_color", FxUiKit.TEXT_STRONG)
 	root.add_child(head)
@@ -94,7 +145,7 @@ static func build(ctx: Dictionary) -> Control:
 		if render == null or not render.has_signal("node_previewed"):
 			return
 		state["preview_hooked"] = true
-		render.connect("node_previewed", func(node_id: String, image: Image) -> void:
+		var on_preview := func(node_id: String, image: Image) -> void:
 			if not is_instance_valid(root) or image == null:
 				return
 			var rects: Variant = state["rows"].get(node_id)
@@ -110,13 +161,10 @@ static func build(ctx: Dictionary) -> Control:
 			for rect in (rects as Array):
 				if is_instance_valid(rect):
 					(rect as TextureRect).texture = texture
-		)
+		root.subscribe(render, &"node_previewed", on_preview)
 
 	# ---------------- 行构建 ----------------
 	var refresh := func() -> void:
-		# 先清「已在排队」标记：只在 queue 里置位、不在 rebuild 里复位的话，
-		# 面板第一次刷新之后就再也不会刷新了（表现为「换工程/改参数，面板不跟着变」）。
-		state["pending"] = false
 		if not is_instance_valid(root):
 			return
 		hook_preview.call()
@@ -150,69 +198,36 @@ static func build(ctx: Dictionary) -> Control:
 				list.add_child(row)
 
 	cbs["refresh"] = refresh
-	var queue_refresh := func(_keys: Variant = null) -> void:
-		if not is_instance_valid(root):
-			return
-		if bool(state["pending"]):
-			return
-		state["pending"] = true
-		refresh.call_deferred()
+	root.refresh = refresh
+	var queue_refresh := Callable(root, "queue_refresh")
 	cbs["queue"] = queue_refresh
 
-	# ---------------- 快捷层 ----------------
-	var quick_head := Label.new()
-	quick_head.text = "加一层"
-	quick_head.add_theme_font_size_override("font_size", 11)
-	quick_head.add_theme_color_override("font_color", FxUiKit.TEXT)
-	root.add_child(quick_head)
-
-	var quick_row := HFlowContainer.new()
-	quick_row.add_theme_constant_override("h_separation", 4)
-	quick_row.add_theme_constant_override("v_separation", 4)
-	root.add_child(quick_row)
-	for raw in PRESETS.QUICK:
-		var preset: Dictionary = raw
-		var button := Button.new()
-		button.text = String(preset.get("label", "?"))
-		button.custom_minimum_size = Vector2(0, 24)
-		button.add_theme_font_size_override("font_size", 11)
-		button.tooltip_text = "加一个「%s」图层（%s）" % [preset.get("label", ""),
-			preset.get("type", "")]
-		button.pressed.connect(func() -> void:
-			_insert_quick(store, preset, say, queue_refresh)
-		)
-		quick_row.add_child(button)
-
-	# ---------------- 一键配方 ----------------
-	var recipe_head := Label.new()
-	recipe_head.text = "一键配方（整条链一个撤销步）"
-	recipe_head.add_theme_font_size_override("font_size", 11)
-	recipe_head.add_theme_color_override("font_color", FxUiKit.TEXT)
-	root.add_child(recipe_head)
-
-	var recipe_grid := GridContainer.new()
-	recipe_grid.columns = 2
-	recipe_grid.add_theme_constant_override("h_separation", 4)
-	recipe_grid.add_theme_constant_override("v_separation", 4)
-	recipe_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	root.add_child(recipe_grid)
-	for raw in PRESETS.RECIPES:
-		var recipe: Dictionary = raw
-		var card := Button.new()
-		card.text = String(recipe.get("label", "?"))
-		card.custom_minimum_size = Vector2(0, 27)
-		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		card.add_theme_font_size_override("font_size", 11)
-		card.tooltip_text = String(recipe.get("hint", ""))
-		card.pressed.connect(func() -> void:
-			_insert_recipe(store, recipe, say, queue_refresh)
-		)
-		recipe_grid.add_child(card)
+	# 添加入口保持一行，给图层列表留出空间；操作仍各自只有一个撤销步。
+	var actions := HBoxContainer.new()
+	root.add_child(actions)
+	var quick := MenuButton.new()
+	quick.text = "添加图层"
+	quick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	actions.add_child(quick)
+	for preset in PRESETS.QUICK:
+		quick.get_popup().add_item(str(preset.get("label", "")))
+	quick.get_popup().id_pressed.connect(func(index: int) -> void:
+		_insert_quick(store, PRESETS.QUICK[index], say, queue_refresh)
+	)
+	var recipes := MenuButton.new()
+	recipes.text = "套用配方"
+	recipes.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	actions.add_child(recipes)
+	for recipe in PRESETS.RECIPES:
+		recipes.get_popup().add_item(str(recipe.get("label", "")))
+	recipes.get_popup().id_pressed.connect(func(index: int) -> void:
+		_insert_recipe(store, PRESETS.RECIPES[index], say, queue_refresh)
+	)
 
 	# ---------------- 订阅 ----------------
 	if store != null and store.has_signal("changed") and not store.is_connected("changed",
 			queue_refresh):
-		store.connect("changed", queue_refresh)
+		root.subscribe(store, &"changed", queue_refresh)
 	refresh.call()
 	return root
 
@@ -288,7 +303,7 @@ static func _build_row(store, access, target: String, index: int, raw_layer: Var
 	name_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_button.add_theme_font_size_override("font_size", 11)
 	name_button.clip_text = true
-	name_button.tooltip_text = "点一下在蓝图里选中源节点" if not source.is_empty() else "还没有接图"
+	name_button.tooltip_text = "选择此图层的效果属性" if not source.is_empty() else "还没有接图"
 	name_button.disabled = source.is_empty()
 	name_button.pressed.connect(func() -> void:
 		if not source.is_empty():
@@ -302,7 +317,7 @@ static func _build_row(store, access, target: String, index: int, raw_layer: Var
 	top.add_child(_icon_button("▼", "下移一层", func() -> void:
 		_move_layer(store, access, target, index, -1, say, refresh)
 	))
-	top.add_child(_icon_button("✕", "删除这一层（源节点保留在蓝图里）", func() -> void:
+	top.add_child(_icon_button("✕", "移除此图层（效果对象保留，可撤销）", func() -> void:
 		_remove_layer(store, access, target, index, say, refresh)
 	))
 

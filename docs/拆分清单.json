@@ -1,0 +1,893 @@
+{
+  "format": 1,
+  "created": "2026-11-30",
+  "method": "semantic headings; no paragraph, table or fenced block truncation",
+  "integrityScope": {
+    "snapshot": "initial-split",
+    "originalFields": [
+      "sources[].sourceRevision",
+      "sources[].sourceBytes",
+      "sources[].parts[].sha256",
+      "sources[].parts[].bytes",
+      "sources[].contentPreserved"
+    ],
+    "meaning": "上述字段是初始拆分的原稿与分篇映射。contentPreserved 只声明拆分当时内容保留，不声明后续修订后的现文件仍与初始字节一致；禁止用现版本重算覆盖原映射。"
+  },
+  "postSplitRevisions": [
+    {
+      "date": "2026-11-30",
+      "reason": "按当前源码与留存报告更新插件/契约/套件和测试工程事实，修订 deactivate 与结构默认诊断语义、明确显式求值非沙箱，补独立 pixelfx-native 的 debug-only/未完整迁移边界，区分原279节点A/B与新288节点负载，并链接实际分篇节号。全量回归仍在进行中。",
+      "files": [
+        {
+          "path": "README.md",
+          "observedSha256": "bc144599366a568c61d29a68a3487fb37d7dc954d351e07c3995e19f2894690b"
+        },
+        {
+          "path": "CHANGELOG.md",
+          "observedSha256": "992294ee00c96b40319248b10d4d39b0aa76c11b24e2e982ae311aacec908ea5"
+        },
+        {
+          "path": "docs/README.md",
+          "observedSha256": "01f6e5c15ad9cd82311d592fbaed87765716ef5e685cc95b08aa91d863d344aa"
+        },
+        {
+          "path": "docs/版本策略.md",
+          "observedSha256": "3a031c31214026efebc1c377f06001bf4899f923a2fd068d45a3ee5bf8343ad3"
+        },
+        {
+          "path": "docs/架构-分层与生命周期.md",
+          "observedSha256": "044892ac6dd07532936c628ea08d040656caed9d1d6c359838667e2d00fc960c"
+        },
+        {
+          "path": "docs/架构-渲染与画布.md",
+          "observedSha256": "8155f0ff8cb07fd3d05453c84ab52b67b219d9bdec210ee3aad92c61b5d2c190"
+        },
+        {
+          "path": "docs/架构-编译原生与边界.md",
+          "observedSha256": "8f8be73c0991cb77fb55926842b0735bc33741c5b693bee56d82dc31bb83417b"
+        },
+        {
+          "path": "docs/架构.md",
+          "observedSha256": "c190e0e2a2d7d25c3cb762c76865ff6699d98a1e7bbe0902df13bb1c4a4cf486"
+        },
+        {
+          "path": "docs/插件开发-基础与生命周期.md",
+          "observedSha256": "4c85c5b97b3e3491b9497f3885e760a9962b7fa529128bcb71ef690500784762"
+        },
+        {
+          "path": "docs/插件开发-原生与参数.md",
+          "observedSha256": "20322053bb73d591b7df3cb947986f359da1882614e7e85f3a28e4e7e244f3ea"
+        },
+        {
+          "path": "docs/插件开发-测试与常见错误.md",
+          "observedSha256": "0023947026874b43a6a0854542a043ac1e18e33cd6c1fa22eae71d69a6db1a6b"
+        },
+        {
+          "path": "docs/范式与边界.md",
+          "observedSha256": "9a1c7ad0cc5c855b77446fa6406832896829d95629d8297fe4c498f54e2d70b7"
+        },
+        {
+          "path": "docs/诊断-入口与输出.md",
+          "observedSha256": "fd47c46f5d2f6869afb9da725f7ffa382f0b77be2093a73813558a6d0e7959a0"
+        },
+        {
+          "path": "docs/诊断-缓存与复算.md",
+          "observedSha256": "0d85d57e9352b68b7518ed8e0c1a10be514eaf4ac75c7caa6861ea06d7ceff90"
+        },
+        {
+          "path": "docs/构建与命令.md",
+          "observedSha256": "be1ae3593fc647a0d277eb72d4ec456c9b216c595f72fe46edce157b50cd8d93"
+        },
+        {
+          "path": "docs/调色与抠像.md",
+          "observedSha256": "f7b42698e1329de39da4b021dee59e90c8a801f94abca8e645571f5b197e9764"
+        },
+        {
+          "path": "docs/项目整理.md",
+          "observedSha256": "d858adbd652f0c25f72e303b9c71f91663f9720225e52e90a2a3ae90ceba3310"
+        },
+        {
+          "path": "docs/测试工程.md",
+          "observedSha256": "3609f885ce0e973b63de1a18bb89f0373c0ef9116fc4e6c065874d19249fae5f"
+        },
+        {
+          "path": "docs/pixelfx.md",
+          "observedSha256": "2ddf16b2a8cbcce27c6ecb685948d7153b927b615d6b8c7d19d4f9dfb0019042"
+        },
+        {
+          "path": "docs/性能口径.md",
+          "observedSha256": "8db7111ac1d9ee9f9d6d832d2c2c094ed341dfd1845b356fd4c1dd7d4796dc7f"
+        },
+        {
+          "path": "docs/路线与缺口.md",
+          "observedSha256": "4b197d25769df24112e8d77f6bf47dc85db2a987ff782a12757b331836f0cc08"
+        },
+        {
+          "path": "docs/不变量-内容与缓存.md",
+          "observedSha256": "5188d61bb2f292794ff5f2d511c2f87349052baf4daf18476367a19177ee19b8"
+        }
+      ],
+      "parts": [
+        {
+          "path": "docs/架构-分层与生命周期.md",
+          "initialSha256": "1817f9c39b0df22e9a0c76e595f6e2d7761fe4928d89fe9299f7e56c4d5dc20f",
+          "observedSha256": "044892ac6dd07532936c628ea08d040656caed9d1d6c359838667e2d00fc960c"
+        },
+        {
+          "path": "docs/架构-渲染与画布.md",
+          "initialSha256": "c641ea2468d094676bb13d9b1711fed064ef21ce4946818ac3abd24017160708",
+          "observedSha256": "8155f0ff8cb07fd3d05453c84ab52b67b219d9bdec210ee3aad92c61b5d2c190"
+        },
+        {
+          "path": "docs/架构-编译原生与边界.md",
+          "initialSha256": "3b1991a678dc12168ab72a55b2e7caee447cd6eb23af2bf2080224c94521b0aa",
+          "observedSha256": "8f8be73c0991cb77fb55926842b0735bc33741c5b693bee56d82dc31bb83417b"
+        },
+        {
+          "path": "docs/诊断-入口与输出.md",
+          "initialSha256": "0e1550f65038645846873c888607ea3a5cc1573d0f32b0222fd7137ebaeedc03",
+          "observedSha256": "fd47c46f5d2f6869afb9da725f7ffa382f0b77be2093a73813558a6d0e7959a0"
+        },
+        {
+          "path": "docs/诊断-缓存与复算.md",
+          "initialSha256": "dd561d705cb6049c27ee663279549da94723dedb1b71ae1aba396ab64527ea40",
+          "observedSha256": "0d85d57e9352b68b7518ed8e0c1a10be514eaf4ac75c7caa6861ea06d7ceff90"
+        },
+        {
+          "path": "docs/插件开发-基础与生命周期.md",
+          "initialSha256": "392c2ff8c60922b6383b44f573afeb376362f49c80c664632f2a89252d5659d6",
+          "observedSha256": "4c85c5b97b3e3491b9497f3885e760a9962b7fa529128bcb71ef690500784762"
+        },
+        {
+          "path": "docs/插件开发-原生与参数.md",
+          "initialSha256": "8244c516e2a1ee5905539dfa238197db86b36dd9c68185e995655d42a513bb4c",
+          "observedSha256": "20322053bb73d591b7df3cb947986f359da1882614e7e85f3a28e4e7e244f3ea"
+        },
+        {
+          "path": "docs/插件开发-测试与常见错误.md",
+          "initialSha256": "aa80a328b7762b4623da86b845435ef341049b78aa9d3a99e312a0137f03e690",
+          "observedSha256": "0023947026874b43a6a0854542a043ac1e18e33cd6c1fa22eae71d69a6db1a6b"
+        },
+        {
+          "path": "docs/不变量-内容与缓存.md",
+          "initialSha256": "c23441ae21a964fdd4eca740f4c86237de0568b3e4f61b9611e1ab8439635ed7",
+          "observedSha256": "5188d61bb2f292794ff5f2d511c2f87349052baf4daf18476367a19177ee19b8"
+        }
+      ],
+      "verification": {
+        "method": "OPS 逐文件完整读取；本地目标 stat（IS_DIRECTORY 计为存在目录）；显式别名与 GitHub 风格标题 slug 的跨文 fragment 检查",
+        "markdownFiles": 65,
+        "localLinks": 564,
+        "fragmentLinks": 183,
+        "brokenLocalTargets": 0,
+        "brokenFragments": 0,
+        "limitations": "轻量 Markdown 解析不是完整 CommonMark；不联网，不执行 Godot/全量回归/视觉或预算测试。"
+      }
+    },
+    {
+      "date": "2026-11-30",
+      "phase": "final-strict-and-release-acceptance",
+      "reason": "按最终独立插件版本与验收证据同步当前文档：53套严格无头回归通过；fx.pixelfx-native debug/release均编译，release库3套验证通过；补core.shader0.1.1及生命周期收口。保留原279节点A/B与14.95%边界，未宣称新288节点负载可比、开窗/导出应用完成、244效果/Painter完整原生迁移或普遍3ms。旧修订记录反映当时状态，保留不覆盖。",
+      "files": [
+        {
+          "path": "README.md",
+          "observedSha256": "a9ca30da849a44b9de99e310064f79b5276322a031347747ce874bcf3c2978f6"
+        },
+        {
+          "path": "README.en.md",
+          "observedSha256": "0370a1b69af3b8a77a21138a58f48edcf2c10f87da80af01e0a6777cb097ab9d"
+        },
+        {
+          "path": "CHANGELOG.md",
+          "observedSha256": "12ddaf62486ae021952f8c899ea765faa78b4b43f39c45d0aa2a4ded9c59cf69"
+        },
+        {
+          "path": "CONTRIBUTING.md",
+          "observedSha256": "a06cc46da5524c521409c877342a0c4f2988637b6cf3244efa8fcf0e4b1cea09"
+        },
+        {
+          "path": "docs/pixelfx.md",
+          "observedSha256": "c7a20446ca5c4e62ed4a1b93c37c24658404fb664e5ad0820e5cd30a0a020774"
+        },
+        {
+          "path": "docs/构建与命令.md",
+          "observedSha256": "6915d4c30f4d397c6a7644d1e063ffab8f30c73a0e14a1bb60a00d012388e19f"
+        },
+        {
+          "path": "docs/性能口径.md",
+          "observedSha256": "0a9fcea19ed973f3c9d339363a032c8649143b0b141ebffb6d4f1533c310c0a7"
+        },
+        {
+          "path": "docs/测试工程.md",
+          "observedSha256": "4d9aba8e3446fae09ca6b7e8bc23841d17ab5941727ef49c7e7f28c8a1637434"
+        },
+        {
+          "path": "docs/版本策略.md",
+          "observedSha256": "3b88f0823aecbfa55d04a4f3e0726b19f21171e7682267394cdb8dc20e7e913f"
+        },
+        {
+          "path": "docs/路线与缺口.md",
+          "observedSha256": "d525a079179b4a17127ce700d21ac77639100b9b9b3dd4efd025a24caf2e4a1b"
+        },
+        {
+          "path": "docs/范式与边界.md",
+          "observedSha256": "ec1f81afa6ec02ed40389560ef9fa954b423f59d506850a7184bb75c93831bb1"
+        },
+        {
+          "path": "docs/图层与3D.md",
+          "observedSha256": "7c835d966dc20f0fa85044b26aef6d2b7af1806f0341705f6c67d35fcaa7b4dd"
+        },
+        {
+          "path": "docs/尺寸与采样.md",
+          "observedSha256": "b2f2c260e631170596ea23d77bc4d79368018eb1c466a104de4108d468a9fddf"
+        },
+        {
+          "path": "docs/效果库.md",
+          "observedSha256": "93b72f9da238ed41568be2feebc5559e90dcdc76a12c2e6a374b7a6489cfe52c"
+        },
+        {
+          "path": "docs/美工快速上手.md",
+          "observedSha256": "4d4d514fa99424ae5c73220e1d81b66dcaf429b5f7b1f7d76199573e0533ce99"
+        },
+        {
+          "path": "docs/架构-分层与生命周期.md",
+          "observedSha256": "b0155e584aed74707e619a0b3db52bbb9abe19ae6823e9d8bc83d84aac9ef4d7"
+        },
+        {
+          "path": "docs/README.md",
+          "observedSha256": "28c3d7b7e13325f677d450f505172f25b226d3dcbc27306b9e70bc3d9d063ac7"
+        }
+      ],
+      "parts": [
+        {
+          "path": "docs/架构-分层与生命周期.md",
+          "initialSha256": "1817f9c39b0df22e9a0c76e595f6e2d7761fe4928d89fe9299f7e56c4d5dc20f",
+          "previousRecordedSha256": "044892ac6dd07532936c628ea08d040656caed9d1d6c359838667e2d00fc960c",
+          "observedSha256": "b0155e584aed74707e619a0b3db52bbb9abe19ae6823e9d8bc83d84aac9ef4d7",
+          "note": "追加本轮插件生命周期收口及严格无头验证边界；原标题与别名保留，未改初始拆分映射。"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "docs/代码清理回归-20261130.json",
+          "sha256": "5e40a80a869bd55fbbbdbe359a6c3f81fe9b4d22f8c134df8587af345bfbfbaf"
+        },
+        {
+          "path": "docs/代码清理原生release-20261130.json",
+          "sha256": "4fe577361839870e29934c69b5e015c6de2d128f625e35fd33f1ed6c8cdb570f"
+        },
+        {
+          "path": "docs/代码清理性能-20261130.json",
+          "sha256": "1a3834a6520644aa2df1980118250c2fb22e63863fddba355c3906a9e00b81ff"
+        }
+      ],
+      "verification": {
+        "method": "OPS CAS后逐文件完整读回；65份Markdown本地目标与显式别名/GitHub式标题片段核查",
+        "markdownFiles": 65,
+        "localLinks": 591,
+        "fragmentLinks": 183,
+        "brokenLocalTargets": 0,
+        "brokenFragments": 0,
+        "unbalancedFences": 0,
+        "leadReportedStaticChecks": {
+          "documentationFixtures": 24,
+          "documentationDeviations": 0,
+          "brokenFileLinks": 0,
+          "projectAudit": "passed"
+        },
+        "limitations": "本文档维护未启动Godot或重跑主代理回归；静态门禁结果来自主代理本轮执行，最终链接由OPS重验。链接解析不是完整CommonMark。开窗及导出应用未验收。"
+      }
+    },
+    {
+      "date": "2026-11-30",
+      "phase": "focused-windowed-gpu-shutdown-acceptance",
+      "reason": "同一未发布core.shader0.1.1补GPU正常关闭：先关闭桥，有父SubViewport禁用更新并queue_free，孤立视口立即free。按最终53套/4097断言、test_plugins89断言、真实工程byte-parity28重跑及聚焦开窗报告更新现有当前文档；保持真实4097数字，标准结论文件由主代理同步。前期修订是当时状态的记录，保留不覆盖。",
+      "files": [
+        {
+          "path": "README.md",
+          "observedSha256": "c983b00fbf9845f5fde23d8cdc8a7eee02fc5a04e0cdb4a276e61286c200dc5d"
+        },
+        {
+          "path": "README.en.md",
+          "observedSha256": "e42e5ae016855dce0d0e833d65664e7682718759b120844f14eec54324c33b57"
+        },
+        {
+          "path": "CHANGELOG.md",
+          "observedSha256": "8a6d040ff3c782dfa34d9f4adcf872abea31189a914ded86771cc238f915c6c9"
+        },
+        {
+          "path": "CONTRIBUTING.md",
+          "observedSha256": "4b527693f9988658f40f1a45e25850604cecf1bb9fbf351306148af415e733cd"
+        },
+        {
+          "path": "docs/pixelfx.md",
+          "observedSha256": "f911d16408a2973f52d5d94ea017dd338a940a337d8eeac83d7f3fac172b646f"
+        },
+        {
+          "path": "docs/构建与命令.md",
+          "observedSha256": "dbbb7745ec565ea6abf50cbdba7d426b2f499135ed4744db8c04a0bdc41be795"
+        },
+        {
+          "path": "docs/性能口径.md",
+          "observedSha256": "22c8bbbe298afa8b80ece00f0fe87db038d44edfda78e6989169ae582c35afc0"
+        },
+        {
+          "path": "docs/测试工程.md",
+          "observedSha256": "c5641db52ae04d4737d0c36883f8444f4908b805bbf0944a3ea7860fe1f21c08"
+        },
+        {
+          "path": "docs/版本策略.md",
+          "observedSha256": "e0a0a86f2020068a8aea89c71e8a09bb087e17a520decd1915a9d06dde52a352"
+        },
+        {
+          "path": "docs/路线与缺口.md",
+          "observedSha256": "5b1b624246fbcdc47b08cea39ca5045c834b4a7347a9a22b2a21274d97810e12"
+        },
+        {
+          "path": "docs/范式与边界.md",
+          "observedSha256": "a8118402f0013261ae80ccd88855d509da983d9e5f578ccefc0916140e0aaa34"
+        },
+        {
+          "path": "docs/图层与3D.md",
+          "observedSha256": "0cf765bc304a804222934434636268a2cec8742dda7a398763e2e0acd30ee32d"
+        },
+        {
+          "path": "docs/尺寸与采样.md",
+          "observedSha256": "b3126734709852d3994103786e7f33bc43ef33439bae964f71addb9c38270d97"
+        },
+        {
+          "path": "docs/效果库.md",
+          "observedSha256": "e184a92c2bd7e643b556f7efddf165e42ca25df928070ab295def470c65866ba"
+        },
+        {
+          "path": "docs/美工快速上手.md",
+          "observedSha256": "6a3c9c365cfb7a0319d7a89e58718ed8516f710cfb1eb2fc6b61aff539ad551f"
+        },
+        {
+          "path": "docs/架构-分层与生命周期.md",
+          "observedSha256": "5f776060b5eab4f240753e1c0efa5eadaf85752be8c3a677796c348591427d67"
+        },
+        {
+          "path": "docs/README.md",
+          "observedSha256": "b068ad7728751020badde63fe97c477577d9ccd844d8fc775671a18490da2a06"
+        }
+      ],
+      "parts": [
+        {
+          "path": "docs/架构-分层与生命周期.md",
+          "initialSha256": "1817f9c39b0df22e9a0c76e595f6e2d7761fe4928d89fe9299f7e56c4d5dc20f",
+          "previousRecordedSha256": "b0155e584aed74707e619a0b3db52bbb9abe19ae6823e9d8bc83d84aac9ef4d7",
+          "observedSha256": "5f776060b5eab4f240753e1c0efa5eadaf85752be8c3a677796c348591427d67",
+          "note": "追加GPU视口清理及新增板块/文字/色板/精确输出/正常关闭聚焦验收范围，原章节标题和别名保留。"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "docs/代码清理回归-20261130.json",
+          "sha256": "b08b8976bbd911ed4d428751a0608b34ce7cbb0c2fac3c0318203284a9310f00"
+        },
+        {
+          "path": "docs/代码清理原生release-20261130.json",
+          "sha256": "4fe577361839870e29934c69b5e015c6de2d128f625e35fd33f1ed6c8cdb570f"
+        },
+        {
+          "path": "docs/代码清理性能-20261130.json",
+          "sha256": "1a3834a6520644aa2df1980118250c2fb22e63863fddba355c3906a9e00b81ff"
+        },
+        {
+          "path": "docs/代码清理可视化-20261130.json",
+          "sha256": "ea5a65a3abff82727574c12118724f8a62aa2f60691e0234b79e2801688b3cf5"
+        }
+      ],
+      "verification": {
+        "strictSuites": 53,
+        "assertionsTotal": 4097,
+        "pluginsAssertions": 89,
+        "realProjectByteParityAssertions": 28,
+        "focusedWindowedAcceptance": "新增板块、文字、真实鼠标色板8→9与undo恢复、5张精确源图、精确主输出和GPU正常关闭已完成",
+        "graphics": "RTX3060 / D3D12；重开288节点工程，真实ShaderRuntime SubViewport存活且父/root；0.5秒192×108输出后正常退出，无错误/泄漏，McpStopped和managed stop均确认",
+        "markdownFiles": 65,
+        "localLinks": 608,
+        "fragmentLinks": 183,
+        "brokenLocalTargets": 0,
+        "brokenFragments": 0,
+        "unbalancedFences": 0,
+        "linkScope": "既有Markdown；不包含主代理负责的docs/代码清理验收-20261130.md。最终两个计数句恢复直接4097表述，不改任何链接。",
+        "limitations": "本文档维护只做OPS读取、CAS与静态链接核查，未启动Godot或重跑主代理验收。轻量Markdown解析不是完整CommonMark。全景视觉、导出应用、全部244效果/Painter原生迁移与普遍3ms不在已验证范围；279节点14.95%旧性能边界不扩为288节点对比。"
+      }
+    }
+  ],
+  "observedUnattributedRevisions": [
+    {
+      "path": "docs/更新日志-历史-18.md",
+      "initialSha256": "ff2bdb91794a7baf88e3ac1d7b7759185da7dbe349abd0957ef16ecdfe81bede",
+      "observedSha256": "39b961bed564ddd659ab12c32ad59ea0d546ef77b86acc132a2b265d3f4988c0",
+      "note": "本轮文档维护未编辑此文件；只记录与初始拆分映射的差异，不推定原因、不改历史事实或原始哈希。"
+    }
+  ],
+  "sources": [
+    {
+      "source": "docs/架构.md",
+      "sourceRevision": "748cc787caad03d4cfe0f92cde17da1183b73755b90f602119d4a8bc9690a084",
+      "sourceBytes": 26549,
+      "sections": 10,
+      "parts": [
+        {
+          "path": "docs/架构-分层与生命周期.md",
+          "bytes": 7097,
+          "sha256": "1817f9c39b0df22e9a0c76e595f6e2d7761fe4928d89fe9299f7e56c4d5dc20f",
+          "sections": [
+            "1. 两层，一条边界",
+            "2. 组件与纤维",
+            "3. 贡献点",
+            "4. 文档写入与内容身份"
+          ]
+        },
+        {
+          "path": "docs/架构-渲染与画布.md",
+          "bytes": 12041,
+          "sha256": "c641ea2468d094676bb13d9b1711fed064ef21ce4946818ac3abd24017160708",
+          "sections": [
+            "5. 渲染管线"
+          ]
+        },
+        {
+          "path": "docs/架构-编译原生与边界.md",
+          "bytes": 6922,
+          "sha256": "3b1991a678dc12168ab72a55b2e7caee447cd6eb23af2bf2080224c94521b0aa",
+          "sections": [
+            "6. 剪枝与 IR",
+            "7. 分辨率档",
+            "8. 原生像素内核（插件形态）",
+            "9. 扩展点：换掉任何一层",
+            "10. 不成立的不变量（别按它们写代码）"
+          ]
+        }
+      ],
+      "contentPreserved": true
+    },
+    {
+      "source": "docs/诊断与归因.md",
+      "sourceRevision": "3193eb06025879d2a54a246ab297b0a6ceeb8bc618285b2c36d5d23ab968ef68",
+      "sourceBytes": 24856,
+      "sections": 9,
+      "parts": [
+        {
+          "path": "docs/诊断-入口与输出.md",
+          "bytes": 11635,
+          "sha256": "0e1550f65038645846873c888607ea3a5cc1573d0f32b0222fd7137ebaeedc03",
+          "sections": [
+            "1. 诊断入口",
+            "2. 输出怎么读"
+          ]
+        },
+        {
+          "path": "docs/诊断-归属判据.md",
+          "bytes": 3522,
+          "sha256": "5601f0c8fd8db843af0020d5c14b8ef41249dbb587fedbee132b359b1876767d",
+          "sections": [
+            "3. 归属从哪来",
+            "4. 判据表（工具就是按这些判的）",
+            "5. 三个常见误判"
+          ]
+        },
+        {
+          "path": "docs/诊断-缓存与复算.md",
+          "bytes": 6542,
+          "sha256": "dd561d705cb6049c27ee663279549da94723dedb1b71ae1aba396ab64527ea40",
+          "sections": [
+            "6. 缓存归因怎么看",
+            "7. 这个工具还不够好的地方",
+            "8. 复算命令"
+          ]
+        },
+        {
+          "path": "docs/诊断-崩溃归因.md",
+          "bytes": 3050,
+          "sha256": "f7f08724d5a0330aa9cd30c232c87be7c39d470ba06cd7a124082f48a3ae7022",
+          "sections": [
+            "9. 「崩溃栈里只有 main + ntdll」怎么归因"
+          ]
+        }
+      ],
+      "contentPreserved": true
+    },
+    {
+      "source": "docs/插件开发.md",
+      "sourceRevision": "0d5214c149204b64dd7f74a03327ea684881961fbb3bb62298d9a28dd6147748",
+      "sourceBytes": 20128,
+      "sections": 12,
+      "parts": [
+        {
+          "path": "docs/插件开发-基础与生命周期.md",
+          "bytes": 6954,
+          "sha256": "392c2ff8c60922b6383b44f573afeb376362f49c80c664632f2a89252d5659d6",
+          "sections": [
+            "1. 最小插件",
+            "2. 清单字段",
+            "3. 贡献点",
+            "4. 生命周期与可逆性"
+          ]
+        },
+        {
+          "path": "docs/插件开发-原生与参数.md",
+          "bytes": 10572,
+          "sha256": "8244c516e2a1ee5905539dfa238197db86b36dd9c68185e995655d42a513bb4c",
+          "sections": [
+            "4.1 算子包装器（横切能力）",
+            "5. 原生插件（C++）",
+            "5.0 参数控件（`param_kinds`）的三条纪律",
+            "5.1 插件内部的多文件怎么互相引用",
+            "5.2 把算子写成原生（`native_ops`）",
+            "5.3 第三种原生形态：**可选加速原语**（`fx.text-native`）"
+          ]
+        },
+        {
+          "path": "docs/插件开发-测试与常见错误.md",
+          "bytes": 2509,
+          "sha256": "aa80a328b7762b4623da86b845435ef341049b78aa9d3a99e312a0137f03e690",
+          "sections": [
+            "6. 测试与归因",
+            "7. 常见错误"
+          ]
+        }
+      ],
+      "contentPreserved": true
+    },
+    {
+      "source": "docs/性能历史记录.md",
+      "sourceRevision": "69c1df307b5eef6e424832cbedb95ff775d2839066d4751e58300de06a877460",
+      "sourceBytes": 19436,
+      "sections": 14,
+      "parts": [
+        {
+          "path": "docs/性能历史-口径与算子.md",
+          "bytes": 11259,
+          "sha256": "51627a184079f1526adb77319d0e4e80576e5f7881c2fd5e83f568bfb9df40a3",
+          "sections": [
+            "阅读限制与更正",
+            "存档范围",
+            "旧稿全文：性能口径",
+            "1. 唯一口径",
+            "2. 仪器",
+            "2.1 单算子预算（四份原生包）",
+            "2.2 口径修正（第十四轮，2026-11-20）：三个数字以前是错的"
+          ]
+        },
+        {
+          "path": "docs/性能历史-整帧与经验.md",
+          "bytes": 8102,
+          "sha256": "4c1a43e810ce3c8b2acb4c262fbd2049a58d0aa0b14794c75994f069482096ed",
+          "sections": [
+            "3. 历史实测（第六轮，无头，示范工程 103 节点）",
+            "3.1 草稿帧：降画布到底省多少（2026-11-17，无头，示范工程 103 节点）",
+            "4. 历史阶梯",
+            "5. 看起来像提速、其实不是的",
+            "6. 瓶颈归属",
+            "7. 下一步（按收益排序）",
+            "8. 复算命令"
+          ]
+        }
+      ],
+      "contentPreserved": true
+    },
+    {
+      "source": "docs/开发不变量.md",
+      "sourceRevision": "34119f67f5c741080f1348b0754717273b354ec91d00437afa58ac2eb549f036",
+      "rules": 80,
+      "parts": [
+        {
+          "path": "docs/不变量-架构与生命周期.md",
+          "bytes": 3711,
+          "sha256": "7bae681272b44ed1755dfc52ff225d2e4b245346e44744df984518cdae3bf110",
+          "rules": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "29",
+            "30",
+            "31",
+            "33",
+            "37",
+            "69"
+          ]
+        },
+        {
+          "path": "docs/不变量-性能与原生.md",
+          "bytes": 7281,
+          "sha256": "e2b00a007062ce39349dcd0e3d979d6195908c62ba782abb15fcad9f032926cd",
+          "rules": [
+            "17",
+            "19",
+            "18",
+            "18b",
+            "19b",
+            "20",
+            "21",
+            "22",
+            "23",
+            "25",
+            "26",
+            "27",
+            "28",
+            "43",
+            "45"
+          ]
+        },
+        {
+          "path": "docs/不变量-图层与几何.md",
+          "bytes": 8017,
+          "sha256": "8d3777b9eda879e5f790c583926f71db3784803e6206a5c9dd2dd74620222499",
+          "rules": [
+            "41",
+            "44",
+            "46",
+            "47",
+            "49",
+            "51",
+            "52",
+            "53",
+            "54",
+            "55",
+            "63",
+            "64",
+            "66",
+            "67",
+            "68"
+          ]
+        },
+        {
+          "path": "docs/不变量-3D交互.md",
+          "bytes": 7475,
+          "sha256": "4cf718a33cf6596cf24c79a7fb7162967847cda5c793fdd7a84d33c867f474fd",
+          "rules": [
+            "48",
+            "56",
+            "65",
+            "70",
+            "71",
+            "72",
+            "73",
+            "74",
+            "75",
+            "76",
+            "77",
+            "78"
+          ]
+        },
+        {
+          "path": "docs/不变量-内容与缓存.md",
+          "bytes": 11437,
+          "sha256": "c23441ae21a964fdd4eca740f4c86237de0568b3e4f61b9611e1ab8439635ed7",
+          "rules": [
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10",
+            "11",
+            "12",
+            "13",
+            "14",
+            "15",
+            "16",
+            "24",
+            "32",
+            "34",
+            "35",
+            "36",
+            "38",
+            "39",
+            "40",
+            "42",
+            "50",
+            "57",
+            "58",
+            "59",
+            "60",
+            "61",
+            "62"
+          ]
+        },
+        {
+          "path": "docs/不变量-故障索引.md",
+          "bytes": 2700,
+          "sha256": "78e16ff9ef26173fc8d543d472df6f813c42e907e251dfbefc3242ae9a59a98d"
+        }
+      ],
+      "contentPreserved": true
+    },
+    {
+      "source": "CHANGELOG.md",
+      "sourceRevision": "f109292017ff6a52f3ffb1b1d01384dd869c993d296796fa79ca5f8a9f9c73b1",
+      "sourceBytes": 213049,
+      "versions": 47,
+      "parts": [
+        {
+          "path": "docs/更新日志-历史-01.md",
+          "bytes": 13893,
+          "sha256": "98c0f05ecda5fa201d0fb81cc4ca8902a932318b2a27bc100cd6f7c556a6c48e",
+          "versions": [
+            "0.2.0-rc1 · 2026-11-28",
+            "0.1.19-alpha · 2026-11-27",
+            "0.1.18-alpha · 2026-11-26"
+          ]
+        },
+        {
+          "path": "docs/更新日志-历史-02.md",
+          "bytes": 13389,
+          "sha256": "d33a268cee49b36880afb0cb7359f677d31ffb135c3cb64820baf4ce4d6ddc59",
+          "versions": [
+            "0.1.17-alpha · 2026-11-26",
+            "0.1.16-alpha · 2026-11-26",
+            "0.1.15-alpha · 2026-11-25",
+            "0.1.14-alpha · 2026-11-25"
+          ]
+        },
+        {
+          "path": "docs/更新日志-历史-03.md",
+          "bytes": 7254,
+          "sha256": "78a732df8822e5105cd2e6f66dea79b20f710612eff8ad13ef292829e38710a8",
+          "versions": [
+            "0.1.13-alpha · 2026-11-25",
+            "0.1.12-alpha · 2026-11-25"
+          ]
+        },
+        {
+          "path": "docs/更新日志-历史-04.md",
+          "bytes": 7582,
+          "sha256": "fd4ce4a4e305e19b6b41bfe6621b88c1662e11ddbc35e211ae3e5c43d0b49497",
+          "versions": [
+            "0.1.11-alpha · 2026-11-24"
+          ]
+        },
+        {
+          "path": "docs/更新日志-历史-05.md",
+          "bytes": 14494,
+          "sha256": "bbeb2990e972951ded0d4fdd69763727cf3fec27cfcef7bdb0d22fa8b0b28831",
+          "versions": [
+            "0.1.10-alpha · 2026-11-24"
+          ]
+        },
+        {
+          "path": "docs/更新日志-历史-06.md",
+          "bytes": 13349,
+          "sha256": "840d93d215e1b160de0689bcccfcc0cd1c9372ee72b3ec3f748338b576c373db",
+          "versions": [
+            "0.1.9-alpha · 2026-11-24",
+            "0.1.8-alpha · 2026-11-24",
+            "0.1.7-alpha · 2026-11-24",
+            "0.1.6-alpha · 2026-11-24"
+          ]
+        },
+        {
+          "path": "docs/更新日志-历史-07.md",
+          "bytes": 13357,
+          "sha256": "166c532da2ad501ea63ad0b9ca4d3d6d8c63da77f56a22b65a0caa46d094fea9",
+          "versions": [
+            "0.1.5-alpha · 2026-11-23",
+            "0.1.4-alpha · 2026-11-22"
+          ]
+        },
+        {
+          "path": "docs/更新日志-历史-08.md",
+          "bytes": 9904,
+          "sha256": "710407cbf5a4fe82cad11d60ad7966b071c9d1789a6e006ae52b6ec0daf944ad",
+          "versions": [
+            "0.1.3-alpha · 2026-11-22",
+            "0.1.2-alpha · 2026-11-22"
+          ]
+        },
+        {
+          "path": "docs/更新日志-历史-09.md",
+          "bytes": 4994,
+          "sha256": "d64ae01ad9b8f3707fe5f7295bba3ec3a38772399d8987cd15de3d22f81868b5",
+          "versions": [
+            "0.1.1-alpha · 2026-11-22"
+          ]
+        },
+        {
+          "path": "docs/更新日志-历史-10.md",
+          "bytes": 13532,
+          "sha256": "63446ad614ce288a5a57c09242ff2a3aeea19d4e020aad299caae0d6468db67c",
+          "versions": [
+            "0.1.0-alpha · 2026-11-20"
+          ]
+        },
+        {
+          "path": "docs/更新日志-历史-11.md",
+          "bytes": 9335,
+          "sha256": "adba35a3e761a31597be463646e56d8d338f80f7f2859ef4e4e04d060cd8a524",
+          "versions": [
+            "0.0.25-alpha · 2026-11-20",
+            "0.0.24-alpha · 2026-11-20"
+          ]
+        },
+        {
+          "path": "docs/更新日志-历史-12.md",
+          "bytes": 11712,
+          "sha256": "9b3d3048c132bea075e589b77c8473f5ae80d435349e4a00a1b372053d646bce",
+          "versions": [
+            "0.0.23-alpha · 2026-11-19",
+            "0.0.22-alpha · 2026-11-19",
+            "0.0.21-alpha · 2026-11-19"
+          ]
+        },
+        {
+          "path": "docs/更新日志-历史-13.md",
+          "bytes": 9531,
+          "sha256": "d31e14f4f2cd2f597b9774d04f7e7a8c6a4c691b029dcfd00bd371a5eb771b13",
+          "versions": [
+            "0.0.20-alpha · 2026-11-18",
+            "0.0.19-alpha · 2026-11-18"
+          ]
+        },
+        {
+          "path": "docs/更新日志-历史-14.md",
+          "bytes": 12533,
+          "sha256": "abc1894a64ba24709b28856677d2e63d1a724e27020bc0919df9669d7ea0c1a9",
+          "versions": [
+            "0.0.18-alpha · 2026-11-18",
+            "0.0.17-alpha · 2026-11-17"
+          ]
+        },
+        {
+          "path": "docs/更新日志-历史-15.md",
+          "bytes": 11769,
+          "sha256": "083bd753ba215a28bdf141a70ab72845bba134cb9b92e91fd76c5d6d13dbcba1",
+          "versions": [
+            "0.0.16-alpha · 2026-11-17",
+            "0.0.15-alpha · 2026-11-17",
+            "0.0.14-alpha · 2026-11-16"
+          ]
+        },
+        {
+          "path": "docs/更新日志-历史-16.md",
+          "bytes": 13706,
+          "sha256": "23329ef46db80e00c2e4a3ca092b38cbb5384886a86fbfe0440c513402d0ae31",
+          "versions": [
+            "0.0.13-alpha · 2026-11-16",
+            "0.0.12-alpha · 2026-11-16",
+            "0.0.11-alpha · 2026-11-16",
+            "0.0.10-alpha · 2026-11-15"
+          ]
+        },
+        {
+          "path": "docs/更新日志-历史-17.md",
+          "bytes": 11183,
+          "sha256": "89229cd5d76881bd7b0c4e0b31b8628220f9df8d2348102aea4d4013766f1232",
+          "versions": [
+            "0.0.9-alpha · 2026-11-15",
+            "0.0.8-alpha · 2026-11-15",
+            "0.0.7-alpha · 2026-11-15"
+          ]
+        },
+        {
+          "path": "docs/更新日志-历史-18.md",
+          "bytes": 14074,
+          "sha256": "ff2bdb91794a7baf88e3ac1d7b7759185da7dbe349abd0957ef16ecdfe81bede",
+          "versions": [
+            "0.0.6-alpha · 2026-11-15",
+            "0.0.5-alpha · 2026-11-13",
+            "0.0.4-alpha · 2026-11-13",
+            "0.0.3-alpha · 2026-11-13"
+          ]
+        },
+        {
+          "path": "docs/更新日志-历史-19.md",
+          "bytes": 8693,
+          "sha256": "444fee3e14f5feb8c7257b048213212e4b6c59819f9f3f1d3ce11f43c69ee08a",
+          "versions": [
+            "0.0.2-alpha · 2026-11-13",
+            "0.0.1-alpha · 2026-11-13",
+            "v0.1.0 · 2026-11-13"
+          ]
+        }
+      ],
+      "contentPreserved": true,
+      "relativeLinksRebased": true
+    }
+  ]
+}

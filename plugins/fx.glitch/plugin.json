@@ -2,7 +2,7 @@
 	"id": "fx.glitch",
 	"name": "故障破损",
 	"version": "0.1.0",
-	"contract": ">=0.1.12 <0.2.0",
+	"contract": ">=0.2.0 <0.3.0",
 	"description": "块位移、RGB 分离、行撕裂、数据损坏、录像带 —— 五个给美工的故障风节点（算子由 fx.glitch-native 原生实现）",
 	"script": "plugin.gd",
 	"icon": "▚",

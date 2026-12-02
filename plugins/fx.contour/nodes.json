@@ -1,0 +1,246 @@
+{
+	"category": "特效/轮廓工坊",
+	"nodes": [
+		{
+			"id": "contour.stroke",
+			"label": "精确轮廓描边",
+			"desc": "沿透明轮廓生成等宽圆润描边。欧氏距离而非方形邻域，适合贴纸、字体和图标。效果被画布边缘裁切，主体需留边。",
+			"op": "contour.stroke",
+			"inputs": [
+				{
+					"id": "image",
+					"label": "原图",
+					"type": "image",
+					"required": true
+				}
+			],
+			"outputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				}
+			],
+			"params": [
+				{
+					"id": "width",
+					"label": "描边宽度",
+					"kind": "float",
+					"default": 4,
+					"min": 0,
+					"max": 128,
+					"step": 0.1,
+					"unit": "px"
+				},
+				{
+					"id": "softness",
+					"label": "边缘柔化",
+					"kind": "float",
+					"default": 1,
+					"min": 0.01,
+					"max": 32,
+					"step": 0.1,
+					"unit": "px"
+				},
+				{
+					"id": "placement",
+					"label": "描边位置",
+					"kind": "enum",
+					"default": "outside",
+					"options": [
+						{
+							"value": "outside",
+							"label": "外侧（贴纸）"
+						},
+						{
+							"value": "inside",
+							"label": "内侧（墨线）"
+						},
+						{
+							"value": "center",
+							"label": "居中"
+						}
+					]
+				},
+				{
+					"id": "color",
+					"label": "描边颜色",
+					"kind": "color",
+					"default": "#ffffffff"
+				},
+				{
+					"id": "opacity",
+					"label": "效果不透明度",
+					"kind": "float",
+					"default": 1,
+					"min": 0,
+					"max": 1,
+					"step": 0.01
+				},
+				{
+					"id": "threshold",
+					"label": "轮廓判定",
+					"kind": "float",
+					"default": 0.5,
+					"min": 0.001,
+					"max": 1,
+					"step": 0.01,
+					"hint": "透明度达到此值的像素属于主体，半透明烟雾可调低。"
+				},
+				{
+					"id": "effect_only",
+					"label": "只显示效果",
+					"kind": "bool",
+					"default": false,
+					"hint": "隐藏原图，单独查看生成的轮廓、柔光或明暗层。"
+				}
+			]
+		},
+		{
+			"id": "contour.halo",
+			"label": "轮廓柔光",
+			"desc": "沿透明主体向外均匀衰减的柔光，不受画面朝向影响。适合霓虹、魔法素材和 UI 高亮。为光晕预留画布边距。",
+			"op": "contour.halo",
+			"inputs": [
+				{
+					"id": "image",
+					"label": "原图",
+					"type": "image",
+					"required": true
+				}
+			],
+			"outputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				}
+			],
+			"params": [
+				{
+					"id": "radius",
+					"label": "柔光范围",
+					"kind": "float",
+					"default": 12,
+					"min": 0,
+					"max": 128,
+					"step": 0.1,
+					"unit": "px"
+				},
+				{
+					"id": "color",
+					"label": "柔光颜色",
+					"kind": "color",
+					"default": "#52e5ffff"
+				},
+				{
+					"id": "opacity",
+					"label": "效果不透明度",
+					"kind": "float",
+					"default": 0.8,
+					"min": 0,
+					"max": 1,
+					"step": 0.01
+				},
+				{
+					"id": "threshold",
+					"label": "轮廓判定",
+					"kind": "float",
+					"default": 0.5,
+					"min": 0.001,
+					"max": 1,
+					"step": 0.01,
+					"hint": "透明度达到此值的像素属于主体，半透明烟雾可调低。"
+				},
+				{
+					"id": "effect_only",
+					"label": "只显示效果",
+					"kind": "bool",
+					"default": false,
+					"hint": "隐藏原图，单独查看生成的轮廓、柔光或明暗层。"
+				}
+			]
+		},
+		{
+			"id": "contour.bevel",
+			"label": "轮廓浮雕",
+			"desc": "根据透明主体到边缘的精确距离生成立体斜面。保留原图透明度，可调光照方向、厚度和明暗色。",
+			"op": "contour.bevel",
+			"inputs": [
+				{
+					"id": "image",
+					"label": "原图",
+					"type": "image",
+					"required": true
+				}
+			],
+			"outputs": [
+				{
+					"id": "image",
+					"label": "图像",
+					"type": "image"
+				}
+			],
+			"params": [
+				{
+					"id": "depth",
+					"label": "斜面宽度",
+					"kind": "float",
+					"default": 4,
+					"min": 0.1,
+					"max": 64,
+					"step": 0.1,
+					"unit": "px"
+				},
+				{
+					"id": "angle",
+					"label": "光源方向",
+					"kind": "float",
+					"default": 135,
+					"min": -180,
+					"max": 180,
+					"step": 0.1,
+					"hint": "角度：0° 右侧光，90° 上方光。"
+				},
+				{
+					"id": "strength",
+					"label": "立体强度",
+					"kind": "float",
+					"default": 0.65,
+					"min": 0,
+					"max": 1,
+					"step": 0.01
+				},
+				{
+					"id": "light_color",
+					"label": "亮面颜色",
+					"kind": "color",
+					"default": "#ffffffff"
+				},
+				{
+					"id": "shadow_color",
+					"label": "暗面颜色",
+					"kind": "color",
+					"default": "#10192bff"
+				},
+				{
+					"id": "threshold",
+					"label": "轮廓判定",
+					"kind": "float",
+					"default": 0.5,
+					"min": 0.001,
+					"max": 1,
+					"step": 0.01,
+					"hint": "透明度达到此值的像素属于主体，半透明烟雾可调低。"
+				},
+				{
+					"id": "effect_only",
+					"label": "只显示效果",
+					"kind": "bool",
+					"default": false,
+					"hint": "隐藏原图，单独查看生成的轮廓、柔光或明暗层。"
+				}
+			]
+		}
+	]
+}

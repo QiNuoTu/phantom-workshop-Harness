@@ -1,0 +1,114 @@
+{
+  "date": "2026-11-30",
+  "scope": "Final source snapshot after sequential suite execution and targeted reruns, not a claim of one uninterrupted run",
+  "suites": 53,
+  "assertion_checkpoints": 4097,
+  "document_fixtures": 24,
+  "release_library_suites": 3,
+  "split_parts": 37,
+  "max_split_bytes": 14494,
+  "gates": {
+    "check_docs": 0,
+    "audit_project": 0,
+    "git_diff_check": 0,
+    "native_build_bash_syntax": 0,
+    "test_runner_bash_syntax": 0
+  },
+  "source_revisions": [
+    {
+      "path": "scripts/graph/plugins/fx_plugin_host.gd",
+      "sha256": "f1fb6515eb93bd0737ff1bd293fc5428ac7c40bdd9e6c1234cad0419ddfcfb62",
+      "bytes": 43502
+    },
+    {
+      "path": "plugins/core.graph/fx_graph_runner.gd",
+      "sha256": "4e8b66f5a0aafcb5045812eeed76c9773d309f3e330f08664689b3dc99321bb1",
+      "bytes": 63465
+    },
+    {
+      "path": "plugins/core.graph/fx_ops_subgraph.gd",
+      "sha256": "8b031f1198b6b6f86f68b5bec71b453001498adf3e1922a09efbd154b23f5b6f",
+      "bytes": 13098
+    },
+    {
+      "path": "plugins/core.render/fx_render_service.gd",
+      "sha256": "80f4cda0a41baf15cbc4a10c9c5cfa88088ea82236155bbf7c251a95ac53309f",
+      "bytes": 111640
+    },
+    {
+      "path": "plugins/core.shader/fx_shader_runtime.gd",
+      "sha256": "d6b1a09ad9d79cb3038ad6473ed7d5e7e5f6d70bc9ba2482f456776e7cd7b7fd",
+      "bytes": 13328
+    },
+    {
+      "path": "plugins/core.shader/fx_ops_shader.gd",
+      "sha256": "552333b20278d725356ea916804367d7b93f8b0bc54e48d56a533274cfde3713",
+      "bytes": 3326
+    },
+    {
+      "path": "plugins/editor.graph/fx_graph_node_view.gd",
+      "sha256": "1ddff95454271b1af7c2e4938f9740b30f55e2391975cc5dfd301e7d852e1b0c",
+      "bytes": 24715
+    },
+    {
+      "path": "plugins/editor.graph/fx_node_params.gd",
+      "sha256": "85d2a092c53ef5056fde880148e3b16b843f9120a27d83b42723a9eceb91d5ef",
+      "bytes": 37100
+    },
+    {
+      "path": "plugins/fx.pixelops/fx_px_palette_widget.gd",
+      "sha256": "7d9e723036a2bf68e0fd784b1d6013096593f6e66b4c1dd5e0bacf03c93cdcc7",
+      "bytes": 5261
+    },
+    {
+      "path": "plugins/fx.pixelcomp/fx_pc_stage.gd",
+      "sha256": "b9f8d4c41f5b46cc6e539d80ef11a96374838642db1dd1543e057f259cba674b",
+      "bytes": 28455
+    },
+    {
+      "path": "plugins/fx.pixelfx/fx_baked_track.gd",
+      "sha256": "0f8443a81ec29f5c71d38326a1ede777fbcde49f111bd34053f21f6d4cbdcb73",
+      "bytes": 3912
+    },
+    {
+      "path": "plugins/fx.pixelfx/fx_ops_pixelfx.gd",
+      "sha256": "4e9d25d4c8379fa6f591c681ee15c3bb7281bb07755d985f941610894ea8aacc",
+      "bytes": 7237
+    },
+    {
+      "path": "plugins/fx.pixelfx-native/src/fx_pixelfx_support.cpp",
+      "sha256": "f5fecf8079cc99f17ecf4e74f856c6454103f19a7e7004c1c6d2f65e23c5b6fe",
+      "bytes": 4475
+    },
+    {
+      "path": "plugins/fx.pixelfx-native/src/fx_pixelfx_support.h",
+      "sha256": "d09fd74c3b96ebd2e2e7e878094b7403760e0f36f9cc24266ae82668f16f8130",
+      "bytes": 755
+    },
+    {
+      "path": "plugins/editor.diagnostics/fx_project_diagnostics.gd",
+      "sha256": "bf4e57ca447dc9bab29aaaecd30c29f59b3c59916307c242efa8bbe4cebadbd2",
+      "bytes": 4144
+    },
+    {
+      "path": "plugins/core.text/fx_text_raster.gd",
+      "sha256": "78695ec692c12b0a26b582c3767d4ab78493fd969d403542d5c2da6ba405ab08",
+      "bytes": 13652
+    },
+    {
+      "path": "tools/make_bench.gd",
+      "sha256": "a80b012ed3e54098ebe9741092ec045c4a3d81d341962d79fb1ed7a22b6f7cd9",
+      "bytes": 66299
+    },
+    {
+      "path": "examples/demo/测试工程.fxproj",
+      "sha256": "5af7e7d8dacfe43e1731794eb9da838aab7d0176ca081e51424f26f59b753430",
+      "bytes": 35048
+    },
+    {
+      "path": "examples/demo/测试工程.fxgraph",
+      "sha256": "131c688b030cc9d04384a3886fece7e6a67f13e621e067bd5a20db524e915909",
+      "bytes": 93071
+    }
+  ]
+}

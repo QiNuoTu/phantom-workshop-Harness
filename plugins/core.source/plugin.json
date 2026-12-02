@@ -2,7 +2,7 @@
 	"id": "core.source",
 	"name": "图像来源",
 	"version": "0.1.1",
-	"contract": ">=0.1.12 <0.2.0",
+	"contract": ">=0.2.0 <0.3.0",
 	"description": "棋盘、纯色、噪声与图片文件",
 	"script": "plugin.gd",
 	"inject": [

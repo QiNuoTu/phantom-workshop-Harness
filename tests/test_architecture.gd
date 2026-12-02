@@ -161,8 +161,8 @@ func _test_node_picker() -> void:
 	var probe := FxNodePickerBroker.create(root)
 	root.add_child(probe)
 	_check(is_instance_valid(probe), "弹窗可入树不崩")
-	probe.queue_free()
-	picker.queue_free()
+	probe.free()
+	picker.free()
 	_check(_source_has_no(GRAPH_DIR, ["FxNodeCreateDialog"]),
 		"蓝图源码不再硬编码弹窗类（静态检查）")
 	FxPluginHost.set_enabled("editor.node-picker", false)
@@ -170,7 +170,7 @@ func _test_node_picker() -> void:
 	_check(fallback != null and fallback is FxNodePicker, "停用插件后代理返回契约空实现")
 	_check(fallback.filtered_types().is_empty() and not fallback.port_filter_active(),
 		"空实现不会崩，只是不提供候选")
-	fallback.queue_free()
+	fallback.free()
 	FxPluginHost.set_enabled("editor.node-picker", true)
 	_check(FxNodePickerBroker.has_provider(), "重新启用后弹窗贡献恢复")
 
@@ -199,47 +199,19 @@ func _test_skin_textures() -> void:
 		"pixelfx 素材在 core.asset 插件目录内")
 	_check(DirAccess.dir_exists_absolute("res://plugins/core.text/assets/fonts"),
 		"字体在 core.text 插件目录内")
-	var entry := _skin_entry("maid-atelier")
-	var root := String(entry.get("texture_root", ""))
-	var manifest: Dictionary = entry.get("textures", {})
-	_check(root == "plugins/skin.maid-atelier/assets", "皮肤声明了外部贴图资源根")
-	_check(manifest.size() >= 12, "贴图映射表覆盖 12 个语义素材")
-	_check(FxSkinTextureLibrary.available(root, manifest) == manifest.size(),
-		"全部贴图都能从资源根解析到（%d/%d）" % [
-			FxSkinTextureLibrary.available(root, manifest), manifest.size()])
-	var loaded := FxSkinTextureLibrary.load_set(root, manifest)
-	_check(loaded.size() == manifest.size(), "WebP/PNG 贴图全部成功加载为 Texture2D")
-	_check(FileAccess.file_exists("res://plugins/skin.maid-atelier/assets/preview.webp"),
-		"用户指定的 preview.webp 效果图已映射进资源包")
-	_check(FileAccess.file_exists("res://plugins/skin.maid-atelier/assets/NOTICE.md")
-		and FileAccess.file_exists("res://plugins/skin.maid-atelier/assets/LICENSE-ARTWORK.txt"),
-		"完整署名链与 CC BY-NC-SA 许可正文随包提供")
-	_check(FileAccess.file_exists("res://plugins/skin.maid-atelier/assets/.gdignore"),
-		"贴图目录带 .gdignore，不会打进 PCK（外部可卸载资源）")
-	var skin := FxMaidAtelierSkin.new()
-	skin.apply_options({"variant": "dark"})
-	skin.set_textures(loaded)
-	_check(skin.has_textures() and skin.texture("palace_dark") is Texture2D,
-		"皮肤拿到暗色宫殿背景贴图")
-	_check(skin.texture("maid_left") is Texture2D and skin.texture("maid_right") is Texture2D,
-		"双女仆立绘贴图就位")
-	_check(skin.texture("top_lace") is Texture2D and skin.texture("crest") is Texture2D,
-		"蕾丝与纹章贴图就位")
-	_check(skin.texture_layout().size() >= 8, "贴图布局是声明式数据（%d 层）" % skin.texture_layout().size())
-	_check(skin.glass_alpha < 1.0, "玻璃透明度开启，贴图能透过面板显现")
-	_check(skin.build_decoration() is FxSkinTextureLayer, "背景装饰层使用通用贴图渲染器")
-	_check(skin.build_overlay() is FxSkinTextureLayer, "前景装饰层使用通用贴图渲染器")
-	# 删掉贴图包（模拟）：自动回落几何装饰。
-	skin.set_textures({})
-	_check(skin.glass_alpha == 1.0, "无贴图时面板恢复不透明")
-	_check(skin.build_overlay() == null, "无贴图时不挂前景装饰")
-	_check(skin.build_decoration() != null, "无贴图时回落到自绘几何花边")
-
+	var skin = load("res://plugins/editor.skin/fx_studio_skin.gd").new()
+	_check(skin.id == "studio", "当前主题是专业Studio")
+	var theme: Theme = skin.build_theme()
+	_check(theme.default_font != null, "界面显式指定字体")
+	_check(skin.colors()["ACCENT"].is_equal_approx(Color("#52D6C8")), "主题与视觉规范强调色一致")
+	_check(skin.glass_alpha == 1.0, "当前工作台面板不透明")
+	_check(skin.build_decoration() == null and skin.build_overlay() == null, "当前工作台没有装饰贴图层")
+	_check(not DirAccess.dir_exists_absolute("res://plugins/skin.maid-atelier"), "过时装饰主题已退役")
 
 func _test_package_contract() -> void:
 	var source := FileAccess.get_file_as_string("res://tools/package_windows.gd")
-	_check(source.contains("skin.maid-atelier/assets"), "打包脚本会搬运皮肤贴图到便携目录")
-	_check(source.contains("CC BY-NC-SA"), "打包说明写明非商业许可与署名要求")
+	_check(source.contains("PhantomWorkshop.exe"), "产品采用PhantomWorkshop导出名称")
+	_check(source.contains("_relative_library_path") and source.contains("owned_path"), "原生库相对解析和插件所有权均校验")
 
 
 # ---------- helpers ----------

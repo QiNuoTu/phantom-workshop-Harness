@@ -2,7 +2,7 @@
 	"id": "fx.energy-native",
 	"name": "能量族原生包",
 	"version": "0.1.0",
-	"contract": ">=0.1.12 <0.2.0",
+	"contract": ">=0.2.0 <0.3.0",
 	"description": "等离子 / 漩涡 / 激光束 / 烟雾 / 星光 / 环绕光点 六个算子的 C++ 实现（唯一实现，无 GDScript 回落）",
 	"script": "plugin.gd",
 	"native": {

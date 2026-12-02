@@ -121,13 +121,34 @@ func apply_layout(mode: String) -> void:
 		ids.append(String(id))
 	if ids.is_empty() and not store.selected_id.is_empty():
 		ids.append(String(store.selected_id))
-	var moves := FxNodeLayout.arrange(store.doc, ids, mode)
+	if mode == "flow" and ids.size() < 2:
+		ids.clear()
+	var sizes: Dictionary = {}
+	for key in node_views:
+		var card: FxGraphNodeView = node_views[key]
+		if is_instance_valid(card):
+			sizes[str(key)] = card.size.max(card.get_combined_minimum_size())
+	var moves := FxNodeLayout.arrange(store.doc, ids, mode, sizes)
 	if moves.is_empty():
 		_report_layout(mode, 0)
 		return
+	var groups := FxNodeLayout.frame_bounds(store.doc, moves, sizes) if mode == "flow" else {}
 	store.begin_batch()
 	for id in moves.keys():
 		store.set_node_position(String(id), moves[id])
+	if not groups.is_empty():
+		store.mutate(func(doc: Dictionary) -> void:
+			for frame in doc.get("frames", []):
+				var touched := false
+				for member in frame.get("nodes", []):
+					if moves.has(str(member)):
+						touched = true
+						break
+				var id := str(frame.get("id", ""))
+				if touched and groups.has(id):
+					var bounds: Rect2 = groups[id]
+					frame["rect"] = [bounds.position.x, bounds.position.y, bounds.size.x, bounds.size.y]
+		, ["positions"])
 	store.commit_batch(["positions"])
 	# 画布上的卡片由我们自己摆：commit_batch 只改文档，不会替 GraphEdit 挪控件。
 	for id in moves.keys():
@@ -242,6 +263,8 @@ func _build_ui() -> void:
 	graph.snapping_distance = 20
 	host.add_child(graph)
 
+	graph.resized.connect(_try_initial_fit)
+	visibility_changed.connect(_try_initial_fit)
 	graph.connection_request.connect(_on_connection_request)
 	graph.disconnection_request.connect(_on_disconnection_request)
 	graph.delete_nodes_request.connect(_on_delete_nodes_request)
@@ -737,13 +760,25 @@ func _input(event: InputEvent) -> void:
 ## 首次装载后等一帧再适应视图：此时 GraphEdit 已经拿到真实尺寸。
 ## 皮肤/停靠样式切换会重建面板，工厂创建 Control 时它还没入树，
 ## 所以这里必须先等 ready，不能直接 get_tree()。
+func _try_initial_fit() -> void:
+	if _initial_fit_done or node_views.is_empty() or not is_visible_in_tree():
+		return
+	if graph.size.x < 160 or graph.size.y < 100:
+		return
+	_initial_fit_done = true
+	_fit_after_layout.call_deferred()
+
 func _fit_after_layout() -> void:
 	if not is_inside_tree():
 		await ready
 	if not is_inside_tree() or get_tree() == null:
 		return
-	await get_tree().process_frame
-	if not is_inside_tree():
+	for frame in range(4):
+		await get_tree().process_frame
+		if not is_inside_tree():
+			return
+	if not is_visible_in_tree() or graph.size.x < 160 or graph.size.y < 100:
+		_initial_fit_done = false
 		return
 	_fit_view()
 
@@ -770,8 +805,23 @@ func _fit_view() -> void:
 # ================= 视图重建 =================
 
 ## 折叠只是视图状态：不改文档、不进撤销栈，但要在重建后保留。
+var _port_refresh_pending := false
+
+func _queue_port_refresh() -> void:
+	if _port_refresh_pending:
+		return
+	_port_refresh_pending = true
+	graph.clear_connections()
+	_restore_port_connections.call_deferred()
+
+func _restore_port_connections() -> void:
+	_port_refresh_pending = false
+	if is_inside_tree() and is_instance_valid(graph):
+		_sync_connections()
+
 func _on_collapse_changed(node_id: String, value: bool) -> void:
 	_collapsed_nodes[node_id] = value
+	_queue_port_refresh()
 	# 收起 = 不再需要小图；展开 = 立刻要有。把变化报给渲染服务，
 	# 它据此决定缩略图趟算哪些节点（收起的连求值都跳过）。
 	_push_preview_focus()
@@ -1585,6 +1635,7 @@ func _set_res_scale(ids: Array, scale: float) -> void:
 
 ## 批量折叠：只要有一个是展开的，就把这批全收起来；全收着就全展开。
 func _toggle_collapse(ids: Array) -> void:
+	_queue_port_refresh()
 	var any_open := false
 	for id in ids:
 		var view: FxGraphNodeView = node_views.get(String(id))
@@ -2025,9 +2076,7 @@ static func cmd_fit_view(ctx: Dictionary) -> void:
 static func cmd_arrange(ctx: Dictionary) -> void:
 	var panel: FxGraphEditor = ctx["shell"].panel("editor.graph")
 	if panel != null:
-		panel.graph.arrange_nodes()
-		panel.call("_on_end_node_move")
-		panel.call("_status", "已自动排列")
+		panel.apply_layout("flow")
 
 
 # ================= 节点打包 / 解包（预合成） =================

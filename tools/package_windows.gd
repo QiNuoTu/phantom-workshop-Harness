@@ -1,163 +1,341 @@
 extends SceneTree
-## 导出后置步骤：把「外部资源根」拷到 exe 旁边，生成便携目录结构。
+## Windows portable package finalizer for PhantomWorkshop.
 ##
-## 用法（先导出，再执行）：
-##   godot --headless --path . --export-release "Windows Desktop"
+## This runs only after the Godot export. It does not re-export or edit PCK:
+##   1. mirrors the sole external plugin tree to <dist>/plugins;
+##   2. maps each exported GDExtension DLL to its owning plugin descriptor;
+##   3. copies the actual exported DLL into plugins/<id>/native and removes the
+##      root export copy, then verifies the bytes and descriptor path;
+##   4. emits a Unicode, relative Shell Link named 幻像工坊.lnk.
+##
+## Unknown root DLLs are a hard error. They are never guessed to be engine
+## dependencies and never moved by this script. Source descriptors remain
+## res://-based; only copied distribution descriptors are rewritten to the
+## descriptor-relative library paths supported by GDExtension.
+##
+## Usage (after export):
 ##   godot --headless --path . --script res://tools/package_windows.gd -- ../dist
-##
-## 不做的事：不修改 PCK、不重新导出、不写注册表。
-## bin/ 里的插件清单/节点 JSON/脚本已由 export_presets.cfg 打进 PCK；
-## 这里只搬运两样「不该进包」的东西：
-##   · plugins/<id>/assets 插件自带的外部素材（.gdignore，不进 PCK，跟着插件走）
-##   · plugins/<id>/       每个插件的**整棵目录**（源码 + 素材 + 原生库，可改可换）
-##
-## 运行期由 FxResourceRoot / FxPluginHost 按 <exe>/... 解析，拷走整个目录即可用。
 
 const DEFAULT_DIST := "../dist"
-
-## 不搬运的构建中间产物。
-##
-## 便携目录是给用户「打开就能改」的，不是把编译现场也给他：`build/` 里是
-## godot-cpp 的头文件副本与 .obj（每族 20MB 上下，十三族就是 250MB+），
-## `.lib / .exp` 是链接中间物 —— 它们对使用者没有任何用处，只会把包撑到 670MB。
-## 判据只有一条：**exe 运行时不读的东西不搬**。`native/*.dll` 与 `src/*.cpp` 必须留：
-## 前者是真正被加载的库，后者是「用户可以自己重编」的前提。
-const SKIP_DIRS := ["build"]
+const TARGET_EXE := "PhantomWorkshop.exe"
+const TARGET_PCK := "PhantomWorkshop.pck"
+const SHORTCUT_NAME := "幻像工坊.lnk"
+const SKIP_DIRS := ["build", ".godot"]
 const SKIP_EXT := ["obj", "lib", "exp", "pdb", "log", "ilk", "tmp"]
+## 00021401-0000-0000-C000-000000000046, little-endian; 16 bytes on purpose.
+const SHELL_LINK_CLSID := [0x01, 0x14, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0xc0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46]
 
+var _errors: Array[String] = []
+var _copied_files := 0
+var _relocated_dlls := 0
+var _rewritten_descriptors := 0
 
 func _initialize() -> void:
-	var args := OS.get_cmdline_user_args()
 	var dist := DEFAULT_DIST
-	for arg in args:
-		if not arg.begins_with("--"):
+	for arg in OS.get_cmdline_user_args():
+		if not String(arg).begins_with("--"):
 			dist = String(arg)
 			break
 	var raw := dist if dist.is_absolute_path() else ProjectSettings.globalize_path("res://".path_join(dist))
 	var abs_dist := raw.simplify_path()
 	if not DirAccess.dir_exists_absolute(abs_dist):
 		DirAccess.make_dir_recursive_absolute(abs_dist)
-	print("== 便携目录：%s ==" % abs_dist)
+	print("== PhantomWorkshop portable package: %s ==" % abs_dist)
+	if not FileAccess.file_exists(abs_dist.path_join(TARGET_EXE)):
+		_fail("导出目标缺失：%s" % TARGET_EXE)
+	if not FileAccess.file_exists(abs_dist.path_join(TARGET_PCK)):
+		_fail("非内嵌 PCK 缺失：%s" % TARGET_PCK)
+	if not _errors.is_empty():
+		_finish_failure()
+		return
 
-	# 插件只有一种形态：整个 plugins/ 目录原样搬到便携目录，
-	# 用户可以直接打开、修改、替换任何插件（素材也各自在插件目录里）。
-	# **只搬 assets**，不搬插件代码。
-	#
-	# 插件代码与 .gdextension 描述已经打进 PCK；再拷一份到 <exe>/plugins/ 会让
-	# 插件宿主把它当**外部插件根**再扫一遍 —— 实测 76 个插件被扫成 160 个，
-	# 原生库被加载两次，退出时一串 `Attempt to unregister unexisting extension class`。
-	# 而 assets/ 是唯一「不该进 PCK」的东西（.gdignore + 大文件），必须留着。
-	_copy_side("res://plugins", abs_dist.path_join("plugins"))
-	_prepare_plugin_dir(abs_dist.path_join("plugins"))
-	# README 与说明随包发布：用户在外置目录里就能查契约，不必回仓库。
+	var dist_plugins := abs_dist.path_join("plugins")
+	if DirAccess.dir_exists_absolute(dist_plugins):
+		_fail("输出目录已含 plugins/；为保护外置插件，请先由发布流程清理目标目录：%s" % dist_plugins)
+		_finish_failure()
+		return
+	DirAccess.make_dir_recursive_absolute(dist_plugins)
+	_copy_tree(ProjectSettings.globalize_path("res://plugins"), dist_plugins)
+	if not _errors.is_empty():
+		_finish_failure()
+		return
+
+	var descriptors: Array[Dictionary] = []
+	_collect_descriptors(dist_plugins, descriptors)
+	var declarations: Dictionary = {}
+	for descriptor in descriptors:
+		var entries := _descriptor_entries(String(descriptor["path"]))
+		for entry in entries:
+			entry["descriptor"] = String(descriptor["path"])
+			entry["plugin_dir"] = String(descriptor["plugin_dir"])
+			var file_name := String(entry["file"])
+			if declarations.has(file_name.to_lower()):
+				_fail("原生库文件名归属不唯一：%s" % file_name)
+			else:
+				declarations[file_name.to_lower()] = entry
+			if not _is_relative_native(String(entry["raw"])):
+				print("  descriptor transform: %s -> native/%s" % [entry["raw"], file_name])
+	if not _errors.is_empty():
+		_finish_failure()
+		return
+
+	var root_dlls := _root_dlls(abs_dist)
+	for root_dll in root_dlls:
+		if not declarations.has(root_dll.get_file().to_lower()):
+			_fail("未知根 DLL（拒绝猜测为引擎依赖）：%s" % root_dll)
+	if not _errors.is_empty():
+		_finish_failure()
+		return
+
+	var staged: Array[Dictionary] = []
+	for root_dll in root_dlls:
+		var entry: Dictionary = declarations[root_dll.get_file().to_lower()]
+		var destination := String(entry["plugin_dir"]).path_join("native").path_join(String(entry["file"]))
+		DirAccess.make_dir_recursive_absolute(destination.get_base_dir())
+		var bytes := FileAccess.get_file_as_bytes(root_dll)
+		if bytes.is_empty() or not _write_bytes(destination, bytes):
+			_fail("无法复制并校验导出 DLL 到插件所有权目录：%s" % destination)
+			continue
+		staged.append({"source": root_dll, "destination": destination})
+		print("  DLL owner staged: %s -> %s" % [root_dll.get_file(), destination])
+
+	for descriptor in descriptors:
+		_rewrite_descriptor(String(descriptor["path"]), declarations)
+	for descriptor in descriptors:
+		var plugin_dir := String(descriptor["plugin_dir"])
+		for entry in _descriptor_entries(String(descriptor["path"])):
+			var raw_path := String(entry["raw"])
+			if not _is_relative_native(raw_path):
+				_fail("输出 descriptor 不是安全相对 native/ 路径：%s" % raw_path)
+				continue
+			var library_path := String(descriptor["path"]).get_base_dir().path_join(raw_path).simplify_path()
+			var owned_path := plugin_dir.path_join("native").path_join(String(entry["file"])).simplify_path()
+			if library_path != owned_path:
+				_fail("descriptor 相对路径未指向所属插件的 native 目录：%s" % library_path)
+				continue
+			if not FileAccess.file_exists(library_path):
+				_fail("插件 descriptor 声明的库不存在：%s" % library_path)
+	if not _errors.is_empty():
+		_finish_failure()
+		return
+	for item in staged:
+		var source := String(item["source"])
+		if DirAccess.remove_absolute(source) != OK or FileAccess.file_exists(source):
+			_fail("插件 DLL 已复制但无法移除根副本：%s" % source)
+		else:
+			_relocated_dlls += 1
+	if not _root_dlls(abs_dist).is_empty():
+		_fail("完成归属移动后根目录仍有 DLL 副本")
+	if not _errors.is_empty():
+		_finish_failure()
+		return
+	if not _write_relative_shortcut(abs_dist.path_join(SHORTCUT_NAME)):
+		_finish_failure()
+		return
+	_prepare_plugin_dir(dist_plugins)
 	if FileAccess.file_exists("res://README.md"):
-		DirAccess.copy_absolute(ProjectSettings.globalize_path("res://README.md"),
-			abs_dist.path_join("README.md"))
+		DirAccess.copy_absolute(ProjectSettings.globalize_path("res://README.md"), abs_dist.path_join("README.md"))
 	_write_readme(abs_dist)
-	print("完成。把整个目录拷走，双击 exe 即可；插件放 plugins/<id>/ 下。")
+	print("完成：%d 个 DLL 已归属插件目录，%d 个 descriptor 已重写，快捷方式=%s" % [_relocated_dlls, _rewritten_descriptors, SHORTCUT_NAME])
 	quit(0)
 
+func _fail(message: String) -> void:
+	_errors.append(message)
+	push_error(message)
 
-## 把每个插件**整棵目录**搬过去（`assets/`、`src/`、`plugin.json`、`.gdextension` 全都在）。
-##
-## 这是「一切皆插件」的兑现方式，不是可选美化：便携目录里的插件根**优先于** PCK 里那份
-## （见 `FxPluginHost.roots()`：用户 → 程序目录 → 随包），所以用户打开 `plugins/<id>/`
-## 就能改参数、换皮肤、替换算子，改完重启即生效，不必重新打包。
-##
-## 只排除**构建产物**（`build/`、`*.obj/.lib/.exp/.pdb/.log`）：它们是本机编译现场，
-## 十三族加起来 250 MB 上下，运行时不读一行。
-##
-## 原生库 `native/*.dll` 必须随目录一起走：PCK 里的 `.gdextension` 写的是
-## `res://plugins/<id>/native/<lib>.dll`，运行期这条路径回落到 exe 目录。
+func _write_bytes(path: String, bytes: PackedByteArray) -> bool:
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file == null:
+		return false
+	file.store_buffer(bytes)
+	file.close()
+	return FileAccess.get_file_as_bytes(path) == bytes
 
-func _copy_side(root: String, dst: String) -> void:
-	var dir := DirAccess.open(root)
-	if dir == null:
-		push_warning("找不到插件根：%s" % root)
-		return
-	dir.list_dir_begin()
-	var name := dir.get_next()
-	while not name.is_empty():
-		if name == "." or name == "..":
-			name = dir.get_next()
-			continue
-		if dir.current_is_dir():
-			_copy_tree(root.path_join(name), dst.path_join(name))
-		name = dir.get_next()
-	dir.list_dir_end()
-
-func _copy_dlls(src: String, dst: String) -> void:
-	var dir := DirAccess.open(src)
-	if dir == null:
-		return
-	DirAccess.make_dir_recursive_absolute(dst)
-	dir.list_dir_begin()
-	var name := dir.get_next()
-	while not name.is_empty():
-		if name != "." and name != ".." and name.get_extension().to_lower() == "dll":
-			DirAccess.copy_absolute(ProjectSettings.globalize_path(src.path_join(name)),
-				dst.path_join(name))
-		name = dir.get_next()
-	dir.list_dir_end()
-
+func _finish_failure() -> void:
+	for message in _errors:
+		push_error(message)
+	quit(1)
 
 func _copy_tree(src: String, dst: String) -> void:
 	var dir := DirAccess.open(src)
 	if dir == null:
-		push_warning("找不到源目录：%s" % src)
+		_fail("找不到插件源目录：%s" % src)
 		return
 	DirAccess.make_dir_recursive_absolute(dst)
 	dir.list_dir_begin()
 	var name := dir.get_next()
-	var files := 0
 	while not name.is_empty():
-		if name == "." or name == "..":
-			name = dir.get_next()
-			continue
-		var from := src.path_join(name)
-		var to := dst.path_join(name)
-		if dir.current_is_dir():
-			if not SKIP_DIRS.has(name):
-				_copy_tree(from, to)
-		elif not SKIP_EXT.has(name.get_extension().to_lower()):
-			DirAccess.copy_absolute(ProjectSettings.globalize_path(from), to)
-			files += 1
+		if name != "." and name != "..":
+			var from := src.path_join(name)
+			var to := dst.path_join(name)
+			if dir.current_is_dir():
+				if not SKIP_DIRS.has(name):
+					_copy_tree(from, to)
+			elif not SKIP_EXT.has(name.get_extension().to_lower()):
+				if DirAccess.copy_absolute(from, to) != OK:
+					_fail("复制插件文件失败：%s" % from)
+				else:
+					_copied_files += 1
 		name = dir.get_next()
 	dir.list_dir_end()
-	print("  %s → %s（本层 %d 个文件）" % [src, dst, files])
 
+func _collect_descriptors(root: String, out: Array[Dictionary], plugin_root: String = "") -> void:
+	var dir := DirAccess.open(root)
+	if dir == null:
+		_fail("找不到输出插件目录：%s" % root)
+		return
+	dir.list_dir_begin()
+	var name := dir.get_next()
+	while not name.is_empty():
+		if name != "." and name != "..":
+			var path := root.path_join(name)
+			if dir.current_is_dir():
+				if not SKIP_DIRS.has(name):
+					var owner_root := path if plugin_root.is_empty() else plugin_root
+					_collect_descriptors(path, out, owner_root)
+			elif name.get_extension().to_lower() == "gdextension":
+				if plugin_root.is_empty():
+					_fail("原生描述文件不能直接放在 plugins/ 根：%s" % path)
+				else:
+					out.append({"path": path, "plugin_dir": plugin_root})
+		name = dir.get_next()
+	dir.list_dir_end()
+
+func _descriptor_entries(path: String) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	var text := FileAccess.get_file_as_string(path)
+	for line in text.split("\n"):
+		var trimmed := String(line).strip_edges()
+		if trimmed.begins_with(";") or (not trimmed.begins_with("windows.release") and not trimmed.begins_with("windows.debug")):
+			continue
+		var first := trimmed.find("\"")
+		var last := trimmed.rfind("\"")
+		if first < 0 or last <= first:
+			_fail("原生库配置行缺少引号：%s" % path)
+			continue
+		var library_path := trimmed.substr(first + 1, last - first - 1).replace("\\", "/")
+		var file_name := library_path.get_file()
+		if file_name.is_empty() or file_name.get_extension().to_lower() != "dll":
+			_fail("原生库不是 DLL 或路径为空：%s" % library_path)
+			continue
+		result.append({"raw": library_path, "file": file_name})
+	return result
+
+func _is_relative_native(path: String) -> bool:
+	var normalized := path.replace("\\", "/")
+	var parts := normalized.split("/")
+	return not normalized.begins_with("/") and not normalized.contains(":") and not parts.has("..") and not parts.has("") and parts.size() >= 1 and normalized.get_extension().to_lower() == "dll"
+
+func _root_dlls(dist: String) -> Array[String]:
+	var result: Array[String] = []
+	var dir := DirAccess.open(dist)
+	if dir == null:
+		_fail("无法读取导出目录：%s" % dist)
+		return result
+	dir.list_dir_begin()
+	var name := dir.get_next()
+	while not name.is_empty():
+		if name != "." and name != ".." and not dir.current_is_dir() and name.get_extension().to_lower() == "dll":
+			result.append(dist.path_join(name))
+		name = dir.get_next()
+	dir.list_dir_end()
+	return result
+
+func _rewrite_descriptor(path: String, declarations: Dictionary) -> void:
+	var text := FileAccess.get_file_as_string(path)
+	var lines := text.split("\n")
+	var changed := false
+	for i in range(lines.size()):
+		var line := String(lines[i])
+		var trimmed := line.strip_edges()
+		if trimmed.begins_with(";") or (not trimmed.begins_with("windows.release") and not trimmed.begins_with("windows.debug")):
+			continue
+		var first := line.find("\"")
+		var last := line.rfind("\"")
+		if first < 0 or last <= first:
+			_fail("无法重写原生库配置行：%s" % path)
+			continue
+		var raw := line.substr(first + 1, last - first - 1).replace("\\", "/")
+		var file_name := raw.get_file()
+		if not declarations.has(file_name.to_lower()):
+			_fail("descriptor 中的 DLL 未找到归属：%s" % file_name)
+			continue
+		var owner: Dictionary = declarations[file_name.to_lower()]
+		var target := String(owner["plugin_dir"]).path_join("native").path_join(file_name)
+		var replacement := _relative_library_path(path, String(owner["plugin_dir"]), file_name)
+		if raw != replacement:
+			lines[i] = line.substr(0, first + 1) + replacement + line.substr(last)
+			changed = true
+	if changed:
+		var file := FileAccess.open(path, FileAccess.WRITE)
+		if file == null:
+			_fail("无法写入输出 descriptor：%s" % path)
+			return
+		file.store_string("\n".join(lines))
+		file.close()
+		_rewritten_descriptors += 1
+
+func _relative_library_path(descriptor: String, plugin_root: String, file_name: String) -> String:
+	var root := plugin_root.simplify_path().trim_suffix("/")
+	var base := descriptor.get_base_dir().simplify_path()
+	var parts: PackedStringArray = []
+	if base != root:
+		parts = base.trim_prefix(root + "/").split("/", false)
+	var target := PackedStringArray(["native", file_name])
+	var shared := 0
+	while shared < mini(parts.size(), target.size()) and parts[shared] == target[shared]:
+		shared += 1
+	return "../".repeat(parts.size() - shared) + "/".join(target.slice(shared))
 
 func _prepare_plugin_dir(path: String) -> void:
-	if not DirAccess.dir_exists_absolute(path):
-		DirAccess.make_dir_recursive_absolute(path)
+	DirAccess.make_dir_recursive_absolute(path)
 	var note := FileAccess.open(path.path_join("放插件到这里.txt"), FileAccess.WRITE)
 	if note != null:
-		note.store_string("把插件目录整包放进本文件夹；插件契约见随包 README.md。\n"
-			+ "例如：plugins/my.pack/plugin.json + plugin.gd + nodes.json\n"
-			+ "重启或在「插件」菜单点「重新扫描」即可生效，无需重新导出 exe。\n")
+		note.store_string("把当前版本插件目录整包放进本文件夹；插件本体、声明与 native/ 原生库必须属于同一插件目录。\n" +
+			"删除某个插件目录即可卸载它；删除后重启并用审计工具确认没有根 DLL 副本。\n")
 		note.close()
-	print("  plugins/ 插件目录就绪（整棵，可编辑）")
 
+func _write_relative_shortcut(path: String) -> bool:
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file == null:
+		_fail("无法写入相对快捷方式：%s" % path)
+		return false
+	file.store_32(0x4c)
+	file.store_buffer(PackedByteArray(SHELL_LINK_CLSID))
+	# HasName | HasRelativePath | HasWorkingDir | IsUnicode; no LinkInfo.
+	file.store_32(0x04 | 0x08 | 0x10 | 0x80)
+	file.store_32(0x80)
+	file.store_64(0)
+	file.store_64(0)
+	file.store_64(0)
+	file.store_32(0)
+	file.store_32(0)
+	file.store_32(1)
+	file.store_16(0)
+	file.store_16(0)
+	file.store_64(0)
+	_write_utf16(file, "幻像工坊")
+	_write_utf16(file, TARGET_EXE)
+	_write_utf16(file, ".")
+	file.close()
+	return true
+
+func _write_utf16(file: FileAccess, value: String) -> void:
+	var bytes := value.to_utf16_buffer()
+	file.store_16(bytes.size() / 2)
+	file.store_buffer(bytes)
 
 func _write_readme(dist: String) -> void:
-	var f := FileAccess.open(dist.path_join("说明.txt"), FileAccess.WRITE)
-	if f == null:
+	var file := FileAccess.open(dist.path_join("说明.txt"), FileAccess.WRITE)
+	if file == null:
+		_fail("无法写入说明.txt")
 		return
-	f.store_string("幻像工坊 · 便携版\n"
-		+ "==================\n\n"
-		+ "幻像工坊.exe + 幻像工坊.pck   程序与内核（插件代码在 PCK 里作为兜底）\n"
-		+ "plugins/core.asset/assets/    pixelfx 素材包（随插件，可删）\n"
-		+ "plugins/skin.maid-atelier/assets/ 皮肤贴图包（随插件，含第三方许可素材）\n"
-		+ "README.md                     插件契约与架构说明\n"
-		+ "plugins/<id>/                 全部 76 个插件：源码 + 素材 + 原生库（可改可换）\n"
-		+ "user://plugins/               用户插件目录（AppData 下，同样有效）\n\n"
-		+ "插件根顺序：用户 → 便携（本目录）→ 随包（PCK），同 id 先到先得。\n"
-		+ "也就是说本目录这份才是真正生效的那份，改了就算数。\n"
-		+ "删掉 plugins/core.asset/assets 软件仍可启动，只是没有 pixelfx 素材。\n"
-		+ "删掉 plugins/skin.maid-atelier/assets 皮肤自动回落为纯色/几何装饰，不会崩。\n\n"
-		+ "【许可提示】plugins/skin.maid-atelier/assets/ 内的美术素材来自\n"
-		+ "smalltailqwq/dsh-client-ui-skin-maid-atelier，采用 CC BY-NC-SA 4.0：\n"
-		+ "署名 / 非商业性使用 / 相同方式共享。完整创作链见该目录 NOTICE.md，\n"
-		+ "许可全文见 LICENSE-ARTWORK.txt。商业发行前必须移除整个目录；\n"
-		+ "这些图片未打进 pck，仅作为可卸载的外部资源随便携目录提供。\n")
-	f.close()
+	file.store_string("PhantomWorkshop · Windows 便携版\n" +
+		"===============================\n\n" +
+		"PhantomWorkshop.exe + PhantomWorkshop.pck  程序与当前版本内核\n" +
+		"幻像工坊.lnk                               可随整个目录搬迁的相对快捷方式\n" +
+		"plugins/<id>/                               插件本体、声明、素材与 native/ 原生库\n" +
+		"README.md                                   使用入口与版本说明\n\n" +
+		"插件 DLL 只允许出现在其 plugins/<id>/native/ 所有权目录；根目录 DLL 会被审计拒绝。\n" +
+		"删除整个插件目录即可移除该插件；替换 native/ DLL 后重启应用。\n")
+	file.close()

@@ -155,6 +155,9 @@ func _test_time_change_uses_cache() -> void:
 	var service := FxRenderService.new()
 	root.add_child(service)
 	service.setup(store)
+	var exact_ref: WeakRef = weakref(service.get("_worker")) if service.get("_worker") != null else null
+	var draft_ref: WeakRef = weakref(service.draft) if service.draft != null else null
+	_check(exact_ref != null and draft_ref != null, "未入树服务已创建精确与草稿线程")
 	var cache: FxFrameCache = service.cache
 	# 桶要按当前文档定下来，否则归档与索引都没有一帧可查。
 	service._cache_ensure_fingerprint(30, 1.0, "test")
@@ -171,3 +174,5 @@ func _test_time_change_uses_cache() -> void:
 	_check(bool(service.get("_dirty")),
 		"时间落到未缓存的帧：仍然排求值（_dirty = true）")
 	service.free()
+	_check(exact_ref == null or exact_ref.get_ref() == null, "未入树服务销毁也释放精确线程")
+	_check(draft_ref == null or draft_ref.get_ref() == null, "未入树服务销毁也释放草稿线程")

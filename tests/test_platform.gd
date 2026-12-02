@@ -17,7 +17,15 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	for i in range(8):
+	var boot_deadline := Time.get_ticks_msec() + 30000
+	while FxBoot.active() and Time.get_ticks_msec() < boot_deadline:
+		await process_frame
+	_check(not FxBoot.active(), "等待真实启动完成")
+	root.content_scale_size = Vector2i(1440, 900)
+	root.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+	shell.service("workspace").set_mode("standard")
+	shell.service("workspace").reset_current()
+	for frame in range(6):
 		await process_frame
 	if shell == null:
 		_check(false, "外壳实例化")
@@ -89,7 +97,7 @@ func _test_settings() -> void:
 	_check(FxRenderBroker.current_label() != "", "代理能报告当前后端")
 	_check(FxUiKit.chrome_style("menu") != null and FxUiKit.chrome_style("dock_bar") != null,
 		"菜单条 / 停靠标签条样式由皮肤提供（可换成贴图）")
-	_check(FxUiKit.skin().corner_radius <= 4, "默认皮肤是紧凑的 Qt 风格圆角")
+	_check(FxUiKit.skin().id == "studio" and FxUiKit.skin().corner_radius == 4, "Studio主题使用规范的4像素圆角")
 	# 画布属性对外公开：读、写、以及「画布信息」节点。
 	var doc: Dictionary = shell.get("store").doc
 	var before: Vector2i = FxGraphFacade.access().doc_canvas(doc)
@@ -99,7 +107,10 @@ func _test_settings() -> void:
 	FxGraphFacade.access().set_doc_canvas(doc, before)
 	_check(FxCatalog.def("graph.canvas") != null, "画布信息节点已注册")
 	# 外部纹理导入：文件 → Image → 节点输出。
-	var tex_path := "plugins/skin.maid-atelier/assets/crest.webp"
+	var tex_path := "user://platform-texture.png"
+	var fixture := Image.create_empty(16, 16, false, Image.FORMAT_RGBA8)
+	fixture.fill(Color.CORNFLOWER_BLUE)
+	fixture.save_png(tex_path)
 	var tex := FxTextureLibrary.image(tex_path)
 	_check(tex != null and tex.get_width() > 0, "外部纹理可从插件目录读入")
 	var frame := FxTextureLibrary.sheet_frame(tex, 2, 2, 1)
@@ -135,18 +146,24 @@ func _test_panels() -> void:
 	var target := String(exposed[0].get("id", ""))
 	_check(not target.is_empty(), "面板 id 可取")
 	var original: Control = shell.panel(target)
-	shell.detach_panel(target)
+	var original_parent := original.get_parent()
+	var workspace = shell.service("workspace")
+	workspace.move_panel(target, "", "float")
+	for frame in range(5):
+		await process_frame
+	_check(workspace.panel_info(target).floating, "面板可移动到工作区浮动组")
+	_check(workspace.state.floating.size() == 1, "浮动组归属工作区模型")
+	_check(shell.panel(target) == original, "浮动不重建内容实例")
+	_check(original.is_visible_in_tree(), "浮动面板内容可见")
+	var floating_id: String = workspace.panel_info(target).group
+	workspace.change_floating(floating_id, Vector2(16, 12), false)
+	workspace.change_floating(floating_id, Vector2(24, 24), true)
+	_check(workspace.state.floating.size() == 1, "浮动面板移动缩放保持有效边界")
+	workspace.move_panel(target, "graph", "center")
 	await process_frame
-	_check(shell.is_panel_detached(target), "面板可分离为浮动窗口")
-	_check(shell.window_layer.has("panel:" + target), "分离后进入窗口层")
-	_check(shell.panel(target) == original, "分离不重建面板实例（画布状态保留）")
-	_check(original.visible, "分离后的面板可见")
-	var floating: FxPluginWindow = shell.window_layer.window("panel:" + target)
-	_check(floating != null and floating.geometry().size.x >= 320.0, "浮动窗口可自由定位/缩放")
-	shell.redock_panel(target)
-	await process_frame
-	_check(not shell.is_panel_detached(target), "可重新停靠")
-	_check(shell.panel(target) == original, "重新停靠后仍是同一个 Control")
+	_check(not workspace.panel_info(target).floating, "浮动面板可并回停靠标签组")
+	_check(shell.panel(target) == original and original.get_parent() == original_parent, "重新停靠保持内容与父节点")
+	workspace.reset_current()
 	_check(not FxRegistry.window("plugin.hub.window").is_empty(), "插件中心有独立浮动窗口")
 	_check(not FxRegistry.panel("plugin.hub").is_empty(), "插件中心有独立面板")
 	_check(FxRegistry.plugin_info("fx.vfx").get("icon", "") != "", "插件清单可声明图标")
@@ -168,7 +185,7 @@ func _test_panels() -> void:
 	hub.size = Vector2(400, 620)
 	hub.call("_on_resized")
 	_check(bool(hub.get("_narrow")), "窄面板自动退化为单栏")
-	hub.call("select", "skin.maid-atelier")
+	hub.call("select", "editor.workspaces")
 	_check(bool(hub.get("_show_detail")), "窄面板选中插件后进入详情")
 	_check(not (hub.get("_side") as Control).visible, "窄面板详情态隐藏列表")
 	hub.size = Vector2(900, 620)
@@ -183,17 +200,16 @@ func _test_panels() -> void:
 # ---------- 皮肤贴图（外部资源根） ----------
 
 func _test_skin_artwork() -> void:
-	shell.apply_skin("maid-atelier")
+	shell.apply_skin("studio")
 	await process_frame
 	var skin := FxUiKit.skin()
-	_check(skin.has_textures(), "工作台当前皮肤已加载外部贴图包")
-	_check(skin.texture_layout().size() >= 8, "贴图布局在工作台生效")
-	_check(skin.glass_alpha < 1.0, "玻璃面板开启，贴图能透出")
-	_check(is_instance_valid(shell.get("_overlay") as Control), "前景装饰层已挂载")
-	_check(is_instance_valid(shell.get("_decoration") as Control), "背景装饰层已挂载")
-	shell.apply_skin("default")
-	await process_frame
-	_check(not FxUiKit.skin().has_textures(), "切回默认皮肤后不加载贴图")
+	_check(skin.id == "studio", "Studio主题为当前工作台基线")
+	_check(not skin.has_textures(), "工作台不加载已退役装饰贴图")
+	_check(skin.texture_layout().is_empty(), "无装饰纹理布局")
+	_check(is_equal_approx(skin.bg.a, 1.0), "工作台背景保持不透明")
+	var theme := skin.build_theme()
+	_check(theme.default_font != null, "工作台显式设置字体")
+	_check(theme.get_stylebox("focus", "Button") is StyleBoxFlat, "键盘焦点样式可见")
 
 
 # ---------- 微内核 ----------
@@ -540,34 +556,25 @@ func _test_graph_editing() -> void:
 	if view == null:
 		return
 
-	# 加载后默认收起预览；展开再折叠，检查只少预览这一行且高度跟着收
-	_check(view.collapsed and not view._preview.visible, "加载后预览默认收起")
+	# 当前节点默认是紧凑卡片；参数表单只在展开时实例化。
+	_check(view.collapsed and view.params_ui == null, "加载后节点为无内联表单的紧凑状态")
 	var height_collapsed := view.size.y
-	_check(height_collapsed > 40.0, "默认收起的节点仍有内容高度（%.0f）" % height_collapsed)
 	view.call("set_collapsed", false)
 	view.call("_refit_size")
 	await process_frame
 	await process_frame
-	var rows_before := _visible_children(view)
-	var height_before := view.size.y
-	# 相对比较而不是写死像素：参数组的行数由插件决定，节点高度会随注入项变。
-	_check(height_before > height_collapsed + 20.0,
-		"展开后比收起时高（%.0f → %.0f）" % [height_collapsed, height_before])
-	view.call("_toggle_collapse")
-	_check(view.collapsed and not view._preview.visible, "折叠后预览不可见")
-	_check(_visible_children(view) == rows_before - 1, "折叠只少了预览这一行（%d → %d）" %
-		[rows_before, _visible_children(view)])
-	_check(view.params_ui != null and view.params_ui.placed_rows.size() > 0,
-		"参数行全部保留，端口不受影响")
-	for i in range(2):
-		await process_frame
-	_check(view.size.y < height_before - 40.0, "折叠后节点高度收回去（%.0f → %.0f）" %
-		[height_before, view.size.y])
+	_check(view.params_ui != null, "展开后建立共享参数表单")
+	var rows_expanded := _visible_children(view)
+	var height_expanded := view.size.y
+	_check(height_expanded > height_collapsed, "展开后节点拥有参数内容高度（%.0f → %.0f）" % [height_collapsed, height_expanded])
 	view.call("_toggle_collapse")
 	await process_frame
+	_check(view.collapsed and view.params_ui == null, "折叠撤回内联参数表单")
+	_check(_visible_children(view) < rows_expanded, "紧凑状态减少参数行")
+	_check(view.get_input_port_count() > 0 and view.get_output_port_count() > 0, "紧凑状态保留结构输入输出端口")
+	view.call("_toggle_collapse")
 	await process_frame
-	_check(_visible_children(view) == rows_before, "再点一次恢复预览")
-	_check(view.size.y > height_before - 60.0, "展开后高度长回来（%.0f）" % view.size.y)
+	_check(view.params_ui != null, "再次展开恢复参数表单")
 
 	# 拖右下角改尺寸
 	_check(view.resizable, "带预览的节点可拖右下角改尺寸")
@@ -591,6 +598,9 @@ func _test_graph_editing() -> void:
 
 	# 输出节点的图层可以打关键帧
 	var out_view: FxGraphNodeView = editor.node_views.get("out")
+	if out_view != null and out_view.params_ui == null:
+		out_view.set_collapsed(false)
+		await process_frame
 	_check(out_view != null and out_view.params_ui != null, "输出节点有图层参数行")
 	if out_view != null and out_view.params_ui != null:
 		out_view.params_ui.call("_toggle_layer_track", 0)
@@ -791,16 +801,14 @@ func _test_i18n() -> void:
 	_check(FxI18n.locale == "en_US", "设置驱动语言切换")
 	_check(FxI18n.text("窗口") == "Window", "英文词条生效")
 	_check(FxI18n.text("文件") == "File", "菜单标题走统一翻译点")
-	_check(FxI18n.text("深海女仆工坊") == "Deep Sea Atelier",
-		"插件自己的词条从它自己的 locales/ 目录读出")
-	_check(FileAccess.file_exists("res://plugins/skin.maid-atelier/locales/en_US.json"),
-		"插件译文随插件目录存放")
+	_check(FileAccess.file_exists("res://plugins/core.i18n/locales/en_US.json"),
+		"当前英文译文随 core.i18n 插件目录存放")
 	var core_entries: Dictionary = {}
 	for entry in FxRegistry.locales:
 		if String(entry.get("locale", "")) == "en_US" and String(entry.get("owner", "")) == "core.i18n":
 			for key in (entry.get("entries", {}) as Dictionary).keys():
 				core_entries[String(key)] = true
-	_check(not core_entries.has("深海女仆工坊"), "core.i18n 不含其它插件的词条")
+	_check(not core_entries.has("maid-atelier"), "当前核心语言表不保存退役主题ID")
 	_check(core_entries.has("窗口"), "core.i18n 只负责外壳文案")
 	FxSettings.set_value("general.locale", "ja_JP")
 	_check(FxI18n.text("窗口") == "ウィンドウ", "日文词条生效")

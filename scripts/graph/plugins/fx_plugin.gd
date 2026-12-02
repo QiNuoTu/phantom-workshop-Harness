@@ -17,7 +17,6 @@ extends RefCounted
 ##   toolbar()        工具栏项     label/command/order
 ##   services()       服务工厂     id -> (ctx) -> Variant
 ##   skins()          皮肤         id/name/factory -> FxSkin
-##   dock_factories() 停靠容器     id/name/factory(area) -> FxDockArea
 ##   settings()       设置条目     声明式配置（FxSettings 持久化 + 按字段协调）
 ##   capabilities()   能力代理     key/apply —— 多 provider 共存（§6.2）
 ##   quality_policies() 质量策略   局部覆盖渲染/算子质量
@@ -140,12 +139,6 @@ func services() -> Dictionary:
 ## 每项：{id, name, order, factory() -> FxSkin}
 ## 皮肤可以覆盖颜色 token、Theme 与控件工厂；基座只保留最小默认皮肤。
 func skins() -> Array[Dictionary]:
-	return []
-
-
-## 每项：{id, name, order, factory(area: String) -> FxDockArea}
-## 自定义停靠容器直接继承 FxDockArea 覆盖任意方法即可，外壳不认识具体实现。
-func dock_factories() -> Array[Dictionary]:
 	return []
 
 

@@ -10,15 +10,15 @@ config_version=5
 
 [application]
 
-config/name="幻像工坊"
-config/version="0.2.0-rc1"
-run/main_scene="res://scenes/main.tscn"
+config/name="PhantomWorkshop"
+config/version="0.3.0-rc2"
+run/main_scene="res://scenes/startup_gate.tscn"
 config/features=PackedStringArray("4.7", "Mobile")
 config/icon="res://icon.svg"
 
-[debug]
+[autoload]
 
-file_logging/enable_file_logging.pc=false
+McpInteractionServer="*res://autoload/mcp_interaction_server.gd"
 
 [display]
 

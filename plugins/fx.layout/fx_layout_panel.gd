@@ -15,11 +15,28 @@ const SIZE_FOLLOW := [0, 0]
 const SIZE_INTRINSIC := [-1, -1]
 
 
+## 每次入树建立作用域，离树按 LIFO 撤回；重挂使用新的作用域。
+class LivePanel extends VBoxContainer:
+	var context: Object
+	var refresh := Callable()
+	var scope: FxEffectScope
+
+	func _enter_tree() -> void:
+		scope = FxEffectScope.new()
+		if is_instance_valid(context) and context.has_signal("changed"):
+			scope.add_signal(Signal(context, &"changed"), refresh)
+
+	func _exit_tree() -> void:
+		if scope != null:
+			scope.dispose()
+			scope = null
+
+
 static func build(ctx: Dictionary) -> Control:
 	var store = ctx.get("store")
 	var shell = ctx.get("shell")
 
-	var root := VBoxContainer.new()
+	var root := LivePanel.new()
 	root.add_theme_constant_override("separation", 6)
 	root.custom_minimum_size = Vector2(240, 220)
 
@@ -88,8 +105,8 @@ static func build(ctx: Dictionary) -> Control:
 	refresh.call()
 	# 选中/文档变化时刷新标题行：`changed` 是统一上下文按 coeffect 键广播的，
 	# 面板按自己的依赖订阅，不需要基座为它加一个「选中变了」的专用回调。
-	if store != null and store.has_signal("changed") and not store.is_connected("changed", refresh):
-		store.connect("changed", refresh)
+	root.context = store
+	root.refresh = refresh
 	return root
 
 

@@ -2,7 +2,7 @@
 	"id": "core.math",
 	"name": "数值与逻辑",
 	"version": "0.1.0",
-	"contract": ">=0.1.12 <0.2.0",
+	"contract": ">=0.2.0 <0.3.0",
 	"description": "数值运算、向量、比较与布尔逻辑",
 	"script": "plugin.gd",
 	"inject": [

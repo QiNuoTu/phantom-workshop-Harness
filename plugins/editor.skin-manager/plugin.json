@@ -2,7 +2,7 @@
 	"id": "editor.skin-manager",
 	"name": "皮肤管理器",
 	"version": "0.1.0",
-	"contract": ">=0.1.12 <0.2.0",
+	"contract": ">=0.2.0 <0.3.0",
 	"description": "切换皮肤并调整皮肤选项",
 	"script": "plugin.gd",
 	"inject": [

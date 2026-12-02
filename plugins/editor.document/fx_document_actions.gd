@@ -9,7 +9,7 @@ extends Node
 ##   · `.fxproj`       ZIP 工程包，里面是普通 JSON + 可选的素材/插件目录；
 ##                     版本写在 manifest.json 里，ZIP 本身只当壳。
 ##   · `.fxgraph`   纯文本（内容就是 JSON，后缀不再缀 `.json`），不附带任何文件，
-##                 缺依赖时弹面板列出并允许修复资源；老的 `.fxgraph.json` 仍能打开。
+##                 缺依赖时弹面板列出并允许修复资源；仅接收当前工程格式。
 ##
 ## Ctrl+S = 瞬时增量保存：工程包只写 `.delta` 差量日志，不重写大文件；
 ## JSON 则在内容没变时直接跳过写盘。定时保存落到工程旁边的同名文件夹。
@@ -51,7 +51,7 @@ func _build_dialogs() -> void:
 	_open_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
 	_open_dialog.access = FileDialog.ACCESS_FILESYSTEM
 	_open_dialog.use_native_dialog = true
-	_open_dialog.add_filter("*.fxproj,*.fxgraph,*.fxgraph.json,*.json", "幻像工坊工程")
+	_open_dialog.add_filter("*.fxproj,*.fxgraph", "幻像工坊工程")
 	_open_dialog.file_selected.connect(open_path_async)
 	add_child(_open_dialog)
 
@@ -119,10 +119,26 @@ func open_path_async(path: String) -> void:
 	if FxProjectArchive.is_zip_path(path):
 		await _open_zip_async(path)
 		return
-	_report_progress(0, 2, path.get_file())
+	await _open_json_async(path)
+
+
+func _open_json_async(path: String) -> void:
+	_report_progress(0, 3, "读取图文档")
 	await FxProjectArchive.next_frame()
-	_open_json(path)
-	_report_progress(2, 2, path.get_file())
+	var doc := FxProjectArchive.load_json(path)
+	_report_progress(1, 3, "解析图文档")
+	await FxProjectArchive.next_frame()
+	if doc.is_empty():
+		_status("读不到工程：%s" % path)
+		_finish_progress()
+		return
+	var delta := FxProjectArchive.read_delta(path)
+	if not FxProjectArchive.delta_empty(delta):
+		doc = FxProjectArchive.apply_delta(doc, delta)
+	_report_progress(2, 3, "应用增量修改")
+	await FxProjectArchive.next_frame()
+	_apply_loaded(path, doc, "已打开 %s" % path.get_file())
+	_report_progress(3, 3, "完成")
 	_finish_progress()
 
 

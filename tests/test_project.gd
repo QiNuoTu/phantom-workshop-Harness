@@ -98,6 +98,20 @@ func _test_zip_roundtrip() -> void:
 		_check(rebound == String(extracted[0]) and FileAccess.file_exists(rebound), "文档里的路径改指向解出来的素材")
 
 
+func _write_version_fixture(doc: Dictionary, path: String, version: Variant) -> void:
+	var archive := ZIPPacker.new()
+	archive.open(path)
+	archive.start_file(FxProjectArchive.ENTRY_DOC)
+	archive.write_file(JSON.stringify(doc).to_utf8_buffer())
+	archive.close_file()
+	var manifest := {"format": "phantom.project", "version": 2}
+	if version != null:
+		manifest["host_version"] = version
+	archive.start_file(FxProjectArchive.ENTRY_MANIFEST)
+	archive.write_file(JSON.stringify(manifest).to_utf8_buffer())
+	archive.close_file()
+	archive.close()
+
 func _test_version() -> void:
 	var doc := FxGraphDoc.create("版本")
 	var good := ROOT + "/version_ok.fxproj"
@@ -107,13 +121,13 @@ func _test_version() -> void:
 	_check(String(status.get("source", "")) == FxProjectArchive.ENTRY_MANIFEST, "版本来源是 manifest.json")
 
 	var older := ROOT + "/version_old.fxproj"
-	FxProjectArchive.save_zip(doc, older, {"omit_version": true})
+	_write_version_fixture(doc, older, null)
 	var old_status := FxProjectArchive.version_status(older)
-	_check(not bool(old_status.get("found", true)) and bool(old_status.get("compatible", false)),
-		"读不到版本号 → 按当前版本打开，不询问")
+	_check(not bool(old_status.get("found", true)) and not bool(old_status.get("compatible", true)),
+		"缺少版本号时拒绝，不静默转换")
 
 	var future := ROOT + "/version_new.fxproj"
-	FxProjectArchive.save_zip(doc, future, {"version": "9.9"})
+	_write_version_fixture(doc, future, "9.9")
 	var new_status := FxProjectArchive.version_status(future)
 	_check(bool(new_status.get("found", false)) and not bool(new_status.get("compatible", true)),
 		"版本不匹配被检出")
@@ -125,12 +139,12 @@ func _test_version() -> void:
 	# 旧格式（host_version 1.0）在读之前就被拒：不是「问一句仍然加载」，
 	# 而是明确失败 —— 拿新语义去解释旧字段会把数据读坏，而且读坏了看不出来。
 	var legacy := ROOT + "/version_legacy.fxproj"
-	FxProjectArchive.save_zip(doc, legacy, {"version": "1.0"})
+	_write_version_fixture(doc, legacy, "1.0")
 	var legacy_status := FxProjectArchive.version_status(legacy)
 	_check(bool(legacy_status.get("found", false)) and not bool(legacy_status.get("compatible", true)),
 		"旧格式 1.0 被判为不兼容")
 	var refusal := FxProjectArchive.version_refusal(legacy_status)
-	_check(refusal.contains("1.0") and refusal.contains("不再支持"), "拒收话说清了版本与结论")
+	_check(refusal.contains("1.0") and refusal.contains("不受支持"), "拒收话说清了版本与结论")
 	var legacy_read := FxProjectArchive.read_zip(legacy)
 	_check(not bool(legacy_read.get("ok", true)), "旧格式工程包读不出来")
 	_check(bool(legacy_read.get("legacy", false)), "失败原因标记为「旧格式」，而不是「文件坏了」")

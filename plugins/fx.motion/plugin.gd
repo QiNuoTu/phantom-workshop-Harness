@@ -51,10 +51,4 @@ static func _open(ctx: Dictionary) -> void:
 	var shell = ctx.get("shell")
 	if shell == null:
 		return
-	var areas: Variant = shell.get("dock_areas")
-	if areas is Dictionary:
-		var dock = (areas as Dictionary).get("right")
-		if dock != null:
-			dock.show_panel("fx.motion")
-			return
-	shell.status("动画面板在右侧面板条里。")
+	shell.open_panel("fx.motion")

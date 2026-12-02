@@ -1,0 +1,8 @@
+<!--
+tags: [pause, stop, media, video, audio, music, player, controls, button]
+category: Media
+version: "1.28"
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M6 5h4v14H6zM14 5h4v14h-4z" />
+</svg>

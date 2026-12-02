@@ -42,6 +42,10 @@ func _initialize() -> void:
 
 
 func _quit(code: int) -> void:
+	# 先销毁测试拥有的服务树，避免本帧余下的 _process 使用已撤回算子。
+	if is_instance_valid(shell):
+		shell.free()
+		shell = null
 	FxPluginHost.shutdown()
 	quit(code)
 
@@ -106,6 +110,7 @@ func _run() -> void:
 
 	# 注意：这些函数里都有 await，必须 await 调用 —— 不 await 会并发跑起来，
 	# 两个测试互相改选中，看到的全是对方的中间态（这条坑值得写在这儿）。
+	_test_transport_icons()
 	await _test_drag()
 	await _test_click_cycle()
 	await _test_interaction_flag()
@@ -132,7 +137,33 @@ func _run() -> void:
 		_quit(1)
 
 
-## 选中一个「下面还压着别的层」的节点，拖它 —— 必须动它，而不是换选中。
+## 播放入口必须有可见图标、可读名称，并随真实播放状态切换。
+func _test_transport_icons() -> void:
+	var buttons := preview.find_children("*", "Button", true, false)
+	var count := 0
+	for node in buttons:
+		var button := node as Button
+		if not button.has_meta("playback_command"):
+			continue
+		count += 1
+		_check(button.icon != null and button.text.is_empty(),
+			"播放条 Tabler 图标存在：%s" % String(button.get_meta("playback_command")))
+		_check(not button.accessibility_name.is_empty(), "播放图标保留可读操作名称")
+		var color := button.get_theme_color("icon_normal_color")
+		_check(color.get_luminance() > FxUiKit.PANEL.get_luminance() + 0.2,
+			"播放图标常态具有可见对比色")
+	_check(count == 5, "播放条具有首帧、前帧、播放、后帧、尾帧五个图标入口")
+	var play_icon := preview._transport_play.icon
+	render.set_playing(true)
+	preview._refresh_transport()
+	_check(preview._transport_play.icon != null and preview._transport_play.icon != play_icon,
+		"播放后切换为暂停图标")
+	render.set_playing(false)
+	preview._refresh_transport()
+	_check(preview._transport_play.icon == play_icon, "暂停后恢复播放图标")
+
+
+## 拖动必须作用于当前选中层，不能被重叠层抢走。
 func _test_drag() -> void:
 	var target := "pose_2d"
 	await _select(target)
@@ -543,6 +574,43 @@ func _test_view3d_camera() -> void:
 	print("-- 3D 相机操作")
 	preview.set_view3d(true)
 	preview.reset_view3d()
+	_check(preview._view3d_hud.visible, "3D 操作入口在开视角后可见")
+	_check(preview._view3d_hud.get_parent() == preview._stage.get_parent() and preview._view3d_hud.get_index() < preview._stage.get_index(), "3D 操作区在画面上方参与布局，不遮挡播放条")
+	var hint := preview._view3d_hud.find_child("NavigationHint", true, false) as Label
+	_check(hint != null and hint.text.contains("右键") and hint.text.contains("中键") and hint.text.contains("Shift"),
+		"3D 鼠标操作有常显提示")
+	for item in [[KEY_1, KEY_KP_1, "z", 0.0, 0.0], [KEY_3, KEY_KP_3, "x", 90.0, 0.0], [KEY_7, KEY_KP_7, "y", 0.0, 85.0]]:
+		for code in [int(item[0]), int(item[1])]:
+			preview.reset_view3d()
+			var key := InputEventKey.new()
+			key.keycode = int(code) as Key
+			key.pressed = true
+			_check(preview.handle_preview_input(key), "轴向快捷键被预览消费：%d" % code)
+			_check(is_equal_approx(preview._view3d_yaw, float(item[3])) and is_equal_approx(preview._view3d_pitch, float(item[4])), "轴向快捷键切到预期方向")
+		var button := preview._view3d_hud.find_child("AxisView_" + String(item[2]), true, false) as Button
+		_check(button != null, "轴向视图有可点击入口：%s" % String(item[2]))
+		if button != null:
+			preview.reset_view3d()
+			button.pressed.emit()
+			_check(is_equal_approx(preview._view3d_yaw, float(item[3])) and is_equal_approx(preview._view3d_pitch, float(item[4])), "轴向按钮与快捷键一致")
+	preview.reset_view3d()
+	var modified := InputEventKey.new()
+	modified.pressed = true
+	modified.keycode = KEY_1
+	modified.ctrl_pressed = true
+	_check(not preview.handle_preview_input(modified), "Ctrl 组合键不抢占为局部视角快捷键")
+	var yaw_before := preview._view3d_yaw
+	var pitch_before := preview._view3d_pitch
+	var distance_before := preview._view3d_distance
+	preview.handle_preview_input(_button(MOUSE_BUTTON_RIGHT, true, preview._stage.size * 0.5))
+	var shift_drag := _mm_event(preview._stage.size * 0.5, Vector2(30, 12))
+	shift_drag.shift_pressed = true
+	preview._input(shift_drag)
+	_check(is_equal_approx(preview._view3d_yaw, yaw_before) and is_equal_approx(preview._view3d_pitch, pitch_before), "Shift+右键推拉不夹带水平或垂直环绕")
+	_check(preview._view3d_distance > distance_before, "Shift+右键下拖增大机位距离")
+	preview._input(_button(MOUSE_BUTTON_RIGHT, false, preview._stage.size * 0.5))
+	preview.set_view3d(true)
+	preview.reset_view3d()
 	await _wait(4)
 	var canvas: Vector2i = preview._doc_canvas()
 	var focal := FxCamera.auto_distance(FxCamera.DEFAULT_FOV, canvas)
@@ -617,9 +685,13 @@ func _test_view3d_camera() -> void:
 		"下拖 → 画面往上（下缘 y %.1f → %.1f）"
 			% [float(edges_up0["bottom"]), float(edges_down["bottom"])])
 
-	# ---- 5. 聚焦：兴趣点挪到选中层的锚点，距离拉近
-	await _select("pose_2d")
-	preview.focus_view3d()
+	# ---- 5. 聚焦：镜头外的选中层也必须能被找回，不要求先有屏幕选框。
+	store.set_selection("pose_2d")
+	gizmo.refresh()
+	var focus_key := InputEventKey.new()
+	focus_key.keycode = KEY_F
+	focus_key.pressed = true
+	_check(preview.handle_preview_input(focus_key), "F 快捷键触发聚焦选中")
 	await _wait(2)
 	var center: Variant = gizmo.selected_world_center()
 	_check(center is Vector3, "选中层能报出世界中心")

@@ -1,0 +1,18 @@
+{
+	"id": "fx.pixelfx-native",
+	"name": "pixelfx 精确烘焙与数值原生支持",
+	"version": "0.1.0",
+	"contract": ">=0.2.0 <0.3.0",
+	"description": "带超时的目标帧通知、无共享scratch的确定性exp/cbrt；独立GDExtension",
+	"script": "plugin.gd",
+	"native": {
+		"library": "fx_pixelfx.gdextension"
+	},
+	"category": "原生组件",
+	"inject": [
+		"kernel.graph"
+	],
+	"provide": {
+		"plugin.fx.pixelfx-native": "1.0"
+	}
+}

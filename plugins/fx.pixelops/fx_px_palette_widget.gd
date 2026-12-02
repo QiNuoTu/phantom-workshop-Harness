@@ -27,6 +27,15 @@ static func parse(text: String) -> Array[String]:
 	return out
 
 
+## Node 持有重建回调；回调引用 Node 不形成 RefCounted 字典自环。
+class PalettePanel extends VBoxContainer:
+	var rebuild_callback := Callable()
+
+	func rebuild_swatches() -> void:
+		if rebuild_callback.is_valid():
+			rebuild_callback.call()
+
+
 static func build(ctx: Dictionary) -> Dictionary:
 	var get_value: Callable = ctx.get("get", Callable())
 	var set_value: Callable = ctx.get("set", Callable())
@@ -35,9 +44,7 @@ static func build(ctx: Dictionary) -> Dictionary:
 	var state := {"colors": parse(String(get_value.call())), "last": 0, "applied": "",
 		"editing": false}
 
-	# 回调表：lambda 定义时解析自由变量，`rebuild` 里不能直接写 `rebuild`（那时还没声明）。
-	var cbs := {}
-	var root := VBoxContainer.new()
+	var root := PalettePanel.new()
 	root.add_theme_constant_override("separation", 4)
 	var row := HFlowContainer.new()
 	row.add_theme_constant_override("h_separation", 3)
@@ -90,7 +97,7 @@ static func build(ctx: Dictionary) -> Dictionary:
 		add.add_theme_font_size_override("font_size", 11)
 		add.pressed.connect(func() -> void:
 			(state["colors"] as Array).append(FALLBACK)
-			cbs["rebuild"].call()
+			root.rebuild_swatches()
 			flush.call(true)
 		)
 		row.add_child(add)
@@ -105,7 +112,7 @@ static func build(ctx: Dictionary) -> Dictionary:
 			var list: Array = state["colors"]
 			if not list.is_empty():
 				list.remove_at(list.size() - 1)
-				cbs["rebuild"].call()
+				root.rebuild_swatches()
 				flush.call(true)
 		)
 		row.add_child(remove)
@@ -130,7 +137,7 @@ static func build(ctx: Dictionary) -> Dictionary:
 		state["applied"] = text
 		rebuild.call()
 
-	cbs["rebuild"] = rebuild
+	root.rebuild_callback = rebuild
 	rebuild.call()
 	state["applied"] = String(get_value.call())
 	return {"control": root, "sync": sync}

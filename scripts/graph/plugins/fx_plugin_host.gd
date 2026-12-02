@@ -284,11 +284,6 @@ static func skin_entries() -> Array[Dictionary]:
 	return FxRegistry.skins
 
 
-static func dock_factory_entries() -> Array[Dictionary]:
-	ensure()
-	return FxRegistry.dock_factories
-
-
 static func setting_entries() -> Array[Dictionary]:
 	ensure()
 	return FxRegistry.settings
@@ -887,10 +882,6 @@ static func _activate_plugin(pid: String, scope: FxEffectScope) -> void:
 		var skin_factory: Callable = entry8.get("factory", Callable())
 		if _accept_callable(skin_factory, plugin, "皮肤 %s" % entry8.get("id", ""), scope, pid):
 			_contribute(scope, pid, "skin", entry8)
-	for entry9 in plugin.dock_factories():
-		var dock_factory: Callable = entry9.get("factory", Callable())
-		if _accept_callable(dock_factory, plugin, "停靠容器 %s" % entry9.get("id", ""), scope, pid):
-			_contribute(scope, pid, "dock_factory", entry9)
 	for entry10 in plugin.settings():
 		var setting: Dictionary = entry10.duplicate(true)
 		setting["owner"] = pid
@@ -958,6 +949,8 @@ static func _activate_plugin(pid: String, scope: FxEffectScope) -> void:
 	# 2) 插件实例要活到 shutdown：实例方法的 Callable 依赖它。
 	#    所有插件一视同仁，没有「内置只能静态」的特殊规则。
 	_contribute(scope, pid, "runtime_plugin", plugin)
+	# LIFO 先执行清理再撤运行实例；作用域幂等确保每次激活只清理一次。
+	scope.add(Callable(plugin, "deactivate"))
 
 	# 3) 供给键最后登记 → LIFO 时最先撤回，先通知依赖者再撤自己的贡献。
 	var provide_versions: Dictionary = record["manifest"].get("provide_versions", {})

@@ -1,8 +1,8 @@
 {
 	"id": "fx.sop",
 	"name": "程序化图形",
-	"version": "0.1.0",
-	"contract": ">=0.1.12 <0.2.0",
+	"version": "0.1.1",
+	"contract": ">=0.2.0 <0.3.0",
 	"description": "Houdini 式程序化几何：点云生成、散布、属性噪声、复制到点、生长、渲染成图（25 个节点）",
 	"script": "plugin.gd",
 	"icon": "◆",

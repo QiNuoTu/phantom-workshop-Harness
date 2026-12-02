@@ -9,17 +9,17 @@ extends FxPlugin
 ##   diag.blame   —— 看**装配**：谁引用谁、谁的贡献缺了、版本区间是否成立；
 ##   diag.project —— 看**工程**：某个 .fxproj 里的节点/连线/参数有没有着落。
 ##
-## `fx_project_report.gd` 用 preload 而不是 `class_name`：新加的 `class_name`
+## `fx_project_diagnostics.gd` 用 preload 而不是 `class_name`：新加的 `class_name`
 ## 要等编辑器把文件扫进全局类名缓存才可用，无头首次运行会解析不到
 ## （见 docs/插件开发.md §7「插件脚本无法加载」）。
 ## 路径写 res:// 全量而不是相对名：GDScript 的相对 preload 解析成 `gdscript://`，
 ## 找不到文件；插件目录名必须等于 plugin.json 的 id（宿主按此扫描），所以这条路径稳定。
-const PROJECT_REPORT := preload("res://plugins/editor.diagnostics/fx_project_report.gd")
+const PROJECT_REPORT := preload("res://plugins/editor.diagnostics/fx_project_diagnostics.gd")
 const ABI_REPORT := preload("res://plugins/editor.diagnostics/fx_abi_report.gd")
 const DEPS_REPORT := preload("res://plugins/editor.diagnostics/fx_deps_report.gd")
 
 
-## 只读解析工程的**唯一实现**（`fx_project_report.gd`）。
+## 工程读取由 `fx_project_reader.gd` 实现，协调器只转发读取能力。
 ## 以能力键暴露而不是让调用方引用本插件的类：
 ##   · 消费方（如 core.compile 的 `diag.compile --fx-arg`）查不到能力时优雅退化；
 ##   · 停用本插件不会让别人的脚本解析失败 —— 这是 capabilities 相对 class_name 的价值。
@@ -28,7 +28,7 @@ func capabilities() -> Array[Dictionary]:
 		"key": "project.read",
 		"apply": PROJECT_REPORT.read_project,
 		"order": 20,
-		"description": "只读解析 .fxproj / .fxgraph（不打开、不解素材、不动工作台）",
+		"description": "读取 .fxproj / .fxgraph；默认准备素材缓存，传 false 仅解析，不打开工作台",
 	}]
 
 

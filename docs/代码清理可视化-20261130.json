@@ -1,0 +1,71 @@
+{
+  "date": "2026-11-30",
+  "engine": "Godot 4.7.2.stable.steam",
+  "device": "NVIDIA GeForce RTX 3060 / D3D12 Forward Mobile",
+  "viewport": [
+    1456,
+    943
+  ],
+  "project": "examples/demo/测试工程.fxproj",
+  "fixture": {
+    "nodes": 288,
+    "edges": 251,
+    "boards": 18,
+    "previews": 58,
+    "node_types": 202
+  },
+  "scope": "Actual workbench screenshots and actual precise render_once(0.5,true,true) outputs; no UI image substitution",
+  "screenshots": [
+    ".testwork/cleanup-board17-overview-20261130.png",
+    ".testwork/cleanup-text-detail-20261130.png",
+    ".testwork/cleanup-palette-added-20261130.png"
+  ],
+  "precise_node_images": [
+    ".testwork/cleanup-cleanup_shared-t05-20261130.png",
+    ".testwork/cleanup-cleanup_text-t05-20261130.png",
+    ".testwork/cleanup-src_pfx2-t05-20261130.png",
+    ".testwork/cleanup-src_pixelfx-t05-20261130.png",
+    ".testwork/cleanup-src_recipe-t05-20261130.png"
+  ],
+  "main_image": ".testwork/cleanup-main-t05-20261130.png",
+  "palette_click": {
+    "before": "#0d0b1a,#3b2f63,#8f6ea8,#e39ac0,#ffd9a8,#ffffff,#5ad1c8,#1b7a8c",
+    "added_one": true,
+    "after_count": 9,
+    "before_count": 8,
+    "value": "#0d0b1a,#3b2f63,#8f6ea8,#e39ac0,#ffd9a8,#ffffff,#5ad1c8,#1b7a8c,#ffffff",
+    "raw": "",
+    "saved": 0,
+    "undo_restored_raw_value": true
+  },
+  "application_errors_during_corrected_actions": "",
+  "automation_probe_notes": "Two earlier temporary gdscript:// inspection probes incorrectly treated FxPreviewTrack as a Dictionary; corrected to its get_frame API. They did not modify project source.",
+  "limitations": [
+    "Focused board/text/palette/effect visual acceptance, not all 244 effects",
+    "No exported application or other platform validation",
+    "Workload performance remains separately documented; UI screenshot timing is not a benchmark"
+  ],
+  "graphics_shutdown": {
+    "before_quit": {
+      "image_size": {
+        "x": 192,
+        "y": 108
+      },
+      "nodes": 288,
+      "rendered": true,
+      "shader_viewport_live": true,
+      "shader_viewport_parent": "/root"
+    },
+    "active_stderr": "",
+    "after_quit_stderr": "",
+    "before_fix": [
+      "Parent node is busy adding/removing children at FxShaderRuntime.shutdown:64/65",
+      "Condition data.parent at Node destructor"
+    ],
+    "fix": "Parented SubViewport UPDATE_DISABLED + queue_free; orphan SubViewport free; bridge closed first",
+    "final_stderr": "",
+    "mcp_stopped_observed": true,
+    "managed_stop_confirmed": true
+  },
+  "passed": true
+}

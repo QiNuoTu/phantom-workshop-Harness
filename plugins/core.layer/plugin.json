@@ -2,7 +2,7 @@
 	"id": "core.layer",
 	"name": "图层空间",
 	"version": "0.1.9",
-	"contract": ">=0.1.12 <0.2.0",
+	"contract": ">=0.2.0 <0.3.0",
 	"description": "让每一个产图节点都成为 AE 意义上的图层：位置 / 锚点 / 缩放 / 旋转 / 不透明度，全部可打关键帧；变换由原生库 fx.layer-native 重采样",
 	"icon": "▣",
 	"color": "#7ee787",

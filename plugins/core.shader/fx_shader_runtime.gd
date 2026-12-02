@@ -59,10 +59,13 @@ static func prewarm() -> void:
 static func shutdown() -> void:
 	close_bridge()
 	if _viewport != null and is_instance_valid(_viewport):
-		# 退出流程里没有下一帧可以等，queue_free 会留到进程结束（报 ObjectDB 泄漏）。
+		# 有父节点时可能正在退树遍历：禁止同步 remove_child/free。
+		# 关闭更新并排队释放；父树收尾也会回收它。未挂树的视口立即释放。
+		_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		if _viewport.get_parent() != null:
-			_viewport.get_parent().remove_child(_viewport)
-		_viewport.free()
+			_viewport.queue_free()
+		else:
+			_viewport.free()
 	_viewport = null
 	_material = null
 	_shader = null

@@ -4,10 +4,11 @@ extends SceneTree
 
 var failures: Array[String] = []
 var shell: FxShell
-const LAYOUT := "user://layout.cfg"
+const LAYOUT := "user://chrome.cfg"
 
 
 func _initialize() -> void:
+	root.size = Vector2i(1440, 900)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(LAYOUT))
 	print("== 外壳皮肤 / 窗口自测 ==")
 	var packed: PackedScene = load("res://scenes/main.tscn")
@@ -25,10 +26,15 @@ func _run() -> void:
 		return
 	_test_skins()
 	_test_tab_fit()
+	await _test_toolbar_lifetime()
 	await _test_window_menu()
 	await _test_dock_replacement()
+	await _test_param_helper_lifetime()
+	await _test_inspector()
 	_test_migration()
 	await _test_native_window()
+	await _test_timeline_keyboard_priority()
+	await _test_plugin_reload_render()
 	print("----")
 	if failures.is_empty():
 		print("外壳皮肤 / 窗口自测全部通过")
@@ -41,168 +47,245 @@ func _run() -> void:
 
 
 func _test_skins() -> void:
-	_check(FxPluginHost.skin_entries().size() >= 3, "皮肤作为插件贡献注册（%d 套）" % FxPluginHost.skin_entries().size())
-	_check(FxPluginHost.dock_factory_entries().size() >= 1, "停靠容器工厂由插件贡献")
-	var before := FxUiKit.ACCENT
-	shell.call("_apply_skin", "light", false)
-	_check(FxUiKit.current.id == "light", "选中浅色皮肤")
-	_check(not FxUiKit.ACCENT.is_equal_approx(before), "换肤改变颜色 token")
-	_check(FxUiKit.current.build_theme() is Theme, "皮肤能产出完整 Theme")
-	_check(shell.theme != null, "外壳应用了新主题")
-	shell.call("_apply_skin", "contrast", false)
-	_check(FxUiKit.current.id == "contrast", "可切换到高对比皮肤")
-	shell.call("_apply_skin", "default", false)
-	_check(FxUiKit.current.id == "default", "停用皮肤插件时回落到默认皮肤")
-	var ids: Array[String] = []
+	var ids: Array = []
 	for entry in FxPluginHost.skin_entries():
-		ids.append(String(entry.get("id", "")))
-	_check(ids.has("dark") and ids.has("light") and ids.has("contrast"), "三套皮肤 id 齐全")
+		ids.append(str(entry.get("id", "")))
+	_check(ids.has("studio"), "Studio主题由插件注册")
+	shell.call("_apply_skin", "studio", false)
+	_check(FxUiKit.current.id == "studio", "当前工作台使用Studio主题")
+	_check(FxUiKit.ACCENT.is_equal_approx(Color("#52D6C8")), "当前强调色匹配视觉规范")
+	var theme := FxUiKit.current.build_theme()
+	_check(theme is Theme and theme.default_font != null, "主题显式提供字体")
+	_check(theme.get_stylebox("focus", "Button") is StyleBoxFlat, "键盘焦点可见")
 
 
-## 标签条必须**自动缩短**：右栏默认 290px 要塞九个面板，旧实现是让它们溢出，
-## 最后两个面板直接被裁掉（点不到）。现在的约定：
-##   · 排得下 → 各按全文；
-##   · 排不下 → 当前标签写全，其余收进「≡」；
-## 无论哪种，标签条都不许把自己的最小宽度顶到停靠区上（那才是「占地方」的根源）。
 func _test_tab_fit() -> void:
-	var right: FxDockArea = shell.dock_areas.get("right")
-	_check(right != null, "右侧停靠区存在")
-	if right == null:
-		return
-	var cells: Array = right.get("_tab_cells")
-	_check(cells.size() >= 5, "标签条里每个可见面板一格（%d 格）" % cells.size())
-	var scroll: ScrollContainer = right.get("_tab_scroll")
-	var overflow: MenuButton = right.get("_overflow")
-	_check(scroll != null and overflow != null, "标签条有溢出用的滚动外壳与菜单")
-	if scroll == null or overflow == null:
-		return
-	var avail: float = scroll.size.x
-	var used := 0.0
-	var active_cells := 0
-	for raw in cells:
-		var cell: Dictionary = raw
-		var tab: Button = cell.get("tab")
-		if tab == null or tab.get_parent() == null:
-			continue
-		if (tab.get_parent() as Control).visible:
-			active_cells += 1
-			used += tab.custom_minimum_size.x + 22.0
-	_check(used <= avail + 2.0, "可见标签宽度不超过标签条（%.0f ≤ %.0f）" % [used, avail])
-	_check(active_cells >= 1, "至少当前标签是可见的（%d 个）" % active_cells)
-	# 九个面板塞不进 290px：应当已是溢出形态（只有一个标签 + ≡）。
-	_check(overflow.visible and active_cells == 1,
-		"窄栏下收成「当前标签 + ≡」（溢出=%s，可见 %d）" % [str(overflow.visible), active_cells])
-	if overflow.visible:
-		var popup := overflow.get_popup()
-		_check(popup.item_count >= cells.size() - 1,
-			"溢出菜单列出其余面板（%d 项）" % popup.item_count)
-		var current := right.current_id()
-		var found := false
-		for i in range(popup.item_count):
-			if String(popup.get_item_metadata(i)) == current:
-				found = true
-		_check(found, "溢出菜单里能找到当前面板（%s）" % current)
+	var workspace = shell.service("workspace")
+	_check(workspace != null, "工作区由插件服务提供")
+	_check(workspace._panel_menu.get_popup().item_count == shell.panel_specs.size(), "面板菜单包含全部面板")
+	var mode_bar: Control = workspace._mode_bar
+	var toolbar: HBoxContainer = shell.get("_toolbar")
+	_check(mode_bar != null and mode_bar.get_parent() == toolbar, "工作区模式条挂在主工具栏")
+	_check(mode_bar != null and mode_bar.get_index() == toolbar.get_child_count() - 1, "工作区模式条位于工具栏右端")
+
+	_check(not shell.has_method("toggle_area"), "旧四区接口已移除")
+	_check(not shell.has_method("detach_panel"), "旧分离接口不作为兼容桥保留")
+
+
+func _test_toolbar_lifetime() -> void:
+	var workspace = shell.service("workspace")
+	var modes: Control = workspace._mode_bar
+	for mode in ["full", "compact", "hidden", "compact"]:
+		shell.set_toolbar_mode(mode)
+		await process_frame
+		_check(is_instance_valid(modes) and not modes.is_queued_for_deletion(), "工具条切换不销毁插件拥有的模式条：" + mode)
+		_check(workspace._mode_bar == modes, "模式条实例及信号在重建中保留：" + mode)
+		_check(modes.get_parent() == shell._toolbar, "模式条仍归属当前工具条：" + mode)
+
 
 func _test_window_menu() -> void:
-	var has_window_menu := false
-	for entry in FxRegistry.menus:
-		if String(entry.get("id", "")) == "window":
-			has_window_menu = true
-	_check(has_window_menu, "顶部菜单包含独立的「窗口」菜单")
 	var items: Array = shell.call("_window_items")
 	var panels := 0
-	var collapses := 0
-	var skins := 0
-	for raw in items:
-		var item: Dictionary = raw
-		if not String(item.get("panel", "")).is_empty():
+	for item in items:
+		if not str(item.get("panel", "")).is_empty():
 			panels += 1
-		if not String(item.get("collapse", "")).is_empty():
-			collapses += 1
-		if not String(item.get("skin", "")).is_empty():
-			skins += 1
-	_check(panels >= 5, "窗口菜单列出全部可关闭面板（%d 个）" % panels)
-	_check(collapses == 3, "窗口菜单可折叠左/右/底三个区域（%d 个）" % collapses)
-	_check(skins >= 4, "窗口菜单可切换皮肤（%d 项）" % skins)
-	var all_checkable := true
-	for raw2 in items:
-		var item2: Dictionary = raw2
-		if String(item2.get("panel", "")).is_empty() and String(item2.get("collapse", "")).is_empty():
-			continue
-		if not bool(item2.get("checkable", false)):
-			all_checkable = false
-	_check(all_checkable, "面板与折叠项都是可勾选状态")
-
-	# 每个停靠区的**默认面板**由声明里的 `order` 决定，而不是「谁最后被加进来 / 谁最后
-	# 被重放了一次可见性」。真实事故：打开软件右侧显示插件中心（order=900），
-	# 用户得先点一下「预览」标签 —— 默认面板根本不该由装配顺序决定。
-	for area in ["left", "right", "bottom", "center"]:
-		var dock: FxDockArea = shell.dock_areas.get(area)
-		if dock == null:
-			continue
-		var lowest := ""
-		var lowest_order := 1 << 30
-		for raw_entry in dock.entries():
-			var entry: Dictionary = raw_entry
-			if not bool(entry.get("visible", true)):
-				continue
-			if int(entry.get("order", 0)) < lowest_order:
-				lowest_order = int(entry.get("order", 0))
-				lowest = String(entry.get("id", ""))
-		_check(dock.current_id() == lowest,
-			"%s 区默认显示 order 最小的面板（期望 %s，实得 %s）" % [
-				area, lowest, dock.current_id()])
-	var right_dock: FxDockArea = shell.dock_areas.get("right")
-	if right_dock != null:
-		_check(right_dock.current_id() == "editor.preview",
-			"右侧默认是输出预览（实得 %s）" % right_dock.current_id())
-
-	var bottom: FxDockArea = shell.dock_areas.get("bottom")
-	_check(bottom != null, "底部停靠区存在")
-	if bottom != null:
-		bottom.set_collapsed(true)
-		_check(bottom.is_collapsed(), "停靠区可折叠")
-		var content: Control = bottom.get("_content") as Control
-		_check(content != null and not content.visible, "折叠时内容区隐藏（面板实例保留）")
-		_check(bottom.custom_minimum_size.y <= 30.0, "折叠时只占 30px 细条")
-		_check(bottom.has_panel("editor.timeline"), "折叠不销毁面板")
-		bottom.set_collapsed(false)
-		_check(not bottom.is_collapsed(), "停靠区可展开")
-
-		bottom.panel_close_requested.emit("editor.timeline")
+			_check(bool(item.get("checkable", false)), "面板显隐菜单可勾选")
+	_check(panels == shell.panel_specs.size(), "窗口菜单列出全部面板")
+	var workspace = shell.service("workspace")
+	workspace.set_mode("standard")
+	var original: Control = shell.panel("editor.timeline")
+	var parent := original.get_parent()
+	shell.toggle_panel("editor.timeline", false)
+	_check(not workspace.is_panel_visible("editor.timeline"), "面板可以关闭")
+	shell.open_panel("editor.timeline")
+	_check(workspace.is_panel_visible("editor.timeline"), "面板可以重开")
+	_check(shell.panel("editor.timeline") == original and original.get_parent() == parent, "显隐不重建或重挂内容")
+	var doc := JSON.stringify(shell.store.doc)
+	for mode in ["pixel", "standard", "film", "professional", "layer"]:
+		workspace.set_mode(mode)
 		await process_frame
-		await process_frame
-		_check(not bottom.is_panel_visible("editor.timeline"), "标签上的 × 可关闭面板")
-		shell.call("open_panel", "editor.timeline")
-		_check(bottom.is_panel_visible("editor.timeline"), "窗口菜单能重新打开被关闭的面板")
-
-	shell.call("_handle_layout_action", "layout.collapse_all")
-	var left: FxDockArea = shell.dock_areas.get("left")
-	var right: FxDockArea = shell.dock_areas.get("right")
-	_check(left != null and left.is_collapsed() and right != null and right.is_collapsed(),
-		"「全部折叠」作用于所有侧栏")
-	shell.call("_handle_layout_action", "layout.expand_all")
-	_check(left != null and not left.is_collapsed(), "「全部展开」恢复所有侧栏")
-	_check(FileAccess.file_exists(LAYOUT), "布局（皮肤/折叠/显隐）持久化到 user://layout.cfg")
+	_check(JSON.stringify(shell.store.doc) == doc, "五模式切换不修改工程")
+	shell.call("_save_layout")
 	var cfg := ConfigFile.new()
-	cfg.load(LAYOUT)
-	_check(cfg.has_section_key("skin", "id"), "布局文件记录当前皮肤")
+	_check(cfg.load(LAYOUT) == OK and cfg.get_value("chrome", "schema") == 2, "chrome只写当前结构")
 
 
 func _test_dock_replacement() -> void:
-	shell.set("_dock_style_id", "compact")
-	shell.call("rebuild_ui")
-	for i in range(4):
+	var initial_previews := shell.render.get_signal_connection_list("node_previewed").size()
+	var renderer := shell.render
+	var workspace = shell.service("workspace")
+	for pass_index in range(2):
+		shell.rebuild_ui()
+		for frame in range(6):
+			await process_frame
+		_check(shell.render == renderer, "重建界面不重建渲染器")
+		_check(shell.service("workspace") == workspace, "重建界面保留工作区服务")
+		_check(shell.panel("editor.graph") != null, "工作区重新挂载插件面板")
+	# 单独销毁、重挂合成台：外部信号与延迟刷新都不得延长控件生命周期。
+	var render = shell.render
+	var store = shell.store
+	var preview_count := render.get_signal_connection_list("node_previewed").size()
+	var changed_count := store.get_signal_connection_list("changed").size()
+	var stage: Control = preload("res://plugins/fx.pixelcomp/fx_pc_stage.gd").build({
+		"store": store, "render": render, "shell": shell})
+	root.add_child(stage)
+	await process_frame
+	_check(render.get_signal_connection_list("node_previewed").size() == preview_count + 1,
+		"合成台订阅一次节点预览")
+	_check(store.get_signal_connection_list("changed").size() == changed_count + 1,
+		"合成台订阅一次文档变化")
+	root.remove_child(stage)
+	_check(render.get_signal_connection_list("node_previewed").size() == preview_count,
+		"合成台离树撤回预览订阅")
+	_check(store.get_signal_connection_list("changed").size() == changed_count,
+		"合成台离树撤回文档订阅")
+	root.add_child(stage)
+	_check(render.get_signal_connection_list("node_previewed").size() == preview_count + 1,
+		"合成台重挂恢复预览订阅")
+	_check(store.get_signal_connection_list("changed").size() == changed_count + 1,
+		"合成台重挂恢复文档订阅")
+	stage.call("queue_refresh")
+	stage.free()
+	await process_frame
+	_check(render.get_signal_connection_list("node_previewed").size() == preview_count,
+		"合成台销毁清除预览订阅")
+	_check(store.get_signal_connection_list("changed").size() == changed_count,
+		"合成台销毁清除文档订阅")
+	_check(preview_count == initial_previews, "两次重建不累积旧面板预览订阅")
+
+
+func _test_param_helper_lifetime() -> void:
+	var local_store := FxDocumentStore.new()
+	local_store.attach(FxGraphDoc.create("参数 helper 生命周期"))
+	var node := local_store.add_node("image.solid", "life", Vector2.ZERO, {})
+	var view := FxGraphNodeView.new()
+	view.setup("life", FxCatalog.def("image.solid"), node, local_store)
+	root.add_child(view)
+	_check(view.collapsed and view.params_ui == null, "紧凑节点不创建参数helper")
+	view.set_collapsed(false)
+	await process_frame
+	var old: WeakRef = weakref(view.params_ui)
+	view.call("_rebuild")
+	_check(old.get_ref() == null, "重建释放旧参数 helper 的同步闭包环")
+	_check(local_store.fibers.size() == 1, "重建不累积旧参数时间订阅")
+	var current: WeakRef = weakref(view.params_ui)
+	root.remove_child(view)
+	_check(local_store.fibers.is_empty(), "节点离树撤回时间订阅")
+	root.add_child(view)
+	_check(local_store.fibers.size() == 1 and not view.params_ui._rows.is_empty(),
+		"节点重挂恢复时间订阅并保留参数控件")
+	view.free()
+	_check(current.get_ref() == null, "节点销毁释放当前参数 helper")
+	_check(local_store.fibers.is_empty(), "节点销毁后没有残留时间 fiber")
+	var palette_node := local_store.add_node("px.palette", "palette_life", Vector2.ZERO, {})
+	var palette_view := FxGraphNodeView.new()
+	palette_view.setup("palette_life", FxCatalog.def("px.palette"), palette_node, local_store)
+	root.add_child(palette_view)
+	palette_view.set_collapsed(false)
+	var palette_ref: WeakRef = weakref(palette_view.params_ui)
+	palette_view.free()
+	_check(palette_ref.get_ref() == null, "色板控件重建回调不回持参数 helper")
+
+
+class InspectorRenderProbe extends Node:
+	signal node_params_resolved(by_node: Dictionary)
+
+func _test_inspector() -> void:
+	var workspace = shell.service("workspace")
+	workspace.set_mode("layer")
+	for frame in range(4):
 		await process_frame
-	var left: FxDockArea = shell.dock_areas.get("left")
-	_check(left is FxCompactDock, "停靠容器被插件工厂替换成自定义实现")
-	_check(left != null and left.has_panel("editor.document"), "自定义停靠容器仍承载插件面板")
-	shell.set("_dock_style_id", "default")
-	shell.call("rebuild_ui")
-	for i in range(4):
+	_check(not shell.panel("editor.graph").is_visible_in_tree(), "非节点化模式隐藏节点画布")
+	_check(shell.panel("editor.inspector").is_visible_in_tree(), "非节点化模式保留共享属性检查器")
+	var local_store := FxDocumentStore.new()
+	local_store.attach(FxGraphDoc.create("检查器编辑回归"))
+	local_store.add_node("image.tint", "inspected", Vector2.ZERO, {"amount": 0.25})
+	local_store.set_selection("inspected")
+	var probe := InspectorRenderProbe.new()
+	root.add_child(probe)
+	var inspector = preload("res://plugins/editor.inspector/fx_property_inspector.gd").new()
+	inspector.setup({"store": local_store, "render": probe})
+	root.add_child(inspector)
+	for frame in range(3):
 		await process_frame
-	var left2: FxDockArea = shell.dock_areas.get("left")
-	_check(left2 != null and not (left2 is FxCompactDock), "切回默认停靠容器")
+	_check(inspector._form != null and inspector._selected == "inspected", "检查器响应对象选择并建立共享表单")
+	var numeric: SpinBox = null
+	for row in inspector._form._rows:
+		if row.pid == "amount":
+			var matches := (row.row as Control).find_children("*", "SpinBox", true, false)
+			if not matches.is_empty():
+				numeric = matches[0] as SpinBox
+	_check(numeric != null, "检查器包含真实数值编辑控件")
+	if numeric != null:
+		numeric.value = 0.6
+		_check(is_equal_approx(float(FxGraphDoc.node(local_store.doc, "inspected").params.amount), 0.6), "数值控件信号写回工程参数")
+		local_store.undo()
+		_check(is_equal_approx(float(FxGraphDoc.node(local_store.doc, "inspected").params.amount), 0.25), "检查器参数编辑可撤销")
+		local_store.redo()
+		_check(is_equal_approx(float(FxGraphDoc.node(local_store.doc, "inspected").params.amount), 0.6), "检查器参数编辑可重做")
+		for frame in range(3):
+			await process_frame
+	inspector._filter.text = "amount"
+	inspector._filter.text_changed.emit("amount")
+	var matching_visible := false
+	var unrelated_hidden := true
+	for row in inspector._form._rows:
+		if row.pid == "amount":
+			matching_visible = row.row.visible
+		elif row.pid == "color":
+			unrelated_hidden = not row.row.visible
+	_check(matching_visible and unrelated_hidden, "属性搜索显示匹配项并隐藏无关属性")
+	_check(local_store.get_signal_connection_list("changed").size() == 1, "检查器只订阅一次文档变化")
+	_check(local_store.get_signal_connection_list("time_ticked").size() == 1, "检查器只订阅一次播放时间")
+	_check(probe.get_signal_connection_list("node_params_resolved").size() == 1, "检查器只订阅一次实时参数")
+	root.remove_child(inspector)
+	_check(local_store.get_signal_connection_list("changed").is_empty() and local_store.get_signal_connection_list("time_ticked").is_empty(), "检查器离树撤回文档和时间订阅")
+	_check(probe.get_signal_connection_list("node_params_resolved").is_empty(), "检查器离树撤回实时参数订阅")
+	root.add_child(inspector)
+	for frame in range(3):
+		await process_frame
+	_check(local_store.get_signal_connection_list("changed").size() == 1 and probe.get_signal_connection_list("node_params_resolved").size() == 1, "检查器重挂恢复且不重复订阅")
+	var form_ref: WeakRef = weakref(inspector._form)
+	inspector.free()
+	_check(form_ref.get_ref() == null and local_store.get_signal_connection_list("changed").is_empty(), "检查器销毁释放表单和订阅")
+	probe.free()
+	workspace.set_mode("standard")
+
+
+func _test_timeline_keyboard_priority() -> void:
+	var doc := FxGraphDoc.create("keyboard routing")
+	FxGraphDoc.add_node(doc, "image.blur", "keyboard_node", Vector2.ZERO,
+		{"radius": {"track": [[0.0, 1.0], [0.5, 5.0]], "interp": "linear"}})
+	shell.store.attach(doc)
+	shell.store.set_selection("keyboard_node")
+	var timeline = shell.panel("editor.timeline")
+	shell.open_panel("editor.timeline")
+	for i in range(3):
+		await process_frame
+	var row: int = timeline.find_track("keyboard_node", "radius")
+	timeline._selected_keys[timeline._sel_key(row, 0)] = 0.0
+	timeline.grab_focus()
+	var key := InputEventKey.new()
+	key.keycode = KEY_DELETE
+	key.pressed = true
+	root.push_input(key)
+	await process_frame
+	var node := FxGraphDoc.node(shell.store.doc, "keyboard_node")
+	_check(not node.is_empty(), "时间轴 Delete 不被全局快捷键抢先删除节点")
+	_check(node.get("params", {}).get("radius", {}).get("track", []).size() == 1, "真实输入路由只删除选中关键帧")
+	shell.store.undo()
+	_check(FxGraphDoc.node(shell.store.doc, "keyboard_node").get("params", {}).get("radius", {}).get("track", []).size() == 2, "关键帧删除可撤销")
+
+
+func _test_plugin_reload_render() -> void:
+	var before := JSON.stringify(shell.store.doc)
+	shell._do_reload()
+	for i in range(6):
+		await process_frame
+	_check(is_instance_valid(shell.render) and shell.render == shell.service("render"), "重载后外壳绑定新渲染服务")
+	_check(shell._context.render == shell.render, "重载后命令上下文绑定新渲染服务")
+	_check(shell.panel("editor.preview").render == shell.render, "重载后预览面板绑定有效渲染服务")
+	_check(JSON.stringify(shell.store.doc) == before, "插件重载保留工程")
 
 
 func _test_migration() -> void:
@@ -234,26 +317,13 @@ func _check(condition: bool, label: String) -> void:
 
 ## 面板既能内嵌浮动，也能分离为真正的系统窗口（无头下 force_native 自动关闭）。
 func _test_native_window() -> void:
-	shell.call("detach_panel", "editor.timeline", true)
-	for i in range(3):
-		await process_frame
-	_check(shell.is_panel_detached("editor.timeline"), "面板已分离为独立窗口")
-	var win: Variant = shell.window_layer.window("native:panel:editor.timeline")
-	_check(win is FxNativeWindow, "宿主是 FxNativeWindow（force_native 的系统窗口）")
-	if win is FxNativeWindow:
-		_check((win as FxNativeWindow).current_rect().size.x >= 360, "独立窗口有合理初始尺寸")
-		_check(not (win as FxNativeWindow).unresizable, "独立窗口可自由拉伸")
-	var cfg := ConfigFile.new()
-	if cfg.load(LAYOUT) == OK:
-		var native: Variant = cfg.get_value("floating", "native", [])
-		_check(native is Array and (native as Array).has("editor.timeline"), "独立窗口形态写进布局")
-	else:
-		_check(false, "布局文件可读")
-	shell.call("redock_panel", "editor.timeline")
-	for i in range(3):
-		await process_frame
-	_check(not shell.is_panel_detached("editor.timeline"), "独立窗口能重新停靠")
-	_check(shell.window_layer.window("native:panel:editor.timeline") == null, "关闭后窗口被释放")
+	var window: Variant = shell.open_window_native("editor.palette")
+	_check(window is FxNativeWindow, "注册窗口仍支持独立系统窗口")
+	if window is FxNativeWindow:
+		_check(not window.unresizable, "独立窗口可调整大小")
+	shell.close_window("native:editor.palette")
+	await process_frame
+	_check(shell.window_layer.window("native:editor.palette") == null, "独立窗口关闭后释放")
 
 
 func _quit(code: int = 0) -> void:

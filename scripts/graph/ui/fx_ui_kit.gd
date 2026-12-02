@@ -69,14 +69,66 @@ static func strong(text: String, font_size: int = 13) -> Label:
 
 static func wrapped(text: String, font_size: int = 11, color: Color = AUTO_COLOR) -> Label:
 	return current.wrapped(text, font_size, current.muted if color.a < 0.0 else color)
-
-
 static func button(text: String, font_size: int = 12, height: float = 26.0) -> Button:
 	return current.button(text, font_size, height)
 
 
 static func flat_button(text: String, tooltip: String = "", font_size: int = 11) -> Button:
 	return current.flat_button(text, tooltip, font_size)
+static func icon_button(icon_path: String, accessible_label: String, size: int = 28) -> Button:
+	var button := Button.new()
+	button.text = accessible_label
+	button.tooltip_text = accessible_label
+	button.accessibility_name = accessible_label
+	button.focus_mode = Control.FOCUS_ALL
+	button.add_theme_color_override("icon_normal_color", current.text_strong)
+	button.add_theme_color_override("icon_hover_color", current.accent)
+	button.add_theme_color_override("icon_pressed_color", current.accent)
+	button.add_theme_color_override("icon_focus_color", current.accent_cool)
+	button.custom_minimum_size = Vector2(size, size)
+	var texture := icon_texture(icon_path)
+	if texture != null:
+		button.icon = texture
+		button.text = ""
+	return button
+
+
+## 按路径缓存小尺寸 UI 掩码；皮肤颜色由 Button theme 施加，不烘焙进纹理。
+static var _icon_textures: Dictionary = {}
+
+static func icon_texture(icon_path: String) -> Texture2D:
+	if _icon_textures.has(icon_path):
+		return _icon_textures[icon_path]
+	var image: Image
+	# 优先使用已导入资源，兼容发布包中没有原始 PNG/SVG 的情况。
+	if not icon_path.is_empty() and ResourceLoader.exists(icon_path):
+		var imported := load(icon_path) as Texture2D
+		if imported != null:
+			image = imported.get_image()
+	# currentColor 在引擎 SVG 默认是黑色，黑色乘主题色仍是黑色。
+	# 直接读图标源以支持首次启动尚未导入的资源，并统一为可染色掩码。
+	if image == null and not icon_path.is_empty() and FileAccess.file_exists(icon_path):
+		if icon_path.get_extension().to_lower() == "svg":
+			image = Image.new()
+			var svg := FileAccess.get_file_as_string(icon_path).replace("currentColor", "#ffffff")
+			if image.load_svg_from_string(svg) != 0:
+				image = null
+		elif icon_path.get_extension().to_lower() == "png":
+			image = Image.new()
+			if image.load_png_from_buffer(FileAccess.get_file_as_bytes(icon_path)) != 0:
+				image = null
+	if image == null or image.is_empty():
+		return null
+	if image.is_compressed() and image.decompress() != 0:
+		return null
+	# 只保留透明度，黑色 SVG/PNG 和导入纹理都可被主题提亮。
+	image.convert(Image.FORMAT_RGBA8)
+	for y in image.get_height():
+		for x in image.get_width():
+			image.set_pixel(x, y, Color(1.0, 1.0, 1.0, image.get_pixel(x, y).a))
+	var texture := ImageTexture.create_from_image(image)
+	_icon_textures[icon_path] = texture
+	return texture
 
 
 static func hsep(expand: bool = false) -> Control:
@@ -97,8 +149,6 @@ static func solid_panel_style(bg: Color, border: Color, radius: int = -1) -> Sty
 
 static func window_style(bg: Color, border: Color, radius: int = -1) -> StyleBoxFlat:
 	return current.window_style(bg, border, radius)
-
-
 static func tab_style(active: bool, hover: bool = false) -> StyleBoxFlat:
 	return current.tab_style(active, hover)
 

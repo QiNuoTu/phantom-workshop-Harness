@@ -55,7 +55,7 @@ static func save_sequence(doc: Dictionary, dir_path: String) -> Dictionary:
 		if image.save_png(path) == OK:
 			written.append(path)
 	return {
-		"ok": not written.is_empty(),
+		"ok": written.size() == count,
 		"message": "导出序列帧：%d / %d 帧 → %s" % [written.size(), count, dir_path],
 		"files": written,
 	}
@@ -74,8 +74,8 @@ static func build_sheet(doc: Dictionary) -> Dictionary:
 		if image == null:
 			break
 		frames.append(image)
-	if frames.is_empty():
-		return {"ok": false, "message": "当前没有输出图像"}
+	if frames.size() != count:
+		return {"ok": false, "message": "未完成精确帧：%d / %d，未生成不完整图集" % [frames.size(), count]}
 	var frame_size := frames[0].get_size()
 	var columns := maxi(1, int(ceil(sqrt(float(frames.size())))))
 	var rows := int(ceil(float(frames.size()) / float(columns)))

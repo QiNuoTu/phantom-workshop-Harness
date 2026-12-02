@@ -1,0 +1,16 @@
+{
+	"id": "editor.inspector",
+	"name": "属性检查器",
+	"version": "1.0.1",
+	"contract": ">=0.2.0 <0.3.0",
+	"description": "选中对象的共享参数表单、类型颜色、高级折叠与属性筛选",
+	"script": "plugin.gd",
+	"inject": [
+		"core.shell",
+		"kernel.graph",
+		"panel.editor.graph"
+	],
+	"provide": {
+		"panel.editor.inspector": "1.0"
+	}
+}
