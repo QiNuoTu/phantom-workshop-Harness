@@ -13,6 +13,26 @@
 - A real DX12 / RTX 3060 session inspected five workspaces across four resolutions (20 combinations) without changing the project document; this is not full visual acceptance. The narrow-screen scroll fix still needs a real-window recheck. All 253 Editor_UI checks passed with exit 0 and empty stderr; the stale absolute-width assertion was replaced by an exact delta-120 assertion and passed on rerun. The full 55-suite regression has not run.
 - Filesystem metadata policy blocks two manifests: [fx.keying](plugins/fx.keying/plugin.json) and [pixels.native](plugins/pixels.native/plugin.json). They must not be edited or bypassed.
 
+## Screenshots
+
+All captures below are runtime screenshots from a local session (Godot 4.7.2 / DX12 / RTX 3060, 1600×904) showing the [test project](examples/demo/测试工程.fxproj) that ships with the repository. The composite carries an alpha channel, so the preview shows its transparency checker.
+
+![Standard workspace: node graph, preview, shared Inspector and timeline](docs/screenshots/runtime-workbench.png)
+
+*Standard workspace: assets and effects on the left, node graph in the middle, preview and parameters top right, frame timeline with cache markers at the bottom.*
+
+![Pixel FX workspace: pixel canvas, palette and frame timeline](docs/screenshots/runtime-pixel.png)
+
+*Pixel FX workspace: pixel canvas centered, indexed-colour and palette parameters on the right, timeline stepping by frame.*
+
+![Layer workspace: layer stack, effect chain and parameters](docs/screenshots/runtime-layer.png)
+
+*Layer workspace: layer/effect stack with preview and parameters, without editing the node graph; the blur in the preview comes from the current blur node.*
+
+![Plugin hub: categories on the left, plugin details on the right](docs/screenshots/runtime-plugin-hub.png)
+
+*Plugin hub: browse 82 plugins by category; the right side shows version, entries, types and the enable switch. Disabling a plugin withdraws the panels and nodes it registered.*
+
 ## Five workspaces
 
 | Workspace | Layout and purpose |
@@ -35,7 +55,35 @@ Project archives use schema 2 only. There is no silent upgrade or migration. UI 
 
 The generic microkernel owns context, scopes, lifecycle, contracts, registration/withdrawal and shared services. Feature plugins own graph semantics, evaluation, IR, rendering, cache policy, nodes, panels, export and native computation. The design is inspired by *A Programming Paradigm for Spatiotemporal Composability*; it is not a formal proof of the paper and arbitrary effects do not automatically roll back. See [architecture](docs/架构.md), [paradigm boundaries](docs/范式与边界.md) and [implementation invariants](docs/开发不变量.md).
 
-Windows outputs are PhantomWorkshop.exe and PhantomWorkshop.pck. 幻像工坊.lnk must store a genuine relative target. Each plugin and its descriptor, assets and native library belong to one external plugins/<id>/ directory; DLLs live under that plugin’s native/ directory, never flattened into the package root. The current 9-case Python package-static suite and 64-case shell suite passed with empty stderr. Actual export has not succeeded because creation of the dist directory was denied; DLL load/removal and startup after moving the package remain unverified.
+Windows outputs are PhantomWorkshop.exe and PhantomWorkshop.pck. 幻像工坊.lnk must store a genuine relative target. Each plugin and its descriptor, assets and native library belong to one external plugins/<id>/ directory; DLLs live under that plugin’s native/ directory, never flattened into the package root. Plugin scripts must stay inside the PCK: export builds resolve global class names from the packed script class cache, and excluding them makes cross-plugin references fail at startup. 0.3.0-rc2 was actually packaged — package audit `ok`, zero root DLLs, 122 assembly steps plus 6 startup steps completed, zero script parse errors. DLL load/removal and startup after moving the package remain unverified.
+
+## References and credits
+
+The design, and parts of the implementation approach, refer to the public work below. Links point at the **upstream projects themselves**; apart from the bundled resources listed in [third-party notices](THIRD_PARTY_NOTICES.md), their contents are not necessarily packaged here.
+
+**Core idea**
+
+- Paper: *A Programming Paradigm for Spatiotemporal Composability* — <https://arxiv.org/abs/2608.25512> (Yifan Shi, Wei Zhang, Tianyi Cui; Peking University / DeepSeek-AI, Aug 2026). The microkernel/plugin split and the context-plus-revertible-effects writing here are inspired by it, but this is not a formal implementation of the paper and does not claim that arbitrary effects roll back automatically; see [paradigm boundaries](docs/范式与边界.md).
+
+**Referenced projects**
+
+| Project | URL | Relation |
+| --- | --- | --- |
+| pixelfx | <https://github.com/patch-gg/pixelfx> | Source of the pixel effects and operator semantics; handcrafted effects ship under MIT |
+| pixelfx-godot | <https://github.com/winkidney/pixelfx-godot> | Godot-side integration reference for pixelfx |
+| lucide | <https://github.com/lucide-icons/lucide> | Icon style and naming reference (bundled icons are tabler-icons, see notices) |
+| dsh-ops | <https://github.com/T-Auto/dsh-ops> | Versioned file operations and batch edits; its safety boundaries are a reference |
+| dsh-live-compact | <https://github.com/Tranquillitatis-Lab/dsh-live-compact> | Compact layout and live-interaction reference |
+| godot-bridge | <https://github.com/Smalldy/godot-bridge> | Reference for bridging Godot with external tools |
+| dsh-deep-whale | <https://github.com/Small-tailqwq/dsh-deep-whale> | Parent project for the workbench and skin direction |
+| maid-atelier | <https://github.com/Small-tailqwq/dsh-deep-whale/tree/main/maid-atelier> | Source of the maid whale skin; artwork is CC BY-NC-SA 4.0, non-commercial only |
+| skin-manager | <https://github.com/Small-tailqwq/dsh-deep-whale/tree/main/skin-manager> | Reference for skin management and switching |
+
+**Runtime and tooling**
+
+- Godot Engine — <https://godotengine.org> (built on the Godot 4.7 series; export templates are 4.7.2)
+- DeepSeek Harness — <https://www.deepseek.com/harness>
+- WorkBuddy — <https://www.workbuddy.cn>
 
 ## Start, verify and license
 

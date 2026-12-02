@@ -13,6 +13,26 @@
 - Windows DX12 / RTX 3060 真实窗口曾检查五种工作区×四种分辨率（20 组合），检查时工程文档未变；窄屏滚动修复后的实机复查待做。Editor_UI 253 项已通过，退出 0、stderr 为空；旧绝对宽度断言已改为精确 delta 120 并通过复跑。本轮针对回归与开窗冒烟结果见[交互改进验收](docs/交互改进验收-20261130.md)；完整全量回归与发布验收仍待执行。
 - 文件元数据策略阻挡两个清单：[fx.keying](plugins/fx.keying/plugin.json) 与 [pixels.native](plugins/pixels.native/plugin.json)。不修改、不绕过。
 
+## 界面
+
+下面都是本机运行时截图（Godot 4.7.2 / DX12 / RTX 3060，1600×904，内容取自随仓的[测试工程](examples/demo/测试工程.fxproj)）。合成输出带透明通道，预览区因此按棋盘格显示底色。
+
+![标准工作区：节点图、预览、共享检查器与时间轴](docs/screenshots/runtime-workbench.png)
+
+*标准工作区：左侧素材与效果库，中间节点图，右上预览与参数，底部逐帧时间轴与帧缓存色块。*
+
+![像素特效工作区：像素画布、调色板与逐帧时间轴](docs/screenshots/runtime-pixel.png)
+
+*像素特效工作区：以像素画布为中心，右侧是索引色与调色板参数，时间轴按帧定位。*
+
+![图层工作区：图层堆栈、效果链与参数](docs/screenshots/runtime-layer.png)
+
+*图层工作区：图层/效果堆栈加预览和参数，不必直接编辑节点图；预览里的模糊来自当前的模糊节点。*
+
+![插件中心：左侧分类、右侧插件详情](docs/screenshots/runtime-plugin-hub.png)
+
+*插件中心：按分类浏览 82 个插件，右侧显示版本、入口、类型与开关；停用插件会撤回它注册的面板与节点。*
+
 ## 五种工作区
 
 | 工作区 | 布局与用途 |
@@ -35,7 +55,36 @@
 
 通用微内核提供上下文、作用域、生命周期、契约、注册/撤回和服务；图语义、求值、IR、渲染、缓存策略、节点、面板、导出与原生计算归功能插件。设计受 *A Programming Paradigm for Spatiotemporal Composability* 启发，但不是论文形式化实现证明，也不意味着任意副作用都自动回撤。详见 [架构](docs/架构.md)、[范式与边界](docs/范式与边界.md)、[开发不变量](docs/开发不变量.md)。
 
-Windows 目标产物为 PhantomWorkshop.exe / PhantomWorkshop.pck；中文快捷方式幻像工坊.lnk 必须实际保存相对 target。每个插件及其描述、素材、原生库均由单一外置 plugins/<id>/ 目录持有，DLL 位于该目录的 native/，不能平铺到包根目录。当前包 Python 静态 9 案例与外壳静态 64 项已通过且 stderr 为空；实际导出因 dist 目录创建被拒而未成功；DLL 加载/卸载和移动目录启动尚未验收。
+Windows 目标产物为 PhantomWorkshop.exe / PhantomWorkshop.pck；中文快捷方式幻像工坊.lnk 必须实际保存相对 target。每个插件及其描述、素材、原生库均由单一外置 plugins/<id>/ 目录持有，DLL 位于该目录的 native/，不能平铺到包根目录；插件脚本必须留在 PCK，否则导出包拿不到完整的全局类缓存，跨插件类引用会在启动时解析失败。0.3.0-rc2 已实际出包：包审计 `ok`、根目录 DLL 0、启动链路 122 步装配加 6 步启动走完、脚本解析错误 0。DLL 加载/卸载与整目录移动后启动仍未验收。
+
+## 参照、来源与致谢
+
+本项目的设计理念与部分实现思路参照了下列公开工作。链接是**上游项目本身的地址**，除 [第三方声明](THIRD_PARTY_NOTICES.md) 列出的随包素材外，这些仓库的内容并不一定被打包进本仓。
+
+**核心开发理念**
+
+- 论文《A Programming Paradigm for Spatiotemporal Composability》 — <https://arxiv.org/abs/2608.25512>
+  （Yifan Shi、Wei Zhang、Tianyi Cui，北京大学 / DeepSeek-AI，2026-08）。本项目的微内核—插件分层、上下文与副作用撤回的写法受它启发，但不是该论文的形式化实现，也不声称任意副作用都自动可回撤；边界见[范式与边界](docs/范式与边界.md)。
+
+**参照项目**
+
+| 项目 | 地址 | 与本项目的关系 |
+| --- | --- | --- |
+| pixelfx | <https://github.com/patch-gg/pixelfx> | 像素特效素材与算子语义的来源；手绘特效素材按 MIT 随包分发 |
+| pixelfx-godot | <https://github.com/winkidney/pixelfx-godot> | pixelfx 在 Godot 侧的集成参照 |
+| lucide | <https://github.com/lucide-icons/lucide> | 图标风格与命名参照（随包图标为 tabler-icons，见第三方声明） |
+| dsh-ops | <https://github.com/T-Auto/dsh-ops> | 带版本校验的文件操作与批量编辑，参照其安全边界 |
+| dsh-live-compact | <https://github.com/Tranquillitatis-Lab/dsh-live-compact> | 紧凑布局与实时交互的参照 |
+| godot-bridge | <https://github.com/Smalldy/godot-bridge> | Godot 与外部工具桥接的参照 |
+| dsh-deep-whale | <https://github.com/Small-tailqwq/dsh-deep-whale> | 工作台与皮肤方向的母项目 |
+| maid-atelier | <https://github.com/Small-tailqwq/dsh-deep-whale/tree/main/maid-atelier> | 女仆鲸鱼娘皮肤来源；美术为 CC BY-NC-SA 4.0，禁止商用 |
+| skin-manager | <https://github.com/Small-tailqwq/dsh-deep-whale/tree/main/skin-manager> | 皮肤管理与切换机制的参照 |
+
+**运行与工具链**
+
+- Godot Engine — <https://godotengine.org>（本项目基于 Godot 4.7 系列，导出模板同为 4.7.2）
+- DeepSeek Harness — <https://www.deepseek.com/harness>
+- WorkBuddy — <https://www.workbuddy.cn>
 
 ## 使用、开发与许可
 
