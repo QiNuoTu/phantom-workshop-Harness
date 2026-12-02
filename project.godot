@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="PhantomWorkshop"
-config/version="0.3.1-rc3"
+config/version="0.3.2-rc3"
 run/main_scene="res://scenes/startup_gate.tscn"
 config/features=PackedStringArray("4.7", "Mobile")
 config/icon="res://icon.svg"
@@ -28,8 +28,18 @@ McpInteractionServer="*res://autoload/mcp_interaction_server.gd"
 file_logging/enable_file_logging=false
 ; PC 平台有独立的 .pc 覆盖项，只写上面那行会被它顶回默认 true。
 file_logging/enable_file_logging.pc=false
-; PC 平台有独立的 .pc 覆盖项，只写上面那行会被它顶回默认 true。
-file_logging/enable_file_logging.pc=false
+
+[network]
+
+; 引擎启动时会去读系统证书库（OS_Windows::get_system_ca_certificates），
+; 读不到就打一行 ERROR。受限令牌 / 部分机器上这条一定失败，而幻像工坊本身
+; 不做任何远程 HTTPS（MCP 只监听 127.0.0.1 的明文 TCP）。
+;
+; 指定 override 后引擎改用包内这份 PEM，完全不碰系统库：
+;   · 日志干净（不再有 Failed to read the root certificate store）；
+;   · 便携包自带信任根，换机器不依赖目标机的证书库状态。
+; 证书包为 Mozilla CA（经 curl 分发），许可见 THIRD_PARTY_NOTICES.md。
+tls/certificate_bundle_override="res://data/ca-bundle.crt"
 
 [display]
 

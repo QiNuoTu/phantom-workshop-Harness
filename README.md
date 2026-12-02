@@ -8,7 +8,7 @@
 
 ## 当前开发基线
 
-- 应用 0.3.1-rc3 · 内核契约 0.2.1 · 工程格式 0.2 · rc3 渠道，详见 [version.json](version.json)。工程只接受 schema 2，不提供旧格式转换。
+- 应用 0.3.2-rc3 · 内核契约 0.2.2 · 工程格式 0.2 · rc3 渠道，详见 [version.json](version.json)。工程只接受 schema 2，不提供旧格式转换。
 - 全量回归：`bash tools/run_tests.sh` 退出 0，62 个 test 套件 + `bench_contour`，**4801 条断言、0 失败、0 崩溃**；标准测试图为 320 节点、273 连线、22 分组，72/72 预览、205/205 节点类型。
 - Windows DX12 / RTX 3060 开窗截图覆盖五种工作区 × 四种分辨率（1280×720 / 1440×900 / 1920×1080 / 2560×1440，共 20 张）并逐张核对；1920 及以上四套布局正常，**1280×720 专业工作区的共享检查器偏窄**、改参数需要横向滚动（已知问题）。截图脚本为 [tests/_shots_resolutions.gd](tests/_shots_resolutions.gd)。
 - 此前受文件元数据策略阻挡的两份清单 [fx.keying](plugins/fx.keying/plugin.json) 与 [pixels.native](plugins/pixels.native/plugin.json) 都是 `>=0.2.0 <0.3.0`；`tools/audit_project.py` 报 82/82 插件在区间内，未再出现 METADATA_UNSUPPORTED。
@@ -55,7 +55,7 @@
 
 通用微内核提供上下文、作用域、生命周期、契约、注册/撤回和服务；图语义、求值、IR、渲染、缓存策略、节点、面板、导出与原生计算归功能插件。设计受 *A Programming Paradigm for Spatiotemporal Composability* 启发，但不是论文形式化实现证明，也不意味着任意副作用都自动回撤。详见 [架构](docs/架构.md)、[范式与边界](docs/范式与边界.md)、[开发不变量](docs/开发不变量.md)。
 
-Windows 目标产物为 PhantomWorkshop.exe / PhantomWorkshop.pck；中文快捷方式幻像工坊.lnk 必须实际保存相对 target。每个插件及其描述、素材、原生库均由单一外置 plugins/<id>/ 目录持有，DLL 位于该目录的 native/，不能平铺到包根目录；插件脚本必须留在 PCK，否则导出包拿不到完整的全局类缓存，跨插件类引用会在启动时解析失败。0.3.0-rc2 已实际出包：包审计 `ok`、根目录 DLL 0、启动链路 122 步装配加 6 步启动走完、脚本解析错误 0。DLL 加载/卸载与整目录移动后启动仍未验收。
+Windows 目标产物为 PhantomWorkshop.exe / PhantomWorkshop.pck；中文快捷方式幻像工坊.lnk 必须实际保存相对 target。每个插件及其描述、素材、原生库均由单一外置 plugins/<id>/ 目录持有，DLL 位于该目录的 native/，不能平铺到包根目录；插件脚本必须留在 PCK，否则导出包拿不到完整的全局类缓存，跨插件类引用会在启动时解析失败。原生描述文件（`*.gdextension`）**不进 PCK**：由宿主按 plugin.json 显式加载与卸载，于是原生插件和脚本插件一样「删目录就没了」，插件中心还提供「卸载插件」（先卸库，再把目录移入 plugins/.removed/ 隔离区）。0.3.2-rc3 已实际出包并逐项验收：包审计 `ok`、根目录 DLL 0、启动链路 122 步装配加 6 步启动走完、启动日志 0 条 ERROR（含引擎读取系统证书库那一行）。
 
 ## 参照、来源与致谢
 

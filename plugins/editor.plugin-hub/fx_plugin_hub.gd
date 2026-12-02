@@ -32,6 +32,8 @@ var _scroll: ScrollContainer
 var _narrow: bool = false
 var _show_detail: bool = false
 var _flip: Button
+## 上一次「卸载」之类动作的结果，显示在详情顶部（没有状态栏可借用）。
+var _notice: String = ""
 ## 图标动图：id -> {atlas, image, grid, clock}
 var _icon_anim: Array[Dictionary] = []
 
@@ -193,6 +195,7 @@ func rebuild() -> void:
 
 func select(plugin_id: String) -> void:
 	_selected = plugin_id
+	_notice = ""
 	for pid in _rows.keys():
 		_style_row(String(pid), String(pid) == _selected)
 	# 窄面板里「点一项」就等于「进入详情」，返回按钮在标题栏左侧。
@@ -352,6 +355,14 @@ func _rebuild_detail() -> void:
 	_icon_anim.clear()
 	var info := _info(_selected)
 	if info.is_empty():
+		if not _notice.is_empty():
+			var note := PanelContainer.new()
+			note.add_theme_stylebox_override("panel",
+				FxUiKit.panel_style(Color(FxUiKit.ACCENT, 0.10), Color(FxUiKit.ACCENT, 0.45), 5))
+			var note_text := FxUiKit.wrapped(_notice, 10, FxUiKit.TEXT)
+			note_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			note.add_child(note_text)
+			_detail.add_child(note)
 		var empty := FxUiKit.wrapped(FxI18n.text("还没有选中插件。从列表里挑一个，看看它提供了什么。"),
 			11, FxUiKit.MUTED)
 		_detail.add_child(empty)
@@ -366,6 +377,14 @@ func _rebuild_detail() -> void:
 	box.add_theme_constant_override("separation", 10)
 	scroll.add_child(box)
 	box.add_child(_header_card(info))
+	if not _notice.is_empty():
+		var note := PanelContainer.new()
+		note.add_theme_stylebox_override("panel",
+			FxUiKit.panel_style(Color(FxUiKit.ACCENT, 0.10), Color(FxUiKit.ACCENT, 0.45), 5))
+		var note_text := FxUiKit.wrapped(_notice, 10, FxUiKit.TEXT)
+		note_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		note.add_child(note_text)
+		box.add_child(note)
 	var desc := String(info.get("description", ""))
 	if not desc.is_empty():
 		box.add_child(_section(FxI18n.text("说明")))
@@ -449,7 +468,64 @@ func _header_card(info: Dictionary) -> Control:
 		var open_settings := FxUiKit.button(FxI18n.text("打开设置中心"), 10, 24)
 		open_settings.pressed.connect(_open_settings)
 		actions.add_child(open_settings)
+	# 卸载只对外置目录开放：随包插件在 PCK 里，删不动也不该删；
+	# 有依赖者的插件先拦下来，让用户自己决定先停谁。
+	var pre := FxPluginHost.uninstall_precheck(pid)
+	var remove := FxUiKit.button(FxI18n.text("卸载插件"), 10, 24)
+	remove.disabled = not bool(pre.get("ok", false))
+	remove.tooltip_text = String(pre.get("message", "")) if not bool(pre.get("ok", false)) \
+		else FxI18n.text("停用该插件、卸载它的原生库，并把目录移入 .removed/（可手动找回）")
+	remove.pressed.connect(func() -> void: _confirm_uninstall(pid))
+	actions.add_child(remove)
 	return card
+
+
+## 卸载确认。文案把「会做什么」写清楚：停用 → 卸原生库 → 移目录，三步都可复核。
+func _confirm_uninstall(pid: String) -> void:
+	var pre := FxPluginHost.uninstall_precheck(pid)
+	if not bool(pre.get("ok", false)):
+		_notice = String(pre.get("message", "现在不能卸载"))
+		_rebuild_detail()
+		return
+	var lines: Array[String] = [FxI18n.text("将卸载 %s（%s）：") % [pid, String(pre.get("dir", ""))]]
+	lines.append("  · " + FxI18n.text("先停用它，撤回全部贡献（算子、面板、菜单、语言包）"))
+	var natives: Array = pre.get("native", [])
+	if natives.is_empty():
+		lines.append("  · " + FxI18n.text("它是纯脚本插件，没有原生库"))
+	else:
+		lines.append("  · " + FxI18n.text("调用 GDExtensionManager 卸载原生库：%s")
+			% ", ".join(PackedStringArray(natives.map(func(p): return String(p).get_file()))))
+	lines.append("  · " + FxI18n.text("把插件目录移入同级的 .removed/ 隔离区（不删除，可以手动挪回来）"))
+	lines.append("")
+	lines.append(FxI18n.text("卸载只改动这一个插件，其它插件与已打开的面板不受影响；重启后它不会再出现。"))
+	var dialog := ConfirmationDialog.new()
+	dialog.title = FxI18n.text("卸载插件")
+	dialog.dialog_text = "\n".join(PackedStringArray(lines))
+	dialog.ok_button_text = FxI18n.text("卸载")
+	dialog.cancel_button_text = FxI18n.text("取消")
+	dialog.confirmed.connect(func() -> void:
+		var report := FxPluginHost.uninstall(pid)
+		_notice = _uninstall_text(report)
+		_selected = ""
+		rebuild()
+	)
+	add_child(dialog)
+	FxUiKit.one_shot(dialog)
+	FxUiKit.popup_later(dialog)
+
+
+func _uninstall_text(report: Dictionary) -> String:
+	var pid := String(report.get("id", ""))
+	if not bool(report.get("ok", false)):
+		var why := String(report.get("message", "未知原因"))
+		return FxI18n.text("卸载 %s 失败：%s") % [pid, why] \
+			+ (FxI18n.text("（可以稍后再试）") if bool(report.get("retry", false)) else "")
+	var parts: Array[String] = []
+	parts.append(FxI18n.text("已卸载 %s。") % pid)
+	if not (report.get("native", []) as Array).is_empty():
+		parts.append(FxI18n.text("原生库已从内存卸下。"))
+	parts.append(FxI18n.text("目录已移到：%s") % String(report.get("quarantine", "")))
+	return "".join(parts)
 
 
 func _icon(info: Dictionary, size_px: int) -> Control:

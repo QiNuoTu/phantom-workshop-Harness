@@ -1,0 +1,20 @@
+{
+	"id": "fx.pluginlab",
+	"name": "生命周期实验（原生）",
+	"version": "0.1.0",
+	"contract": ">=0.2.0 <0.3.0",
+	"description": "把一个最小原生算子挂进算子表，用来实测打包状态下的加载与卸载；不是产品插件",
+	"script": "plugin.gd",
+	"icon": "⌬",
+	"color": "#8ab4ff",
+	"category": "实验",
+	"inject": [
+		"kernel.graph"
+	],
+	"provide": {
+		"plugin.fx.pluginlab": "0.1.0"
+	},
+	"native": {
+		"library": "lab_plugin.gdextension"
+	}
+}

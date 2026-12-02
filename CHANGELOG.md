@@ -4,13 +4,87 @@
 
 ## 版本基线
 
-- 应用：**0.3.1-rc3**
-- 内核契约：**0.2.1**
+- 应用：**0.3.2-rc3**
+- 内核契约：**0.2.2**
 - 工程格式：**0.2**，当前归档仅接受 schema 2
 - 渠道：**rc3（候选发布）**
-- 插件（本轮修改）：`editor.preview` **0.13.0**、`editor.timeline` **0.4.0**、`editor.workspaces` **1.1.0**。内核 **0.2.1** 仅修复已复现的公共图标、启动错误汇总、借用控件生命周期、键盘分发与重载绑定问题。
+- 插件（本轮修改）：`editor.plugin-hub` **0.2.0**（新增卸载外置插件）。内核 **0.2.2** 把 GDExtension 的加载/卸载收归宿主、并在拆表时放掉图能力代理缓存。
 
 详见[版本策略](docs/版本策略.md)与 [version.json](version.json)。不支持的工程 schema 会被拒绝，不提供旧格式迁移。
+
+## 0.3.2-rc3：原生插件能真卸载、日志零 ERROR
+
+rc3 留下的四条问题逐条结掉，另外补了一次打包态的插件装载实验。版本 0.3.1-rc3 → 0.3.2-rc3，内核契约 0.2.1 → 0.2.2（`FxNative` 公开入口变化），工程格式 0.2 不变。
+
+### 1. 原生插件不再靠「删目录」假装卸载
+
+rc3 的结论是「原生插件不能靠删目录卸载，得让宿主自己调 `GDExtensionManager`」。根因有两层，实测都验过：
+
+- Godot 导出时把所有 `.gdextension` 写进 PCK 的 `.godot/extension_list.cfg`，引擎在**任何脚本跑起来之前**按表加载。删掉 `plugins/<id>/` 后，引擎仍按 PCK 里的描述找 DLL：一次启动刷 **45 条** `GDExtension dynamic library not found`（15 个库 × 3 行）。这一步在脚本之前，运行时再怎么写代码都拦不住。
+- 同一份库还会被「引擎自动加载」与「宿主显式加载」各注册一次，rc2 的 70 条 `Attempt to register extension class ... already registered` 就是它。之前的修法是「按文件名去重」，属于绕过症状。
+
+现在的做法：
+
+- **导出预设把 `plugins/**/*.gdextension` 排除出 PCK**。实测导出的 PCK 里连 `.godot/extension_list.cfg` 都没有了，引擎不自动加载任何扩展。
+- 加载唯一入口是 `FxNative.load_library(path, owner)`：宿主按 `plugin.json` 的 `native.library` 用**绝对路径**加载，并记下归属。
+- 新增 `FxNative.unload_library()` / `forget_owner()` / `descriptors_of()`；`bind()` 记下「类属于哪个插件」。
+- `FxPluginHost.uninstall(id)` 做四件事：撤回 fiber 贡献 → 放掉该插件的原生实例 → `unload_extension()` → 目录 `rename` 进 `<插件根>/.removed/<id>-<时间戳>`。任何一步失败都回滚（把插件重新启用），不会「删了一半」。
+- 三种情况先拦下来并说明原因：不认识的插件、还有**启用中**的依赖者（点名到具体插件）、随包（PCK）里的插件。卸载**不**自动停用依赖者 —— 那等于替用户做决定。
+- 扫描器跳过点开头的目录：`.removed` 不会被当成「缺少 plugin.json 的坏插件」。
+- 原生库缺失（只删了 `native/` 之类）时，宿主只记一条归到该插件名下的错误，并跳过它的 `native_ops()` 绑定；不再逐条 `push_error` 把起因埋掉。
+- 卸载**不做全量重装配**。rc3 的 `reload_all()` 会把所有插件的 fiber 拆掉重建，正在使用的面板与插件实例跟着错位；改成「撤回这一个插件的贡献 + 从账本摘掉 + 刷新目录」。
+
+顺带修掉一个更早的退出崩溃：`FxGraphFacade` 缓存的图能力对象是插件工厂 `new` 出来的，静态变量比插件脚本类活得久，引擎 shutdown 时去碰已释放的脚本就段错误。**只调一次 `reconcile()` 然后退出就能稳定复现（退出码 139）**。现在拆表时调 `FxGraphFacade.release()`；「重装配后退出」的探针从 139 变成 0。
+
+插件中心（`editor.plugin-hub` 0.2.0）在详情页加了「卸载插件」：先弹确认，把「停用 → 卸库 → 移目录」三步写清楚，执行后把结果（含隔离区路径）显示在详情顶部。
+
+### 2. 启动日志里那行证书报错没有了
+
+`Failed to read the root certificate store.` 来自引擎启动时读系统证书库（`OS_Windows::get_system_ca_certificates`）。实测：同一份成品包，在工作区（受限令牌）里启动必失败并打 ERROR，在普通目录启动则读到系统证书库、什么都不打 —— 也就是说这条与本项目代码无关，是环境相关的一行噪音。
+
+处理方式不是「滤掉日志」，而是让它不必去读系统库：随包带一份 Mozilla CA 证书包（`data/ca-bundle.crt`，150 张根证书，229 042 B，MPL 2.0，已登记进第三方声明），并把项目设置 `network/tls/certificate_bundle_override` 指过去。引擎改用包内 PEM，完全不碰系统库。实测：成品包启动 **0 条 ERROR**。
+
+### 3. 打包态的插件加载 / 卸载实验
+
+新增 `tools/lab-native-plugin/`（id `fx.pluginlab`，`reloadable = true`，**不进发行包**）：一个最小原生算子 `lab.echo` + 一个不属于插件实例的驱动节点。装进成品包的 `plugins/` 后跑：
+
+~~~bash
+dist/PhantomWorkshop.exe --headless -- --fx-lab
+~~~
+
+一次跑完 23 项检查，全过、退出码 0：
+
+| 阶段 | 断言 |
+| --- | --- |
+| 加载 | 账本认识它、ACTIVE、类已注册、描述文件在 `GDExtensionManager` 已加载表里、算子表里有 `lab.echo` |
+| 调用 | 算子返回 C++ 侧标记、`env.abi` 与桥一致 |
+| 卸载 | `uninstall` 成功、1 个描述文件、放掉 1 个实例、类从 `ClassDB` 消失、描述文件不在已加载表、算子消失、目录离开 `plugins/`、进隔离区、账本不再有它 |
+| 重装 | 备份放回后账本重新认识它、再次 ACTIVE、类重新注册、算子可再次调用 |
+| 收尾 | 再卸一次，类消失，包恢复干净 |
+
+另外两条旁证：删掉 `plugins/fx.atmos-native/` 后启动 **0 条 ERROR**（rc3 同一操作是 45 条）；`--fx-lab-raw`（绕过宿主直接 `unload_extension`）、`--fx-lab-script`（卸纯脚本插件）、`--fx-lab-reload`（只重装配）四个开关留着，方便把三类风险分开定位。
+
+### 4. 全量回归真跑：63 套 / 4830 条断言 / 0 失败
+
+`bash tools/run_tests.sh --jobs 4` 退出 0：62 个既有套件 + 新增 `test_plugin_uninstall`（29 条）+ `bench_contour`，**4830 条断言、0 失败、0 异常退出**。上个基线是 4801 条，差额正好是新增的 29 条。
+
+顺带发现并修掉一条**只在退出阶段出现**的老毛病：`FxGraphFacade` 缓存的图能力对象是插件工厂 `new` 出来的，静态变量比插件脚本类活得久，引擎 shutdown 时去碰已释放的脚本就段错误。最小复现是「调一次 `reconcile()` 然后 quit」——退出码 139，断言全绿也照样崩。新套件如果照旧写法收尾就会红在退出码上，所以补了 `FxPluginHost.shutdown()`。
+
+### 5. 便携包与发布
+
+- 产物：`PhantomWorkshop.exe` 109 197 312 B + `PhantomWorkshop.pck` 5 558 772 B；便携目录 82 个插件、30 个原生库（15 族 × debug/release）、根目录 DLL 0 个。
+- 包审计 `tools/audit_windows_package.py`：`ok`、errors 0、warnings 0、root_dlls 0。
+- 启动实测：插件检查 122 步、启动 6 步走完，15 个原生族全部「在场」，脚本解析错误 0，ERROR 0。
+- 打包顺序变了，值得记住：描述文件不进 PCK 后，导出阶段不再把模板 DLL 拷到程序根，`plugins/<id>/native/` 必须在导出**之前**就有库。后置脚本会逐条校验描述文件声明的库是否存在，缺了直接失败；没有校验的是「库是不是这一轮编的」——重复发布前请自己确认原生族已重编。
+- 产物：`phantom-workshop-0.3.2-rc3-win64.zip` 291 328 368 B / 2157 文件，sha256 `c9a438538f4893dc67529304208dc89680c935fcb3bc6cb5b497ea3a777aabe4`。
+- 验收副本上另外跑了两条破坏性实验：删掉 `plugins/fx.atmos-native/` 后启动 0 条 ERROR；装回实验插件跑 `--fx-lab` 23 项全过、退出码 0。
+
+### 仍未解决
+
+- **卸载不做依赖者自动停用**：有启用中的依赖者时只拒绝并点名，用户得先停用它们。做成自动停用会顺带改变别人的运行状态，暂不代劳。
+- **重装配后再退出**：rc3 的段错误已随 `FxGraphFacade.release()` 修掉，但「重装配」本身仍会把所有插件拆掉重建，正在编辑的面板状态不作保留。
+- 1280×720 专业工作区检查器过窄：仍未改。
+- 真实窗口的多分辨率验收仍是**截图 + 人工看图**，不是逐像素基线对比。
 
 ## 0.3.1-rc3 修复与验收
 
@@ -77,7 +151,7 @@
 已知缺陷与未验收范围（不因为包能启动就当作通过发布门禁）：
 
 - `project.godot` 仍声明 `McpInteractionServer` 自动加载，而 `autoload/mcp_interaction_server.gd` 按设计被排除出 PCK，成品包每次启动会打两条「无法实例化 autoload」错误。功能未受影响，但日志不干净，需在后续轮次决定是打包脚本变体还是运行时降级开关。
-- 本次只做了启动链路与包结构核对：未跑全量回归（62 套）、未做多分辨率真实窗口视觉验收、未验证「删插件目录后的卸载」与「整目录移动后启动」。
+- 本次只做了启动链路与包结构核对：未跑全量回归、未做多分辨率真实窗口视觉验收、未验证「删插件目录后的卸载」与「整目录移动后启动」。
 - 文档门禁仍有 11 处偏差，全部落在 `docs/更新日志-历史-*.md` 这类历史记录里（旧回归套数、旧插件数、旧版本号）。未改写旧记录、未豁免目录来消除失败；当前状态类文档已随 rc2 更新，未新增偏差。
 
 ## 项目清理、README 与发布页

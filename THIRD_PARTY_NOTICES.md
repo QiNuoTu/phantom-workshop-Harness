@@ -15,6 +15,8 @@
 | `plugins/core.text/assets/fonts/HarmonyOS Sans/**` | HarmonyOS Sans | **HarmonyOS Sans Font License** | 目录内自带 `LICENSE.txt`，分发时请原样保留 |
 | `plugins/skin.maid-atelier/assets/**` | 见该目录 `NOTICE.md` | **CC BY-NC-SA 4.0** | 三层衍生：上善（鲸鱼娘）→ ZipZipPipe（女仆鲸鱼娘）→ Small-tailqwq（本皮肤）。**禁止商业使用**；商业发行前请删除整个目录 |
 
+| `data/ca-bundle.crt` | [Mozilla CA 证书库](https://www.mozilla.org/en-US/about/governance/policies/security-group/certs/)（经 curl 项目分发） | **MPL 2.0** | 150 张根证书，PEM。通过项目设置 `network/tls/certificate_bundle_override` 供引擎使用，取代读取系统证书库 |
+
 | `assets/icon-*.svg` | [tabler/tabler-icons](https://github.com/tabler/tabler-icons) | **MIT** | 选用 outline SVG；保留 Copyright (c) 2020-2026 Pawel Kuna 及 MIT 条款。上游本地许可证：`E:/dsh/特效大师/tabler-icons-main/LICENSE`。 |
 
 ## 商业发行注意

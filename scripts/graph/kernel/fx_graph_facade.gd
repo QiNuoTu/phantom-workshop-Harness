@@ -59,3 +59,15 @@ static func access() -> FxGraphAccess:
 static func invalidate() -> void:
 	_cached = null
 	_cached_revision = -1
+
+
+## 拆表 / 退出时**必须**调：这两个静态变量比插件脚本类活得久。
+##
+## `_cached` 是某个插件工厂 new 出来的对象，它的脚本类在 shutdown 时先被释放；
+## 静态表却要到最后才回收 —— 于是引擎退出阶段会去碰已释放的脚本，直接段错误。
+## 实测：只调一次 `reconcile()`（内部刷新目录 → 重新解析 provider）然后 quit，
+## 退出码就是 139；这里放掉之后退出干净。
+static func release() -> void:
+	_cached = null
+	_fallback = null
+	_cached_revision = -1

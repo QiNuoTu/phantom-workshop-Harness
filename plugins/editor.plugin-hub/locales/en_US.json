@@ -52,6 +52,22 @@
 		"窗口与弹窗": "Windows & dialogs",
 		"皮肤与主题": "Skins & themes",
 		"命令项": "Commands",
-		"浏览插件、启用停用、查看依赖与各自设置": "Browse plugins, toggle them, inspect dependencies and per-plugin settings"
+		"浏览插件、启用停用、查看依赖与各自设置": "Browse plugins, toggle them, inspect dependencies and per-plugin settings",
+		"卸载插件": "Uninstall plugin",
+		"停用该插件、卸载它的原生库，并把目录移入 .removed/（可手动找回）": "Disable it, unload its native library, and move the folder into .removed/ (recoverable)",
+		"将卸载 %s（%s）：": "About to uninstall %s (%s):",
+		"先停用它，撤回全部贡献（算子、面板、菜单、语言包）": "disable it and withdraw every contribution (ops, panels, menus, locales)",
+		"它是纯脚本插件，没有原生库": "it is a script-only plugin with no native library",
+		"调用 GDExtensionManager 卸载原生库：%s": "unload its native library through GDExtensionManager: %s",
+		"把插件目录移入同级的 .removed/ 隔离区（不删除，可以手动挪回来）": "move the plugin folder into the sibling .removed/ quarantine (not deleted; move it back to restore)",
+		"卸载只改动这一个插件，其它插件与已打开的面板不受影响；重启后它不会再出现。": "Only this plugin is touched; other plugins and open panels stay as they are. It is gone after a restart.",
+		"卸载": "Uninstall",
+		"取消": "Cancel",
+		"卸载 %s 失败：%s": "Failed to uninstall %s: %s",
+		"（可以稍后再试）": " (a frame is being rendered; try again)",
+		"已卸载 %s。": "Uninstalled %s. ",
+		"原生库已从内存卸下。": "Its native library is unloaded from memory. ",
+		"目录已移到：%s": "Folder moved to: %s",
+		"现在不能卸载": "Cannot uninstall right now"
 	}
 }

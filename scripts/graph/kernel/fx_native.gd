@@ -16,23 +16,40 @@ extends RefCounted
 ## 硬性约定：
 ##   · C++ 侧**不得持有跨帧可变状态**（工作线程会反复调用同一个实例）；
 ##     真要缓存，用 `env["node"]` 做键、自己加锁，并声明 `thread_safe: false`。
-##   · 原生库一旦加载**不会卸载**（GDExtension 的进程级限制）；停用插件只撤回
-##     算子贡献，DLL 仍在内存里。这是如实告知的代价，不是 bug。
+##   · **加载与卸载都由这里发起**，不靠引擎启动时那套自动加载。
+##
+## 为什么接管加载：导出时 Godot 会把 `.gdextension` 写进 PCK 的
+## `extension_list.cfg`，引擎在**任何脚本跑起来之前**就按那张表把所有库载入。
+## 后果有两条，都实测过：
+##   1. 删掉 `plugins/<id>/` 目录 → 引擎仍按 PCK 里的描述去找 DLL，启动刷一串
+##      `GDExtension dynamic library not found`（rc3 的 45 条），卸载等于没有；
+##   2. 同一份库被「引擎自动加载」与「宿主显式加载」各注册一次，C++ 侧
+##      `GDREGISTER_CLASS` 撞车（rc2 的 70 条 already registered）。
+## 现在导出预设把 `.gdextension` 排除出 PCK，由宿主按 plugin.json 的
+## `native.library` 显式 `load_extension()`；卸载走 `unload_extension()`。
+## 原生插件因此和脚本插件一样「删目录就没了」，并且能在运行期真正卸下来。
 
 ## `env` 字典的版本。C++ 侧可据此判断字段是否存在，加字段必须升版本。
 const ABI_VERSION := 1
 
 ## 已调用过 load_extension 的路径 → 结果，避免重复加载。
 static var _loaded: Dictionary = {}
+## 描述文件路径 → 归属插件 id。卸载插件时按这张表找它自己的库。
+static var _descriptor_owner: Dictionary = {}
 ## 类名 → 实例。注册表里的 Callable 会长期引用它们，这里也留一份便于诊断。
 static var _instances: Dictionary = {}
+## 类名 → 归属插件 id。卸载前必须先放掉这些实例：
+## 库卸了而实例还活着，之后任何一次调用都会跳到已释放的代码上。
+static var _class_owner: Dictionary = {}
 ## 声明了非线程安全的算子 id → true。有任意一条就整体回退主线程渲染。
 static var _unsafe: Dictionary = {}
+## 路径 → 归属插件 id，给「按归属卸载」用（描述文件与库文件都记）。
+static var _paths_by_owner: Dictionary = {}
 
 
 ## 加载一个 `.gdextension`。`path` 可以是 res:// 或绝对路径（外部插件目录）。
 ## 返回 {ok: bool, message: String}——失败交给调用方记到插件账本里。
-static func load_library(path: String) -> Dictionary:
+static func load_library(path: String, owner: String = "") -> Dictionary:
 	if path.strip_edges().is_empty():
 		return {"ok": false, "message": "原生库路径为空"}
 	if _loaded.has(path):
@@ -49,6 +66,7 @@ static func load_library(path: String) -> Dictionary:
 	var already := _loaded_by_file(String(path.get_file()))
 	if already:
 		_loaded[path] = {"ok": true, "message": "已由同一库的另一份描述加载"}
+		_remember_owner(path, owner)
 		return _loaded[path]
 	var report := {"ok": true, "message": ""}
 	if not FileAccess.file_exists(path):
@@ -61,7 +79,71 @@ static func load_library(path: String) -> Dictionary:
 				and status != GDExtensionManager.LOAD_STATUS_ALREADY_LOADED:
 			report = {"ok": false, "message": _load_status_text(status, path)}
 	_loaded[path] = report
+	if bool(report.get("ok", false)):
+		_remember_owner(path, owner)
 	return report
+
+
+static func _remember_owner(path: String, owner: String) -> void:
+	if owner.is_empty():
+		return
+	_descriptor_owner[path] = owner
+	if not _paths_by_owner.has(owner):
+		_paths_by_owner[owner] = []
+	var list: Array = _paths_by_owner[owner]
+	if not list.has(path):
+		list.append(path)
+
+
+## 卸载一个描述文件对应的库。返回 {ok, message, status}。
+##
+## 只在「确认库确实在内存里」时才调 unload；本来就没了算成功（幂等）——
+## 卸载流程不该因为「它其实已经不在」而失败。
+static func unload_library(path: String) -> Dictionary:
+	if path.strip_edges().is_empty():
+		return {"ok": false, "message": "原生库路径为空"}
+	_loaded.erase(path)
+	if not Engine.has_singleton("GDExtensionManager"):
+		return {"ok": false, "message": "当前引擎不带 GDExtensionManager"}
+	if not GDExtensionManager.is_extension_loaded(path):
+		return {"ok": true, "message": "本来就没加载", "status": GDExtensionManager.LOAD_STATUS_NOT_LOADED}
+	var status := GDExtensionManager.unload_extension(path)
+	if status != GDExtensionManager.LOAD_STATUS_OK \
+			and status != GDExtensionManager.LOAD_STATUS_NOT_LOADED:
+		return {"ok": false, "message": _load_status_text(status, path), "status": status}
+	if GDExtensionManager.is_extension_loaded(path):
+		return {"ok": false, "message": "引擎报告已卸载，但库里仍挂在 %s" % path, "status": status}
+	return {"ok": true, "message": "", "status": status}
+
+
+## 放掉某个插件名下的原生实例与加载记录。**必须先做这一步再卸库**：
+## 实例持有的是库里的代码与 RTTI，库一卸，之后任何调用都会踩空。
+## 返回放掉的实例数（诊断用，测试据此断言「确实释放了」）。
+static func forget_owner(owner: String) -> int:
+	if owner.is_empty():
+		return 0
+	var dropped := 0
+	for cls in _class_owner.keys():
+		if String(_class_owner[cls]) != owner:
+			continue
+		if _instances.has(cls):
+			_instances.erase(cls)
+			dropped += 1
+		_class_owner.erase(cls)
+	for path in (_paths_by_owner.get(owner, []) as Array).duplicate():
+		_loaded.erase(String(path))
+		_descriptor_owner.erase(String(path))
+	_paths_by_owner.erase(owner)
+	release(owner)
+	return dropped
+
+
+## 某个插件名下登记过的描述文件（已加载的与加载失败的都在里面）。
+static func descriptors_of(owner: String) -> Array[String]:
+	var out: Array[String] = []
+	for path in (_paths_by_owner.get(owner, []) as Array):
+		out.append(String(path))
+	return out
 
 
 ## 已加载的扩展里有没有同名库（`FxFoo.gdextension` / `FxFoo.dll` 都算同一个库）。
@@ -88,6 +170,9 @@ static func bind(cls: StringName, op_id: String, thread_safe: bool = true,
 	if native == null:
 		push_error("FxNative：找不到原生类 %s（算子 %s）" % [cls, op_id])
 		return Callable()
+	# 记下「这个类是谁的」：卸载该插件时要先放掉实例，再卸库。
+	if not owner.is_empty():
+		_class_owner[cls] = owner
 	return bind_object(native, op_id, thread_safe, owner)
 
 
@@ -206,11 +291,14 @@ static func loaded_libraries() -> Array[String]:
 	return out
 
 
-## 插件全量重扫 / 退出时清账。**不卸载 DLL**（做不到），只丢引用与标记。
+## 插件全量重扫 / 退出时清账。**不卸载 DLL**（由 uninstall 显式负责），只丢引用与标记。
 static func reset() -> void:
 	_instances.clear()
+	_class_owner.clear()
 	_unsafe.clear()
 	_loaded.clear()
+	_descriptor_owner.clear()
+	_paths_by_owner.clear()
 
 
 static func _load_status_text(status: int, path: String) -> String:

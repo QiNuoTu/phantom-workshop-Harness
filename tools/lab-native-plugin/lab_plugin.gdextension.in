@@ -1,0 +1,19 @@
+; 插件生命周期实验包（fx.pluginlab）。
+;
+; 它不是产品插件：只在 tools/lab-native-plugin/ 里，用 build.sh 编出来，
+; 拷进便携包的 plugins/ 下做「打包状态下能否加载 / 卸载」的实测。
+;
+; reloadable = true 是刻意的：`GDExtensionManager.unload_extension()` 本身不要求
+; 可重载，但要让「卸了再装」在同一个进程里成立，这个标记必须为真（reload 只在
+; 编辑器构建里可用，导出包里验证的是 unload → load 这条更严的路径）。
+
+[configuration]
+
+entry_symbol = "lab_plugin_library_init"
+compatibility_minimum = "4.7"
+reloadable = true
+
+[libraries]
+
+windows.debug.x86_64 = "res://plugins/fx.pluginlab/native/lab_plugin.windows.template_debug.x86_64.dll"
+windows.release.x86_64 = "res://plugins/fx.pluginlab/native/lab_plugin.windows.template_release.x86_64.dll"

@@ -22,6 +22,9 @@ const BUILTIN_ROOT := "res://plugins"
 const USER_ROOT := "user://plugins"
 const CONFIG_PATH := "user://plugins.cfg"
 const HOST_OWNER := "@host"
+## 卸载时把插件目录挪到这里（同卷 rename，秒级、可逆），而不是直接删掉。
+## 以点开头 → 扫描时整目录跳过，用户想找回就自己挪回去。
+const QUARANTINE_DIR := ".removed"
 
 static var _ensured: bool = false
 static var _loading: bool = false
@@ -146,6 +149,9 @@ static func _teardown(blocking: bool) -> bool:
 	FxRegistry.reset()
 	FxWidgetRegistry.clear()
 	FxResourceRoot.clear_roots()
+	# 图能力代理的缓存是插件工厂造的对象：不清掉，它会活过插件脚本类，
+	# 退出阶段就是一次段错误（只调过 reconcile 然后 quit 也能稳定复现）。
+	FxGraphFacade.release()
 	# 原生库留在内存里（GDExtension 不能卸载），但引用与线程安全标记必须清掉，
 	# 否则重扫之后会拿着已经失效的类名/旧标记。
 	FxNative.reset()
@@ -474,6 +480,156 @@ static func tick() -> int:
 	return done
 
 
+# ================= 卸载（外置目录） =================
+#
+# 为什么「删目录」不能算卸载原生插件：导出时 `.gdextension` 会被写进 PCK 的
+# `extension_list.cfg`，引擎在任何脚本之前就按表加载，目录删了它仍去找 DLL，
+# 启动刷一串 `dynamic library not found`。所以卸载必须由宿主来做三件事：
+#   1. 撤回 fiber（算子/面板/语言包按 LIFO 一起走）；
+#   2. 放掉原生实例，再 `GDExtensionManager.unload_extension()` 把库卸出内存；
+#   3. 把目录挪进 `.removed/` 隔离区（同卷 rename，不删数据，可手动找回）。
+# 只要库卸不下来（例如还有别处持有它的对象），整件事就回滚，绝不「删了一半」。
+
+## UI 预检：能不能卸载、不能的话为什么、有没有依赖者。只读，不改任何状态。
+static func uninstall_precheck(id: String) -> Dictionary:
+	ensure()
+	var out := {"ok": false, "message": "", "dependents": [], "native": [], "dir": ""}
+	if not _manifests.has(id):
+		out["message"] = "没有这个插件"
+		return out
+	var record: Dictionary = _manifests[id]
+	var dir := String(record["dir"])
+	out["dir"] = dir
+	var natives: Array[String] = []
+	var native_meta: Variant = record["manifest"].get("native", null)
+	if native_meta is Dictionary:
+		var library := String((native_meta as Dictionary).get("library", ""))
+		if not library.is_empty():
+			var descriptor := dir.path_join(library)
+			if FileAccess.file_exists(descriptor):
+				natives.append(descriptor)
+	out["native"] = natives
+	if not dir.is_absolute_path():
+		out["message"] = "随包插件在 PCK 里，这里只能停用，不能卸载"
+		return out
+	var dependents := dependents_of(id)
+	if not dependents.is_empty():
+		out["dependents"] = dependents
+		out["message"] = "还有 %d 个启用中的插件依赖它：%s" % [
+			dependents.size(), ", ".join(PackedStringArray(dependents))]
+		return out
+	out["ok"] = true
+	return out
+
+
+## 还启用着的、注入了本插件 provide 键的插件。卸载前必须先处理它们。
+static func dependents_of(id: String) -> Array[String]:
+	ensure()
+	var out: Array[String] = []
+	if not _manifests.has(id):
+		return out
+	var keys: Array = (_manifests[id] as Dictionary)["info"]["provide"]
+	var disabled := disabled_ids()
+	for pid in _ordered:
+		if pid == id or disabled.has(pid):
+			continue
+		var info: Dictionary = (_manifests[pid] as Dictionary)["info"]
+		for key in info["inject"]:
+			if keys.has(key) and not out.has(pid):
+				out.append(pid)
+				break
+	return out
+
+
+## 卸载一个外置插件。返回结构化报告，UI/测试都读它，不靠日志。
+##
+##   {ok, message, id, dir, quarantine, native: [...], steps: [...], released: int,
+##    retry: bool}  —— retry=true 表示「现在有帧在算」，稍后再试即可。
+static func uninstall(id: String) -> Dictionary:
+	var pre := uninstall_precheck(id)
+	var report := {
+		"ok": false, "id": id, "message": String(pre.get("message", "")),
+		"dir": String(pre.get("dir", "")), "quarantine": "",
+		"native": (pre.get("native", []) as Array).duplicate(),
+		"steps": [], "released": 0, "retry": false,
+	}
+	if not bool(pre.get("ok", false)):
+		return report
+	var record: Dictionary = _manifests[id]
+	var dir := String(record["dir"])
+	var steps: Array = report["steps"]
+
+	# 1) 撤回贡献。停用一个未停用的插件 = 一条插件的全部逆操作按 LIFO 走完。
+	if is_enabled(id) or is_active(id):
+		if not _apply_enabled_locked(id, false):
+			report["retry"] = true
+			report["message"] = "有帧正在计算（渲染闸门忙），稍后再试"
+			return report
+	steps.append("disable")
+
+	# 2) 原生实例 + 库。顺序不能反：实例持有库里的代码。
+	report["released"] = FxNative.forget_owner(id)
+	steps.append("release_instances")
+	for path in report["native"]:
+		var unloaded := FxNative.unload_library(String(path))
+		if not bool(unloaded.get("ok", false)):
+			# 库还占着：把插件装回去，保持「要么全卸、要么不动」。
+			_apply_enabled_locked(id, true)
+			report["message"] = "原生库卸不下来（%s）：%s" % [
+				String(path).get_file(), String(unloaded.get("message", "未知原因"))]
+			return report
+	steps.append("unload_native")
+
+	# 3) 目录进隔离区。rename 失败（占用 / 权限）同样回滚。
+	var root_path := String((record["root"] as Dictionary).get("path", dir.get_base_dir()))
+	var quarantine := root_path.path_join(QUARANTINE_DIR)
+	DirAccess.make_dir_recursive_absolute(quarantine)
+	var stamp := Time.get_datetime_string_from_system(false, true).replace(":", "").replace("-", "")
+	var target := quarantine.path_join("%s-%s" % [id, stamp])
+	if DirAccess.rename_absolute(dir, target) != OK \
+			or DirAccess.dir_exists_absolute(dir):
+		_apply_enabled_locked(id, true)
+		report["message"] = "插件目录挪不动（可能仍被占用）：%s" % dir
+		return report
+	steps.append("quarantine")
+	report["quarantine"] = target
+	report["ok"] = true
+	report["message"] = ""
+
+	# 4) 记一笔：重新装回来时不会被遗留的 disabled 记录挡住。
+	_forget_disabled(id)
+	# 5) 从账本里抹掉它 —— 只抹这一个插件，不拆整张表。
+	#
+	# 这里**不能**用 reload_all()：那会把所有插件的 fiber 全部拆掉再重建，
+	# 正在使用的工作台/面板与插件实例会因此错位。实测（打包态、template_release）
+	# 「重装配之后退出」还会在引擎 shutdown 段错误；卸载不该背这个风险。
+	# 撤回贡献 + 从账本移除 + 刷新目录，效果一样，代价小得多。
+	FxRegistry.remove_owner(id)
+	_manifests.erase(id)
+	_ordered.erase(id)
+	_fibers.erase(id)
+	reconcile()
+	return report
+
+
+## 从 user://plugins.cfg 的 disabled 列表里抹掉一个 id（插件都删了，别留开关）。
+static func _forget_disabled(id: String) -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(CONFIG_PATH) != OK:
+		return
+	var raw: Variant = cfg.get_value("plugins", "disabled", [])
+	if not raw is Array:
+		return
+	var list: Array = []
+	for item in raw:
+		if String(item) != id:
+			list.append(String(item))
+	if list.size() == (raw as Array).size():
+		return
+	cfg.set_value("plugins", "disabled", list)
+	cfg.save(CONFIG_PATH)
+
+
 # ================= 扫描根 =================
 
 ## 插件只有一种：目录里的 plugin.json + 源码。
@@ -550,6 +706,9 @@ static func _scan_all() -> void:
 		var dirs: Array = Array(DirAccess.get_directories_at(root_path))
 		dirs.sort()
 		for dir_name in dirs:
+			# 点开头的目录是宿主自己的记账区（`.removed` 卸载隔离等），不是插件。
+			if String(dir_name).begins_with("."):
+				continue
 			var plugin_dir := root_path.path_join(String(dir_name))
 			var manifest := _read_manifest(plugin_dir, root)
 			if manifest.is_empty():
@@ -645,6 +804,8 @@ static func _count_plugin_dirs() -> int:
 			continue
 		for dir_name in DirAccess.get_directories_at(root_path):
 			var id := String(dir_name)
+			if id.begins_with("."):
+				continue
 			if FileAccess.file_exists(root_path.path_join(id).path_join("plugin.json")):
 				ids[id] = true
 	return ids.size()
@@ -815,12 +976,19 @@ static func _activate_plugin(pid: String, scope: FxEffectScope) -> void:
 		return
 	plugin.setup(null, manifest, plugin_dir)
 	# 原生库必须赶在 native_ops() 之前加载：类没注册就绑不了。
+	# 库路径来自 plugin.json 的 native.library，指向**这个插件目录里的**描述文件；
+	# 引擎不再自动加载（导出预设把 .gdextension 排除出 PCK），所以这里就是唯一入口。
+	var native_ok := true
 	if manifest.get("native", null) is Dictionary:
 		var native_meta: Dictionary = manifest["native"]
 		var library := String(native_meta.get("library", ""))
 		if not library.is_empty():
-			var report := FxNative.load_library(plugin_dir.path_join(library))
+			var report := FxNative.load_library(plugin_dir.path_join(library), pid)
 			if not bool(report.get("ok", false)):
+				# 库缺了就是缺了：报一条归到这个插件名下的错误，然后把它的原生算子
+				# 整段跳过。继续逐个 bind 只会刷一串「找不到原生类」的 push_error，
+				# 把真正的起因埋掉。
+				native_ok = false
 				_contribute(scope, pid, "error",
 					"原生库加载失败：%s" % String(report.get("message", library)))
 	plugin.activate()
@@ -835,7 +1003,7 @@ static func _activate_plugin(pid: String, scope: FxEffectScope) -> void:
 			_contribute(scope, pid, "op", op, String(key))
 	# 原生算子与脚本算子进的是同一张 op 表：节点定义只认 op id，
 	# 所以「把某个算子换成 C++ 实现」不需要改任何 JSON 或蓝图代码。
-	for entry in plugin.native_ops():
+	for entry in (plugin.native_ops() if native_ok else []):
 		var op_id := String(entry.get("op", ""))
 		var native_op := FxNative.bind(StringName(String(entry.get("class", ""))),
 			op_id, bool(entry.get("thread_safe", true)), pid)

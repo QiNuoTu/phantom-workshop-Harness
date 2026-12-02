@@ -295,7 +295,9 @@ func _prepare_plugin_dir(path: String) -> void:
 	var note := FileAccess.open(path.path_join("放插件到这里.txt"), FileAccess.WRITE)
 	if note != null:
 		note.store_string("把当前版本插件目录整包放进本文件夹；插件本体、声明与 native/ 原生库必须属于同一插件目录。\n" +
-			"删除某个插件目录即可卸载它；删除后重启并用审计工具确认没有根 DLL 副本。\n")
+			"删除某个插件目录即可卸载它（原生插件也一样：描述文件不在 PCK 里，宿主按目录里的 plugin.json 显式加载）。\n" +
+			"更稳妥的做法：在「插件中心」里点该插件的「卸载插件」——它会先卸原生库，再把目录移入 .removed/。\n" +
+			"删除后重启，或用插件维护里的「重新扫描插件」，再用审计工具确认没有根 DLL 副本。\n")
 		note.close()
 
 func _write_relative_shortcut(path: String) -> bool:
@@ -362,8 +364,8 @@ func _write_readme(dist: String) -> void:
 		"README.md                                   使用入口与版本说明（含界面截图，图在 docs/screenshots/）\n" +
 		"LICENSE / THIRD_PARTY_NOTICES.md             代码与第三方素材许可，分发时请原样保留\n\n" +
 		"插件 DLL 只允许出现在其 plugins/<id>/native/ 所有权目录；根目录 DLL 会被审计拒绝。\n" +
-		"纯脚本插件：删掉它的 plugins/<id>/ 目录即可卸载，重启后不再出现。\n" +
-		"原生插件（带 native/ 的，如 pixels.native、fx.*-native）：descriptor 打在 PCK 里，\n" +
-		"只删目录会让引擎找不到 .gdextension；要移除请重新导出一份不含它的包，不要手删目录。\n" +
-		"替换 native/ 下的 DLL 后需要重启应用（GDExtension 会保持进程加载）。\n")
+		"卸载插件：在「插件中心」选中它 →「卸载插件」（先卸原生库，再把目录移入 plugins/.removed/，可手动找回）；\n" +
+		"也可以直接删掉 plugins/<id>/ 目录，重启后不再出现——原生插件同样适用，描述文件不在 PCK 里。\n" +
+		"删目录前请先关闭程序：Windows 会锁住已加载的 DLL，进程退出后才释放。\n" +
+		"替换 native/ 下的 DLL 后需要重启应用（运行中的库不会被换掉）。\n")
 	file.close()

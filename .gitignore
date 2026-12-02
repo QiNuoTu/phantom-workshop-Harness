@@ -137,3 +137,10 @@ plugins/fx.pixelfx-native/fx_pixelfx.gdextension.uid
 plugins/fx.contour-native/native/
 plugins/fx.contour-native/build/
 plugins/fx.contour-native/fx_contour.gdextension
+
+# === 插件生命周期实验包（tools/lab-native-plugin，不进发行包）===
+# 与产品原生插件同一套规矩：源码与脚本入库，库 / 描述 / 中间产物由 build.sh 生成。
+tools/lab-native-plugin/build/
+tools/lab-native-plugin/native/
+tools/lab-native-plugin/lab_plugin.gdextension
+tools/lab-native-plugin/lab_plugin.gdextension.uid
