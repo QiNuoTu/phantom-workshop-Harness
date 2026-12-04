@@ -116,14 +116,17 @@ func _start_check() -> void:
 		_retry.visible = true
 		_repair.visible = true
 		_copy_diagnostics.visible = true
+		# 把结论打进日志：这一屏以前只在界面里，无头跑或用户贴日志时完全看不到
+		# 为什么没进来，验收只能靠「没看到启动完成」倒推。
+		print("插件检查未通过：%d 条问题（主工作台未启动）" % failures.size())
+		for item in failures:
+			print("  ✗ [%s] %s" % [String(item.get("where", "")), String(item.get("message", ""))])
 		# 自动化入口（诊断 / 显式 --fx-continue-on-error）在无头环境里没有人能点
 		# 「重试 / 修复」，停在这一屏等于永远不结束 —— 实测一次 CI 验收卡了二十多分钟。
 		# 这两种情况把结论打到日志再照常装配；普通启动仍然停在这里等用户处理。
 		if not _continues_on_error():
 			return
-		print("插件检查未通过（无头自动化，继续装配）：%d 条问题" % failures.size())
-		for item in failures:
-			print("  ✗ [%s] %s" % [String(item.get("where", "")), String(item.get("message", ""))])
+		print("（无头自动化：继续装配，让诊断命令有机会输出）")
 	_status.text = "插件检查完成，正在进入工作台…"
 	_progress.value = 1.0
 	_detail.text = FxBoot.summary()
@@ -177,7 +180,12 @@ func _startup_failures() -> Array[Dictionary]:
 	var dependencies := FxPluginHost.dependency_report()
 	for missing in dependencies.get("missing", []):
 		var owner := String(missing.get("plugin", ""))
-		var message := "依赖供给缺失：" + String(missing.get("key", ""))
+		var key := String(missing.get("key", ""))
+		var provider := String(missing.get("provider", ""))
+		var reason := String(missing.get("reason", "missing"))
+		# 「谁没给它」要说清楚：装着但停用、和根本没装，用户要做的事不一样。
+		var message := "依赖供给缺失：%s（%s）" % [key,
+			("提供它的 %s 已停用" % provider) if reason == "disabled" else "没有任何插件提供它"]
 		failures.append({"scope": "plugin:" + owner, "where": owner, "message": message})
 	return failures
 

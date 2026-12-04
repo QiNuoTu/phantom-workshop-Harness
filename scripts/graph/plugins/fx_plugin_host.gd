@@ -404,7 +404,7 @@ static func set_enabled(id: String, enabled: bool) -> void:
 	# 要靠主线程泵（`FxRenderGate.pump_main_thread()`）推进。主线程若在此等锁，
 	# 泵就停了，工作线程永远等不到下一步 —— 两边互等，界面卡死。
 	# 拿不到就排队，下一帧再试（`tick()`），界面上表现为「慢一帧」，不是卡住。
-	if not _apply_enabled_locked(id, enabled):
+	if not _apply_toggle(id, enabled):
 		_pending_toggles.append([id, enabled])
 
 
@@ -465,7 +465,7 @@ static func tick() -> int:
 		var pair: Array = item
 		if pair.size() < 2:
 			continue
-		if _apply_enabled_locked(String(pair[0]), bool(pair[1])):
+		if _apply_toggle(String(pair[0]), bool(pair[1])):
 			done += 1
 		else:
 			_pending_toggles.append(pair)
@@ -653,6 +653,70 @@ static func _forget_disabled(id: String) -> void:
 	cfg.save(CONFIG_PATH)
 
 
+## 应用一次启停，**并连带处理依赖者**。所有运行期启停都该走这里：
+## 少了这一步，停用一个提供者会留下「启用但永远等不到」的依赖者，
+## 用户要到下次启动才在闸门里看到两条红字。
+static func _apply_toggle(id: String, enabled: bool) -> bool:
+	if not _apply_enabled_locked(id, enabled):
+		return false
+	if enabled:
+		_cascade_restore_runtime(id)
+	else:
+		_cascade_disable_runtime(id)
+	return true
+
+
+## 运行期联动：提供者刚被停用 → 连带停用它的依赖者（含传递依赖）。
+##
+## 启动期那一套（`_disable_unresolved`）只改 `info.enabled`，因为那时 fiber 还没建；
+## 运行期必须走 `_apply_enabled_locked`，否则 fiber 还在跑，插件看着「已停用」却仍占着
+## 算子与依赖，用户下次启动才看到它「又好了」。
+static func _cascade_disable_runtime(id: String) -> void:
+	var stops := dependents_of(id)
+	if stops.is_empty():
+		return
+	var keys: Array = (_manifests[id] as Dictionary)["info"]["provide"]
+	for dep in stops:
+		if not _apply_enabled_locked(dep, false):
+			_pending_toggles.append([dep, false])
+			continue
+		_set_disabled_persisted(dep, true)
+		var marker := "key:" + String(keys[0]) if not keys.is_empty() else "provider:" + id
+		_remember_auto_disabled(dep, marker)
+	# 传递依赖：dep 停了，它的依赖者也该停。
+	for dep in stops:
+		_cascade_disable_runtime(dep)
+
+
+## 运行期联动：提供者重新启用 → 把当初因为它停用而停掉的依赖者恢复。
+## 只恢复「确实被这个提供者挡住」的那些，其余留给 `_disable_unresolved` 判。
+static func _cascade_restore_runtime(id: String) -> void:
+	var map := auto_disabled_map()
+	if map.is_empty():
+		return
+	var keys: Array = (_manifests[id] as Dictionary)["info"]["provide"]
+	var restored: Array[String] = []
+	for dep in map.keys():
+		var marker := String(map[dep])
+		var hit := false
+		if marker.begins_with("key:"):
+			hit = keys.has(StringName(marker.substr(4))) or String(marker.substr(4)) in keys
+		elif marker == "provider:" + id:
+			hit = true
+		if not hit or not _manifests.has(String(dep)):
+			continue
+		if not _apply_enabled_locked(String(dep), true):
+			_pending_toggles.append([String(dep), true])
+			continue
+		_set_disabled_persisted(String(dep), false)
+		_clear_auto_disabled(String(dep))
+		restored.append(String(dep))
+	if restored.is_empty():
+		return
+	for pid in restored:
+		_cascade_restore_runtime(pid)
+
+
 ## 只写「停用名单」，不碰运行期状态（调用方负责把 fiber 处理掉）。
 static func _set_disabled_persisted(id: String, disabled: bool) -> void:
 	var cfg := ConfigFile.new()
@@ -720,7 +784,8 @@ static func _restore_auto_disabled() -> void:
 		return
 	# 记录的「提供者」有两种：插件 id（卸载时写的），或 `key:<供给键>`
 	# （缺提供者被自动停用时写的）。两种都要判「它回来了没有」。
-	var provider_of := _provider_map()
+	# 只认**启用中**的提供者：提供者装着但还被停着，恢复依赖者等于让它立刻再被停用。
+	var provider_of := _enabled_provider_map()
 	var restored: Array[String] = []
 	for dep in map.keys():
 		var marker := String(map[dep])
@@ -731,7 +796,9 @@ static func _restore_auto_disabled() -> void:
 			var k := marker.substr(4)
 			present = provider_of.has(k) or _context.has_key(k)
 		else:
-			present = _manifests.has(marker)
+			# 按插件 id 记录的（卸载时写的）：装回来还得是启用状态才算「回来了」。
+			present = _manifests.has(marker) \
+				and bool((_manifests[marker] as Dictionary)["info"].get("enabled", true))
 		if not present:
 			continue
 		_set_disabled_persisted(String(dep), false)
@@ -961,27 +1028,65 @@ static func _check_declarations() -> void:
 ## 不是装配事故：每次启动拿它刷一条 ERROR，用户删一个插件就看到一条红字，
 ## 除了噪音没有别的作用。这里把这类插件停用（持久化 + 记下缺的是哪个键），
 ## 并在装配日志里留一条 warning；提供者装回来时 `_restore_auto_disabled()` 会自动恢复。
-static func _disable_unresolved() -> void:
-	var provider_of := _provider_map()
-	var stopped: Array[String] = []
+## 供给键 → 提供它的插件，**只算启用着的插件**。
+##
+## 与 `_provider_map()` 的区别是关键：供給者「装着但被停用」和「根本没装」
+## 对依赖者是同一件事——都拿不到那个键。只认启用者，才会把依赖者一起停掉，
+## 而不是留一个「启用但永远等不到」的插件，每次启动刷一条装配错误。
+static func _enabled_provider_map() -> Dictionary:
+	var provider_of: Dictionary = {}
 	for pid in _ordered:
 		var info: Dictionary = (_manifests[pid] as Dictionary)["info"]
 		if not bool(info.get("enabled", true)):
 			continue
-		for key in info["inject"]:
-			var k := String(key)
-			# 供给者可以是插件，也可以是基座自己（core.* / 服务代理键）。
-			if provider_of.has(k) or _context.has_key(k) or k.begins_with("core."):
+		for key in info["provide"]:
+			if not provider_of.has(key):
+				provider_of[key] = pid
+	return provider_of
+
+
+## 依赖不成立的插件 → **自动停用**（warning，不是 ERROR）。
+##
+## 两件事在这里合流：
+##   1. 提供者根本没装（插件被卸载 / 目录被删）
+##   2. 提供者装着但被停用（用户自己关的，或它自己的依赖不成立）
+## 第 2 条以前漏掉了：`_provider_map()` 只看「谁声明了 provide」，不看「它是否启用」，
+## 于是 A 停用后 B 仍被当成「有人供给」，一直挂到运行期才报「依赖供给缺失」，
+## 启动闸门据此判定「主工作台未启动」——一屏红字，用户还以为包坏了。
+##
+## 停用要**迭代到不动点**：A 停 → B 停 → C 也停，一轮扫一遍是不够的。
+static func _disable_unresolved() -> void:
+	var stopped: Array[String] = []
+	# 只在开头取一次「谁声明了这个键」：循环里反复取会重复报供给键冲突。
+	var declared_by := _provider_map()
+	var passes := _ordered.size() + 1
+	for _pass in range(passes):
+		var enabled_providers := _enabled_provider_map()
+		var changed := false
+		for pid in _ordered:
+			var info: Dictionary = (_manifests[pid] as Dictionary)["info"]
+			if not bool(info.get("enabled", true)):
 				continue
-			_set_disabled_persisted(pid, true)
-			_remember_auto_disabled(pid, "key:" + k)
-			info["enabled"] = false
-			stopped.append("%s（缺 %s）" % [pid, k])
+			for key in info["inject"]:
+				var k := String(key)
+				# 供给者可以是插件，也可以是基座自己（core.* / 服务代理键）。
+				if enabled_providers.has(k) or _context.has_key(k) or k.begins_with("core."):
+					continue
+				var owner := String(declared_by.get(k, ""))
+				var why := "缺 %s" % k if owner.is_empty() else "缺 %s（%s 已停用）" % [k, owner]
+				_set_disabled_persisted(pid, true)
+				_remember_auto_disabled(pid, "key:" + k)
+				info["enabled"] = false
+				stopped.append("%s（%s）" % [pid, why])
+				changed = true
+				break
+		if not changed:
 			break
 	if stopped.is_empty():
 		return
 	FxRegistry.rebuild()
-	FxBoot.warn("插件装配", "以下插件缺提供者，已自动停用：%s" % ", ".join(PackedStringArray(stopped)))
+	FxBoot.warn("插件装配", "以下插件的依赖没就位，已自动停用：%s"
+		% ", ".join(PackedStringArray(stopped)))
 	FxBoot.step("自动停用缺依赖的插件（%d）" % stopped.size())
 
 
@@ -1073,14 +1178,26 @@ static func _activation_order() -> Array[String]:
 static func dependency_report() -> Dictionary:
 	var missing: Array[Dictionary] = []
 	var inactive: Array[String] = []
+	var declared_by := _provider_map()
 	for pid in _ordered:
 		var info: Dictionary = (_manifests[pid] as Dictionary)["info"]
 		var f: FxFiber = _fibers.get(pid)
 		if f == null or not f.active:
 			inactive.append(pid)
+			# 停用的插件不算启动问题：它本来就不打算跑。以前这里不判，于是
+			# 「用户停了一个插件，它的依赖者被连带停用」会在启动闸门里变成
+			# 两条红字加「主工作台未启动」——把用户自己的选择报成了故障。
+			if not bool(info.get("enabled", true)):
+				continue
 			for key in info["inject"]:
-				if not _context.has_key(String(key)):
-					missing.append({"plugin": pid, "key": String(key)})
+				var k := String(key)
+				if _context.has_key(k) or k.begins_with("core."):
+					continue
+				var owner := String(declared_by.get(k, ""))
+				missing.append({
+					"plugin": pid, "key": k, "provider": owner,
+					"reason": "missing" if owner.is_empty() else "disabled",
+				})
 	return {
 		"missing": missing,
 		"inactive": inactive,

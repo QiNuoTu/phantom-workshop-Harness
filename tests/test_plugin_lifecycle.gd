@@ -77,7 +77,18 @@ func _run_tests() -> void:
 	var missing_keys: Array = []
 	for item in report.get("missing", []):
 		missing_keys.append(String((item as Dictionary).get("key", "")))
-	_check(missing_keys.has("test.nowhere"), "缺失依赖被记录：%s" % str(missing_keys))
+	# 缺提供者不再算「启动问题」：orphan 会被自动停用并记下缺的是哪个键，
+	# 若还留在 missing 里，启动闸门就会因为它拦住工作台（0.3.4-rc3 就栽在这）。
+	_check(not missing_keys.has("test.nowhere"),
+		"缺提供者不算启动故障，改记在 auto_disabled：%s" % str(missing_keys))
+	_check(String(FxPluginHost.auto_disabled_map().get("life.orphan", "")) == "key:test.nowhere",
+		"orphan 被自动停用并记下缺的键（%s）" % FxPluginHost.auto_disabled_map().get("life.orphan", ""))
+	_check(not FxPluginHost.is_enabled("life.orphan"), "orphan 已停用（持久化）")
+	# 依赖环仍是硬错误：那是插件自己写错了，不替用户决定停哪个。
+	var cycle_keys: Array = []
+	for item in report.get("missing", []):
+		cycle_keys.append(String((item as Dictionary).get("key", "")))
+	_check(not cycle_keys.is_empty(), "依赖环里的插件仍作为启动问题报出：%s" % str(cycle_keys))
 
 	# ---- 账本的可逆性 ----
 	var before_menus := FxRegistry.menus.size()

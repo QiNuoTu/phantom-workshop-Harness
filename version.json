@@ -1,6 +1,6 @@
 {
-	"app": "0.3.4-rc3",
-	"kernel": "0.2.3",
+	"app": "0.3.5-rc3",
+	"kernel": "0.2.4",
 	"project_format": "0.2",
 	"channel": "rc3",
 	"_note": "四套版本号各管一件事：app=可交付产品，kernel=插件契约，plugin=各插件自己的迭代号（写在各自 plugin.json），project_format=工程文件格式。语义见 docs/版本策略.md。"
