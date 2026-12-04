@@ -52,6 +52,7 @@
 - 窗口从 1280 → 1920 → 2560 → 1280 反复缩放，不再崩溃。
 - 便携包：`PhantomWorkshop.exe` 109 197 312 B + `PhantomWorkshop.pck` 5 577 140 B，82 个插件、30 个原生库、根目录 DLL 0；审计 `ok`；成品包启动 0 条 ERROR。
 - 产物：`phantom-workshop-0.3.4-rc3-win64.zip` 291 355 934 B / 2157 文件，sha256 `2ee8d1fb692912747f2455dcc9f3b7af16ce29289c7a52f02aec37acc8dfd877`。
+- 发布页：<https://github.com/QiNuoTu/phantom-workshop-Harness/releases/tag/v0.3.4-rc3>（tag `v0.3.4-rc3`，prerelease）。
 
 ## 0.3.3-rc3：卸载连带停用、库陈旧直接拦下、删目录的承诺可复验
 
