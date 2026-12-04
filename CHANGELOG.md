@@ -50,6 +50,8 @@
 - `bash tools/run_tests.sh --jobs 4` 退出 0：66 个套件 + `bench_contour`，**4910 条断言、0 失败、0 崩溃**。新增 `test_node_degrade`（28 条）、`test_inspector_narrow`（24 条，1280/1920/2560 三档）、`test_quit_confirm`（13 条）。
 - 开窗实测（1280×720，专业工作区）：检查器 239px、紧凑排版、无横向滚动条；运行期停用一个插件后 3 个节点挂上 `⛔` 与问题条；有未保存改动时关窗弹出「退出前确认」。
 - 窗口从 1280 → 1920 → 2560 → 1280 反复缩放，不再崩溃。
+- 便携包：`PhantomWorkshop.exe` 109 197 312 B + `PhantomWorkshop.pck` 5 577 140 B，82 个插件、30 个原生库、根目录 DLL 0；审计 `ok`；成品包启动 0 条 ERROR。
+- 产物：`phantom-workshop-0.3.4-rc3-win64.zip` 291 355 934 B / 2157 文件，sha256 `2ee8d1fb692912747f2455dcc9f3b7af16ce29289c7a52f02aec37acc8dfd877`。
 
 ## 0.3.3-rc3：卸载连带停用、库陈旧直接拦下、删目录的承诺可复验
 
