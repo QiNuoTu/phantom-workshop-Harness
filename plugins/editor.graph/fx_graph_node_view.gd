@@ -10,6 +10,9 @@ extends GraphNode
 
 const PREVIEW_HEIGHT := 92
 const NODE_WIDTH := 304.0
+## 节点身上的问题在标题栏也要看得见：折叠时只剩标题，光靠正文里那条提示会漏。
+## 图标只表达「有/多重」，具体文字仍在正文那一条与悬停提示里。
+const ISSUE_ICONS := {"error": "⛔", "warn": "⚠"}
 
 var node_id: String = ""
 var def: FxNodeDef
@@ -36,6 +39,8 @@ var _scale_badge: Label
 ## 不带档位后缀的标题。折叠是节点的默认状态，那时预览（含角标）是藏起来的，
 ## 所以「这一层被降了档」必须在标题上也能看见。
 var _base_title: String = ""
+## 分辨率档后缀（×1/2 之类）：与问题标记一起拼进标题，任何一方变化都要重拼。
+var _scale_fact: String = ""
 var _bake_state: int = -1
 var _bake_frame: int = -2
 var _bake_shown: int = -2
@@ -57,21 +62,35 @@ var size_changed: Callable = Callable()
 var node_size: Vector2 = Vector2.ZERO
 var _collapse_button: Button
 var _summary_label: Label
+## 这个节点身上的问题（缺插件 / 缺算子）。空数组 = 健康。
+## 每条：{level: "error"|"warn", text: String, hint: String}
+##
+## 为什么挂在节点上而不是只写日志：插件被停用或删掉之后，节点要么整块消失、
+## 要么照旧显示却永远算不出东西。用户看到的应该是「这个节点坏了，原因是 X，
+## 建议这么做」，而不是去翻日志或猜。
+var issues: Array[Dictionary] = []
+## 用户点了问题条：把「为什么 + 怎么办」摊开给人看（编辑器接这个信号弹详情）。
+signal issues_pressed(view: Node)
 var _body_rows: Array[Dictionary] = []
 ## 收起前的尺寸：展开时还原用户拖出来的大小（没拖过就是自然高度）。
 var _expanded_size: Vector2 = Vector2.ZERO
 
 
 func setup(p_node_id: String, p_def: FxNodeDef, p_node_data: Dictionary,
-		p_store: FxDocumentStore = null, p_apply_edit: Callable = Callable()) -> void:
+		p_store: FxDocumentStore = null, p_apply_edit: Callable = Callable(),
+		p_issues: Array = []) -> void:
 	node_id = p_node_id
 	def = p_def
 	node_data = p_node_data
 	store = p_store
 	apply_edit = p_apply_edit
+	issues.clear()
+	for item in p_issues:
+		if item is Dictionary:
+			issues.append(item)
 	name = node_id
 	_base_title = "%s   %s" % [FxI18n.text(def.label), node_id]
-	title = _base_title
+	_apply_title()
 	custom_minimum_size = Vector2(NODE_WIDTH + (48.0 if def.is_output else 0.0), 0)
 	var pos: Array = p_node_data.get("pos", [0, 0])
 	position_offset = Vector2(float(pos[0]), float(pos[1]))
@@ -80,6 +99,30 @@ func setup(p_node_id: String, p_def: FxNodeDef, p_node_data: Dictionary,
 	resize_request.connect(_on_resize_request)
 
 
+## 问题等级：有 error 就是 error，否则 warn，没有就是空串。
+func _worst_level() -> String:
+	var level := ""
+	for item in issues:
+		if String((item as Dictionary).get("level", "warn")) == "error":
+			return "error"
+		level = "warn"
+	return level
+
+
+## 标题 = 问题图标 + 本名 + 分辨率后缀。三处（初始化 / 档位变化 / 问题变化）都走它，
+## 免得其中一处覆盖掉另一处。
+func _apply_title() -> void:
+	if _base_title.is_empty():
+		return
+	var marker := ""
+	var level := _worst_level()
+	if not level.is_empty():
+		marker = String(ISSUE_ICONS.get(level, "⚠")) + "  "
+	title = marker + _base_title + _scale_fact
+
+
+## 有问题就把节点边框与标题染成告警色：一眼能看到「这块现在是坏的」，
+## 不必先读文字。问题消失后会自动回到正常配色（调用方重跑 _apply_node_chrome）。
 func _apply_node_chrome() -> void:
 	if def == null:
 		return
@@ -113,8 +156,19 @@ func _apply_node_chrome() -> void:
 	selected.border_color = FxUiKit.ACCENT
 	selected.border_width_left = 3
 	add_theme_stylebox_override("titlebar_selected", selected)
-	add_theme_color_override("title_color", FxUiKit.TEXT_STRONG)
-	add_theme_color_override("title_color_selected", FxUiKit.TEXT_STRONG)
+	var level := _worst_level()
+	if not level.is_empty():
+		var alert := Color("#ED8178") if level == "error" else Color("#E8B34B")
+		bar.border_color = alert
+		bar.border_width_left = 4
+		selected.border_color = alert
+		selected.border_width_left = 4
+		add_theme_color_override("title_color", alert)
+		add_theme_color_override("title_color_selected", alert)
+	else:
+		add_theme_color_override("title_color", FxUiKit.TEXT_STRONG)
+		add_theme_color_override("title_color_selected", FxUiKit.TEXT_STRONG)
+	_apply_title()
 
 
 func _rebuild() -> void:
@@ -165,6 +219,8 @@ func _rebuild() -> void:
 		else:
 			data_outputs.append(port2)
 
+	if not issues.is_empty():
+		_add_issue_strip()
 	if not exec_in.is_empty() or not exec_out.is_empty():
 		_add_row(exec_in, exec_out)
 	# 参数与端口同 id 时只保留一行：端口贴在参数行左侧，
@@ -195,8 +251,9 @@ func _rebuild() -> void:
 			_add_row({}, port)
 	if _has_image_output(data_outputs):
 		_add_preview_row()
-	else:
+	elif issues.is_empty():
 		# 数值 / 布尔 / 向量节点也要有个地方显示结果，不然「算出来是多少」只能靠猜。
+		# 有问题的节点不摆读数区：它算不出值，摆一块空表只会让人以为「值恰好是空的」。
 		_add_value_row()
 	_add_collapse_row()
 	# 重建阶段只同步可见性：尺寸由编辑器按记录恢复，别在这里抢先重算。
@@ -345,6 +402,67 @@ func _add_row(in_port: Dictionary, out_port: Dictionary) -> void:
 		right_slots.append(slot)
 
 
+## 运行期更新问题列表（插件被停用 / 启用 / 卸载后不用整块重建工作台）。
+## 问题没变就什么都不做：每次账本变动都重搭一整行控件，会打断正在输入的控件焦点。
+func set_issues(p_issues: Array) -> void:
+	var next: Array[Dictionary] = []
+	for item in p_issues:
+		if item is Dictionary:
+			next.append(item)
+	if next == issues:
+		return
+	issues = next
+	_apply_node_chrome()
+	_rebuild()
+
+
+## 问题条：一条一行，颜色按级别；悬停给出可执行的建议。
+## 它只占一行高度、不带端口，因此不影响连线与折叠逻辑。
+func _add_issue_strip() -> void:
+	var plate := PanelContainer.new()
+	# 可以点：点一下由编辑器弹出「为什么 + 怎么办」，比自己盯着 tooltip 猜要直接。
+	plate.mouse_filter = Control.MOUSE_FILTER_STOP
+	plate.tooltip_text = "点击查看问题详情与建议"
+	plate.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventMouseButton:
+			var mb := event as InputEventMouseButton
+			if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
+				issues_pressed.emit(self)
+				accept_event()
+	)
+	var worst := "warn"
+	for item in issues:
+		if String((item as Dictionary).get("level", "warn")) == "error":
+			worst = "error"
+	var accent := Color("#ED8178") if worst == "error" else Color("#E8B34B")
+	var style := FxUiKit.panel_style(Color(accent, 0.16), Color(accent, 0.55), 4)
+	style.content_margin_left = 6
+	style.content_margin_right = 6
+	style.content_margin_top = 3
+	style.content_margin_bottom = 3
+	plate.add_theme_stylebox_override("panel", style)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 1)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	plate.add_child(box)
+	for item in issues:
+		var level := String((item as Dictionary).get("level", "warn"))
+		var color := Color("#ED8178") if level == "error" else Color("#E8B34B")
+		var label := Label.new()
+		label.text = ("⛔ " if level == "error" else "⚠ ") + String((item as Dictionary).get("text", ""))
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.add_theme_font_size_override("font_size", 10)
+		label.add_theme_color_override("font_color", color)
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var hint := String((item as Dictionary).get("hint", ""))
+		if not hint.is_empty():
+			label.tooltip_text = hint
+			label.mouse_filter = Control.MOUSE_FILTER_PASS
+		box.add_child(label)
+	add_child(plate)
+	set_slot(plate.get_index(), false, 0, Color(0, 0, 0, 0), false, 0, Color(0, 0, 0, 0))
+
+
 func _add_value_row() -> void:
 	_value_gauge = FxNodeValueGauge.new()
 	_value_gauge.name = "ValueGauge"
@@ -441,9 +559,8 @@ func _add_preview_row() -> void:
 ## 两处都要标：标题后缀（折叠时唯一可见的位置）+ 预览左上角角标（展开时更醒目）。
 ## 只做角标的话，折叠状态下用户根本看不见自己把哪一层降了档。
 func set_res_scale(scale: float) -> void:
-	var fact := "" if scale >= 0.999 else "   ×1/%d" % int(round(1.0 / scale))
-	if not _base_title.is_empty() and title != _base_title + fact:
-		title = _base_title + fact
+	_scale_fact = "" if scale >= 0.999 else "   ×1/%d" % int(round(1.0 / scale))
+	_apply_title()
 	if _scale_badge == null or not is_instance_valid(_scale_badge):
 		return
 	if scale >= 0.999:

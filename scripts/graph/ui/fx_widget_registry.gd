@@ -194,9 +194,26 @@ static func _build_vec3(ctx: Dictionary) -> Dictionary:
 	var axes_min: Array = param.get("min_xyz", [])
 	var axes_max: Array = param.get("max_xyz", [])
 	var axes_step: Array = param.get("step_xyz", [])
-	var line := HBoxContainer.new()
-	line.add_theme_constant_override("separation", 4)
-	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# 窄面板（1280×720 的检查器只有两百来像素）放不下 X/Y/Z 三个框：
+	# 三个 SpinBox 各自最小 86px，横排要 269px —— 结果就是 Y/Z 被面板右缘裁掉。
+	# 紧凑态改成两列：X/Y 一行，Z 单独一行占满。高度只多一行，读数不再被切。
+	var compact := bool(ctx.get("compact", false))
+	# 三列需要 3×86 + 间距 ≈ 268px；面板更窄就分两行（X/Y 一行、Z 一行）。
+	var avail := float(ctx.get("available_width", 0.0))
+	var columns := 3 if (not compact or avail <= 0.0 or avail >= 268.0) else 2
+	var line: Container
+	if compact and columns == 2:
+		var grid := GridContainer.new()
+		grid.columns = 2
+		grid.add_theme_constant_override("h_separation", 4)
+		grid.add_theme_constant_override("v_separation", 3)
+		grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		line = grid
+	else:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 4)
+		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		line = row
 	var spins: Array[SpinBox] = []
 	var prefixes := ["X ", "Y ", "Z "]
 	for axis in range(3):
@@ -206,6 +223,9 @@ static func _build_vec3(ctx: Dictionary) -> Dictionary:
 		var st := maxf(0.0001, float(axes_step[axis])) if axes_step.size() > axis else step
 		var spin := _spin(lo, hi, st, 0.0, prefix)
 		spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if compact and axis == 2:
+			# Z 在第二行独占两列：不然它只占左半边，看着像漏了一个框。
+			spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		line.add_child(spin)
 		spins.append(spin)
 

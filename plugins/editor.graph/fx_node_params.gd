@@ -12,6 +12,12 @@ extends RefCounted
 const LABEL_W := 64.0
 const ROW_H := 22.0
 const KEY_W := 18.0
+## 窄于这个宽度就换紧凑排版：标签独占一行、控件吃满整行。
+## 1280×720 下右侧检查器只有 ~210 px，按「标签 64 + 控件最小宽」横排必然溢出，
+## 用户只能在检查器里左右拖动 —— 那不是「参数多」，是排版没适配。
+## 窄面板的切换阈值。取 400 是因为**宽排版**最宽的一行是「标签 + 三分量三框 + 锁 + 关键帧」
+## ≈ 373px，加上左右留白，370px 的检查器仍然放不下；400 以上才真的能横着排。
+const COMPACT_W := 400.0
 
 
 var node_id: String = ""
@@ -57,6 +63,11 @@ var _live: Dictionary = {}
 ## vec3 控件的 Z 轴只在「这一层开了 3D」时可编辑 —— 关着的时候能改但不生效，
 ## 是最坏的交互（改了没反应，用户只会以为坏了）。
 var _axis_gates: Array[Dictionary] = []
+## 紧凑排版（窄面板）：标签在上、控件在下；图层那种密排行改用自动换行容器。
+var _compact := false
+## 表单可用的横向像素（由宿主面板告知）。窄面板里「几个框并排」的控件按它决定列数，
+## 不靠猜：1280 的检查器 210px、1440 的 270px，两者能放下的列数不一样。
+var _available_width := 0.0
 
 
 ## 把参数行挂到 host（GraphNode）里。attach(row, port) 由节点视图提供：
@@ -77,6 +88,7 @@ func mount(host: Control, p_node_id: String, p_def: FxNodeDef, p_data: Dictionar
 	store = p_store
 	_bound = bound
 	_fold_groups = bool(presentation.get("fold_groups", false))
+	_compact = bool(presentation.get("compact", false))
 	_current_group = ""
 	_group_rows.clear()
 	_group_buttons.clear()
@@ -131,7 +143,7 @@ func _build_all() -> void:
 
 ## 参数组标题：一行小字，左侧一条竖线暗示「下面这些属于它」。
 func _build_group_header(title_text: String) -> void:
-	var row := _new_row()
+	var row := _new_row(true)
 	row.custom_minimum_size.y = 26
 	if _fold_groups:
 		if not _group_closed.has(title_text):
@@ -182,8 +194,19 @@ func _fallback_getter(param: Dictionary) -> Callable:
 func _build_param_row(param: Dictionary) -> void:
 	var pid := String(param.get("id", ""))
 	var kind := String(param.get("kind", "float"))
-	var row := _new_row()
-	row.add_child(_make_label(param))
+	var row: Control
+	if _compact:
+		# 紧凑态必须真的竖排：HFlowContainer 会把控件挤在同一行，
+		# 标签与控件又并排了，等于没改。
+		var column := VBoxContainer.new()
+		column.add_theme_constant_override("separation", 2)
+		column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row = column
+	else:
+		row = _new_row()
+	var label := _make_label(param)
+	if not _compact:
+		row.add_child(label)
 
 	var ctx := {
 		"param": param,
@@ -196,9 +219,26 @@ func _build_param_row(param: Dictionary) -> void:
 		"dialog": func(dialog_kind: String, on_pick: Callable) -> void: _open_dialog(dialog_kind, on_pick),
 		"host": _host,
 		"fallback_get": _fallback_getter(param),
+		# 控件要知道自己在窄面板里：向量框这类「多个框并排」的控件需要换布局，
+		# 否则它会按宽面板的最小宽度撑开，把后半截顶到面板外面去。
+		"compact": _compact,
+		"available_width": _available_width,
 	}
 	var built := FxWidgetRegistry.build(kind, ctx)
 	var control: Control = built.get("control")
+	if _compact:
+		# 紧凑态：标签独占一行（含关键帧/宽高比锁这些小按钮），控件吃满下一行。
+		label.custom_minimum_size = Vector2(0, ROW_H)
+		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var head := HBoxContainer.new()
+		head.add_theme_constant_override("separation", 4)
+		head.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		head.add_child(label)
+		if _is_canvas_axis(param):
+			head.add_child(_make_aspect_lock())
+		if _can_key(kind):
+			head.add_child(_make_key_button(pid))
+		row.add_child(head)
 	if control != null:
 		control.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(control)
@@ -211,14 +251,20 @@ func _build_param_row(param: Dictionary) -> void:
 	if not axis_dep.is_empty() and axis_setter.is_valid():
 		_axis_gates.append({"set": axis_setter, "dep": axis_dep})
 
-	if _is_canvas_axis(param):
-		row.add_child(_make_aspect_lock())
-	if _can_key(kind):
-		row.add_child(_make_key_button(pid))
+	if not _compact:
+		if _is_canvas_axis(param):
+			row.add_child(_make_aspect_lock())
+		if _can_key(kind):
+			row.add_child(_make_key_button(pid))
 	_rows.append({"pid": pid, "sync": sync, "row": row, "group": _current_group,
 		"search": (pid + " " + str(param.get("label", ""))).to_lower()})
 	_place_row(row, _port_specs.get(pid, {}))
 	_refresh_keys()
+
+
+## 由宿主在 mount 前告知可用宽度（窄面板按它选列数）。
+func set_available_width(width: float) -> void:
+	_available_width = width
 
 
 ## 任何参数都能打关键帧：数值插值，文本/资源路径按 step 切换。
@@ -329,7 +375,17 @@ func _make_key_button(pid: String) -> Button:
 	return button
 
 
-func _new_row() -> HBoxContainer:
+## 行容器。默认横向；紧凑模式下退成「自动换行」容器 —— 图层那种密排行
+## （名称 / 混合 / 透明度 / X / Y / 四个小按钮）在 210 px 里横排是不可能的，
+## 换行至少还能一行放两三个，而不是逼用户左右拖。
+## `force_hbox=true` 给分组标题这类「一行一个控件」的场景用。
+func _new_row(force_hbox: bool = false) -> Control:
+	if _compact and not force_hbox:
+		var flow := HFlowContainer.new()
+		flow.add_theme_constant_override("h_separation", 4)
+		flow.add_theme_constant_override("v_separation", 3)
+		flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		return flow
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 5)
 	row.custom_minimum_size = Vector2(0, ROW_H)
@@ -337,9 +393,39 @@ func _new_row() -> HBoxContainer:
 	return row
 
 
+## 这批行「横排时最宽需要多少」。
+##
+## 用控件自己的最小宽度求和，而不是拍一个固定断点：断点带单位假设（逻辑/设备像素、
+## 字体缩放），在 2× DPI 的窗口上会判错；测量出来的值永远和真实布局同一套单位。
+## 调用方据此决定要不要换紧凑排版 —— 换完再测一次就不会再变，不会来回抖。
+func natural_width() -> float:
+	var widest := 0.0
+	for entry in placed_rows:
+		var row: Control = entry.get("row")
+		if row != null and is_instance_valid(row):
+			widest = maxf(widest, row.get_combined_minimum_size().x)
+	return widest
+
+
 ## 交给节点视图：add_child + set_slot（如果需要端口）。
+## 宿主还能不能 add_child：窗口缩放时工作区会拆掉面板再装回来，
+## 旧容器可能已经排队销毁但这一帧还在树上 —— 这时候 add_child 会踩到
+## 正在被释放的节点（实测直接段错误）。沿父链上查一次 queued_for_deletion。
+func host_usable() -> bool:
+	if _host == null or not is_instance_valid(_host):
+		return false
+	if not _host.is_inside_tree():
+		return false
+	var node: Node = _host
+	while node != null:
+		if node.is_queued_for_deletion():
+			return false
+		node = node.get_parent()
+	return true
+
+
 func _place_row(row: Control, port: Dictionary = {}) -> void:
-	if _host == null:
+	if not host_usable():
 		return
 	_host.add_child(row)
 	if _fold_groups and not _current_group.is_empty():
@@ -356,7 +442,7 @@ func _place_row(row: Control, port: Dictionary = {}) -> void:
 
 func _build_layers(_param: Dictionary) -> void:
 	var layers := _layers()
-	var head := _new_row()
+	var head := _new_row(true)
 	var title := Label.new()
 	title.text = "图层 · %d" % layers.size()
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL

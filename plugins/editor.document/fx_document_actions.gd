@@ -669,7 +669,12 @@ static func cmd_delete_selected(ctx: Dictionary) -> void:
 		ctx["shell"].status("已删除 %s" % node_id)
 
 
-static func cmd_quit(_ctx: Dictionary) -> void:
+static func cmd_quit(ctx: Dictionary) -> void:
+	# 走外壳的退出确认：有未保存改动时先问，而不是直接 quit。
+	var shell: Variant = ctx.get("shell")
+	if shell != null and shell.has_method("request_quit"):
+		shell.call("request_quit")
+		return
 	var tree := Engine.get_main_loop() as SceneTree
 	if tree != null:
 		tree.quit()

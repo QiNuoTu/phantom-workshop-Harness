@@ -39,7 +39,7 @@ static func preset(mode: String) -> Dictionary:
 			library = group("library", ["editor.document", "fx.gallery"])
 			main = split("main", "h", 0.72, split("canvas", "v", 0.70, preview, graph), inspector)
 		"professional":
-			main = split("main", "h", 0.78, split("canvas", "h", 0.58, graph, preview), inspector)
+			main = split("main", "h", 0.75, split("canvas", "h", 0.58, graph, preview), inspector)
 		"layer":
 			library = group("library", ["fx.gallery", "editor.document"])
 			var layers := group("layers", ["fx.pixelcomp.stage"])

@@ -50,7 +50,7 @@ if [ ! -x "$GODOT" ] && ! command -v "$GODOT" >/dev/null 2>&1; then
   exit 2
 fi
 
-SUITES=(test_kernel test_graph_core test_editor_ui test_plugins test_plugin_uninstall test_pixelfx test_text \
+SUITES=(test_kernel test_graph_core test_editor_ui test_plugins test_plugin_uninstall test_node_degrade test_inspector_narrow test_quit_confirm test_pixelfx test_text \
         test_math_flow test_plugin_lifecycle test_shell_ui test_interactions \
         test_platform test_io test_project test_architecture test_cache_trace test_preview_roots \
         test_core_compile test_res_scale test_pixel_parallel test_pixel_native \

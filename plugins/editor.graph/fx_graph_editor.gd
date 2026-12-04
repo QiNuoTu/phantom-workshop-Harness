@@ -837,6 +837,157 @@ func _apply_node_size(view: FxGraphNodeView, value: Vector2) -> void:
 		view.size = value
 
 
+## 缺失节点用的占位定义：有 id/label、没有端口与参数。
+## 用真 FxNodeDef 而不是另造一种视图，是为了让选中/删除/保存这些既有路径照常工作。
+static func missing_def(type_id: String) -> FxNodeDef:
+	var d := FxNodeDef.new()
+	d.id = StringName(type_id)
+	d.label = type_id
+	d.category = "缺失"
+	d.description = "节点定义没有装配：提供它的插件被停用或未安装"
+	return d
+
+
+## 一个节点该挂什么问题。纯函数：不建界面就能断言，UI 只负责把结果画出来。
+##
+## 判定只用两件事：定义里的 op 有没有被注册、定义本身是不是占位。
+## 「谁提供的」取自 `def.owner_plugin`（FxCatalog 按账本反查填好的），
+## 所以建议能点名到具体插件，而不是让用户自己猜。
+## 插件当前处在什么状态：用于把「算子没实现」翻译成可执行的建议。
+##   "missing"  账本里没有它（目录被删 / 从没装过）
+##   "disabled" 装着但被停用
+##   "waiting"  启用着但没激活（自己的依赖没满足）
+##   "active"   启用且激活（那 op 缺失就是库或注册的问题）
+static func plugin_state(owner: String) -> String:
+	if owner.is_empty():
+		return ""
+	if not FxPluginHost.is_known(owner):
+		return "missing"
+	if not FxPluginHost.is_enabled(owner):
+		return "disabled"
+	if not FxPluginHost.is_active(owner):
+		return "waiting"
+	return "active"
+
+
+static func node_issues(def: FxNodeDef, op_available: bool = true,
+		state: String = "") -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if def == null:
+		return out
+	if String(def.op).is_empty():
+		# 占位定义（定义缺失）自己就是问题，由 missing_def 的场景补一条。
+		if def.category == "缺失":
+			out.append({
+				"level": "error",
+				"text": "节点定义缺失：%s" % String(def.id),
+				"hint": "提供这个节点的插件没有装配（可能被停用或卸载）。到插件中心启用对应插件，"
+					+ "或把插件目录放回后执行「重新扫描插件」；这个节点本身可以照常移动、删除。",
+			})
+		return out
+	if op_available:
+		return out
+	var owner := String(def.owner_plugin)
+	var where := ("插件 %s" % owner) if not owner.is_empty() else "对应插件"
+	# 建议按状态给具体动作，不说「可能被停用或卸载」这种要用户自己猜的话。
+	var reason := ""
+	var advice := ""
+	match state:
+		"missing":
+			reason = "%s 未安装（目录被删或从未装过）" % where
+			advice = "把插件目录放回 plugins/，再用「插件 → 重新扫描插件」；也可以到插件中心看看还缺哪些供给键。"
+		"disabled":
+			reason = "%s 已停用" % where
+			advice = "到插件中心选中它并点「启用」；启用后这个节点会立刻恢复，不用重开工程。"
+		"waiting":
+			reason = "%s 没激活（它自己的依赖没满足）" % where
+			advice = "到插件中心看它的「依赖」一栏，先把上游插件启用；它激活后这个算子就回来了。"
+		"active":
+			reason = "%s 已启用，但算子没有注册" % where
+			advice = "多半是原生库没加载成功：看启动日志里那条「原生库加载失败」，把 native/ 里的库补回来或重装插件。"
+		_:
+			reason = "%s 可能被停用或卸载" % where
+			advice = "到插件中心启用 %s；若它已被卸载，把插件目录放回后执行「重新扫描插件」。" % where
+	out.append({
+		"level": "error",
+		"text": "算子未实现：%s" % String(def.op),
+		"hint": "%s。%s" % [reason, advice],
+	})
+	return out
+
+
+## 就地把每个节点的问题标记刷新一遍。
+##
+## 判定与首次构建完全同源（node_issues + plugin_state），所以「启用插件后标记消失」
+## 和「停用后标记出现」是同一套逻辑的两次调用，不是两份可能走偏的规则。
+func _refresh_node_health() -> void:
+	if graph == null:
+		return
+	var def_gone := false
+	for id in node_views.keys():
+		var view: FxGraphNodeView = node_views.get(id)
+		if view == null or not is_instance_valid(view):
+			continue
+		var data := FxGraphFacade.access().doc_node(doc, id)
+		if data.is_empty():
+			continue
+		var def: FxNodeDef = FxGraphFacade.access().catalog_def(String(data.get("type", "")))
+		if def == null:
+			# 定义整个没了（插件被卸载）：占位定义的结构和真定义不同，只能重建。
+			def_gone = true
+			continue
+		var op_ok := String(def.op).is_empty() or FxRegistry.ops.has(String(def.op))
+		view.set_issues(node_issues(def, op_ok, plugin_state(String(def.owner_plugin))))
+	if def_gone:
+		_schedule_rebuild()
+		return
+	# 有问题的节点再多给一句：画布上看得出「坏了」，但看不出「怎么修」。
+	var broken := 0
+	for id in node_views.keys():
+		var v: FxGraphNodeView = node_views.get(id)
+		if v != null and is_instance_valid(v) and not v.issues.is_empty():
+			broken += 1
+	if broken > 0 and shell != null:
+		shell.status("有 %d 个节点因插件未就绪而算不出结果：点节点上的提示条看原因与建议" % broken)
+
+
+## 点节点上的问题条：把「为什么 + 怎么办」摊开，并给出直达入口。
+func _on_node_issues_pressed(view: Node) -> void:
+	if view == null or not is_instance_valid(view):
+		return
+	var lines: Array[String] = []
+	var hint := ""
+	for item in (view as FxGraphNodeView).issues:
+		var level := String((item as Dictionary).get("level", "warn"))
+		lines.append("%s %s" % [("⛔" if level == "error" else "⚠"), String((item as Dictionary).get("text", ""))])
+		var h := String((item as Dictionary).get("hint", ""))
+		if not h.is_empty():
+			lines.append("    建议：" + h)
+			if hint.is_empty():
+				hint = h
+	if lines.is_empty():
+		return
+	var dialog := AcceptDialog.new()
+	dialog.title = "节点 %s · 需要处理" % String((view as FxGraphNodeView).node_id)
+	dialog.dialog_text = "\n".join(PackedStringArray(lines))
+	dialog.ok_button_text = "知道了"
+	if shell != null:
+		dialog.add_button("打开插件中心", true, "hub")
+		dialog.add_button("重新扫描插件", true, "rescan")
+		dialog.custom_action.connect(func(action: StringName) -> void:
+			if String(action) == "hub":
+				shell.run_command("plugins.hub.open")
+			elif String(action) == "rescan":
+				shell.run_command("plugins.rescan")
+			if is_instance_valid(dialog):
+				dialog.queue_free()
+		)
+	add_child(dialog)
+	FxUiKit.style_window(dialog)
+	FxUiKit.one_shot(dialog)
+	FxUiKit.popup_later(dialog, "popup_centered", [Vector2i(460, 0)])
+
+
 func _schedule_rebuild() -> void:
 	if _rebuild_pending:
 		return
@@ -860,18 +1011,27 @@ func _rebuild_graph() -> void:
 
 	for item in doc.get("nodes", []):
 		var node_data: Dictionary = item
-		var def := FxGraphFacade.access().catalog_def(node_data.get("type", ""))
+		var type_id := String(node_data.get("type", ""))
+		var def := FxGraphFacade.access().catalog_def(type_id)
+		# 定义缺失不再「悄悄跳过」：节点留在画布上，挂一条错误并给出建议。
+		# 从前这里 continue，插件一停用整块节点就消失，用户只看到「图少了一块」，
+		# 既不知道为什么，也不知道该去把哪个插件装回来。
 		if def == null:
-			push_warning("未知节点类型：%s" % String(node_data.get("type", "")))
-			continue
+			def = missing_def(type_id)
+			push_warning("未知节点类型：%s（已按缺失节点占位显示）" % type_id)
+		var op_available := true
+		if String(def.op) != "":
+			op_available = FxRegistry.ops.has(String(def.op))
+		var issues := node_issues(def, op_available, plugin_state(String(def.owner_plugin)))
 		var view := FxGraphNodeView.new()
 		view.setup(String(node_data.get("id", "")), def, node_data, store,
-			Callable(self, "_apply_param_edit"))
+			Callable(self, "_apply_param_edit"), issues)
 		var key := String(node_data.get("id", ""))
 		view.set_collapsed(bool(_collapsed_nodes.get(key, _default_collapsed())))
 		view.collapse_changed = Callable(self, "_on_collapse_changed")
 		view.size_changed = Callable(self, "_on_node_size_changed")
 		view.gui_input.connect(_on_node_gui_input.bind(view))
+		view.issues_pressed.connect(_on_node_issues_pressed)
 		graph.add_child(view)
 		var pos: Array = node_data.get("pos", [0, 0])
 		view.position_offset = Vector2(float(pos[0]), float(pos[1]))
@@ -2018,7 +2178,16 @@ func _on_playback_changed(playing: bool) -> void:
 	_flush_previews()
 
 
+## 上一次刷新节点健康度时账本的 revision。插件启停 / 卸载都会让它加一。
+var _seen_registry_revision := -1
+
+
 func _process(_delta: float) -> void:
+	# 插件被停用 / 启用 / 卸载 → 节点上的「坏了」标记要立刻跟着变。
+	# 只更新问题条与标题角标，不整块重建画布（重建会打断拖动与选中）。
+	if FxRegistry.revision != _seen_registry_revision:
+		_seen_registry_revision = FxRegistry.revision
+		_refresh_node_health.call_deferred()
 	var now := Time.get_ticks_msec()
 	if _live_frozen:
 		# 播放期只刷缩略图（参数值仍然冻结）。

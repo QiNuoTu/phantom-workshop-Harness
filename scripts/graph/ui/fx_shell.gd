@@ -99,6 +99,11 @@ func _ready() -> void:
 	var app_window := get_window()
 	if app_window != null:
 		_fit_startup_window()
+		# 系统级关闭（Alt+F4 / 任务栏右键关闭）必须和标题栏的 × 走同一条确认，
+		# 否则「有关闭确认」只对鼠标点 × 生效，键盘一按照样丢工程。
+		get_tree().auto_accept_quit = false
+		if not app_window.close_requested.is_connected(close_window_requested):
+			app_window.close_requested.connect(close_window_requested)
 	# 自绘标题栏：去掉系统边框，窗口拖动/缩放/最大化由外壳自己处理。
 	if FxWindowFrame.window_available():
 		DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, true)
@@ -621,9 +626,9 @@ func _build_title_bar() -> void:
 		row.add_child(_max_button)
 		var close := _window_button("res://assets/icon-close.svg", FxI18n.text("关闭"))
 		close.add_theme_color_override("icon_hover_color", FxUiKit.DANGER)
-		close.pressed.connect(func() -> void:
-			get_tree().quit()
-		)
+		# 必须走确认：这里直接 quit() 会让「有未保存改动要问一句」对最常用的
+		# 那个 × 完全失效 —— 鼠标一点，工程就没了。
+		close.pressed.connect(close_window_requested)
 		row.add_child(close)
 	_sync_max_button()
 
@@ -714,9 +719,97 @@ func _popup_shell_window_menu() -> void:
 	menu.popup()
 
 
-## 关主窗口：先让插件有机会拦（未保存提示），再退出。
+## 关主窗口：有未保存改动就先问，别让「点了 ×」等于「丢弃工程」。
+##
+## 三种入口走同一条路：标题栏的 ×、文件菜单的「退出」、系统的 Alt+F4/关闭请求。
+## 判定只看文档服务提供的 `has_unsaved_changes()` —— 基座不认识「工程」长什么样，
+## 那是插件的事；没装文档插件就按「没有未保存内容」处理。
 func close_window_requested() -> void:
+	request_quit()
+
+
+## 外部（命令 / 菜单 / 窗口事件）统一入口。
+func request_quit() -> void:
+	if _quit_dialog != null and is_instance_valid(_quit_dialog):
+		_quit_dialog.grab_focus()
+		return
+	var doc: Variant = services.get("document")
+	if not needs_quit_confirmation(doc):
+		quit_now()
+		return
+	_show_quit_confirm(doc)
+
+
+func quit_now() -> void:
 	get_tree().quit()
+
+
+## 退出前要不要问？纯函数，便于不建窗口就断言。
+## 只认文档服务的 `has_unsaved_changes()`：基座不认识「工程」长什么样。
+static func needs_quit_confirmation(doc: Variant) -> bool:
+	if doc == null or not (doc is Object) or not doc.has_method("has_unsaved_changes"):
+		return false
+	return bool(doc.call("has_unsaved_changes"))
+
+
+## 退出确认：保存并退出 / 不保存退出 / 取消。
+##
+## 「保存并退出」不假设保存一定成功：未命名工程会弹另存为对话框，那一步需要用户
+## 输入，此时**不**退出——保存完成后用户再按一次 × 就行。假装保存成功然后退出，
+## 才是真正会丢工程的那条路。
+func _show_quit_confirm(doc: Variant) -> void:
+	var where := ""
+	if doc.has_method("save_state_text"):
+		where = String(doc.call("save_state_text"))
+	var dialog := ConfirmationDialog.new()
+	dialog.title = "退出前确认"
+	dialog.dialog_text = "工程有未保存的改动%s。\n\n退出会丢掉这些改动；需要的话先保存。" % (
+		"：" + where if not where.is_empty() else "")
+	dialog.ok_button_text = "保存并退出"
+	dialog.cancel_button_text = "取消"
+	dialog.add_button("不保存直接退出", true, "discard")
+	dialog.custom_action.connect(func(action: StringName) -> void:
+		if String(action) != "discard":
+			return
+		_close_quit_dialog()
+		quit_now()
+	)
+	dialog.confirmed.connect(func() -> void:
+		if doc != null and doc.has_method("save"):
+			doc.call("save")
+		var still_dirty: bool = doc != null and doc.has_method("has_unsaved_changes") \
+			and bool(doc.call("has_unsaved_changes"))
+		if not still_dirty:
+			_close_quit_dialog()
+			quit_now()
+			return
+		# 保存没完成（未命名工程会弹另存为）：**留着这个对话框**并说明原因，
+		# 而不是把它藏起来。藏起来的话 _quit_dialog 还活着，再点 × 只会去
+		# focus 一个看不见的窗口，表现就是「关不掉了」。
+		dialog.set_meta("fx_keep_open", true)
+		dialog.dialog_text = "还没保存完（未命名工程需要先选保存位置）。\n\n保存完成后可以再关一次窗口。"
+		status("先完成保存，再退出（工程仍有未保存的改动）")
+	)
+	add_child(dialog)
+	_quit_dialog = dialog
+	# 和其它对话框同一套外观：不加这句就是一块没主题的裸窗口（字小、按钮挤）。
+	FxUiKit.style_window(dialog)
+	# 取消 / Esc / 右上角关闭都走「销毁」，tree_exited 里把引用清掉；
+	# 否则取消之后 _quit_dialog 仍指向一个隐藏窗口，下次点 × 会卡在 grab_focus。
+	FxUiKit.one_shot(dialog)
+	FxUiKit.popup_later(dialog, "popup_centered", [Vector2i(460, 0)])
+	dialog.tree_exited.connect(func() -> void:
+		if _quit_dialog == dialog:
+			_quit_dialog = null
+	)
+
+
+## 关掉退出确认框并放开引用（「保存并退出」「不保存直接退出」都从这里走）。
+func _close_quit_dialog() -> void:
+	var dialog := _quit_dialog
+	_quit_dialog = null
+	if dialog != null and is_instance_valid(dialog):
+		dialog.queue_free()
 
 
 func toggle_window_maximize() -> void:
@@ -1875,6 +1968,9 @@ func _safe_stem() -> String:
 
 
 # ================= 文档启动 =================
+
+var _quit_dialog: ConfirmationDialog = null
+
 
 func _boot_document() -> void:
 	var actions: Variant = services.get("document")

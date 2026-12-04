@@ -1,7 +1,7 @@
 {
 	"id": "editor.graph",
 	"name": "蓝图",
-	"version": "0.3.1",
+	"version": "0.3.2",
 	"contract": ">=0.2.0 <0.3.0",
 	"description": "节点画布、连线、内联参数与节点预览",
 	"script": "plugin.gd",

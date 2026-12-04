@@ -1,7 +1,7 @@
 {
 	"id": "editor.workspaces",
 	"name": "专业工作区",
-	"version": "1.1.0",
+	"version": "1.1.1",
 	"contract": ">=0.2.0 <0.3.0",
 	"description": "五种制作模式、自由分割停靠、标签合并与独立布局存储",
 	"script": "plugin.gd",

@@ -10,7 +10,7 @@
 
 - 应用 0.3.3-rc3 · 内核契约 0.2.3 · 工程格式 0.2 · rc3 渠道，详见 [version.json](version.json)。工程只接受 schema 2，不提供旧格式转换。
 - 全量回归：`bash tools/run_tests.sh` 退出 0，62 个 test 套件 + `bench_contour`，**4801 条断言、0 失败、0 崩溃**；标准测试图为 320 节点、273 连线、22 分组，72/72 预览、205/205 节点类型。
-- Windows DX12 / RTX 3060 开窗截图覆盖五种工作区 × 四种分辨率（1280×720 / 1440×900 / 1920×1080 / 2560×1440，共 20 张）并逐张核对；1920 及以上四套布局正常，**1280×720 专业工作区的共享检查器偏窄**、改参数需要横向滚动（已知问题）。截图脚本为 [tests/_shots_resolutions.gd](tests/_shots_resolutions.gd)。
+- Windows DX12 / RTX 3060 开窗截图覆盖五种工作区 × 四种分辨率（1280×720 / 1440×900 / 1920×1080 / 2560×1440，共 20 张）并逐张核对；1920 及以上四套布局正常，1280×720 专业工作区的共享检查器**已做窄宽适配**（239 px、紧凑排版、无横向滚动）。截图脚本为 [tests/_shots_resolutions.gd](tests/_shots_resolutions.gd)。
 - 此前受文件元数据策略阻挡的两份清单 [fx.keying](plugins/fx.keying/plugin.json) 与 [pixels.native](plugins/pixels.native/plugin.json) 都是 `>=0.2.0 <0.3.0`；`tools/audit_project.py` 报 82/82 插件在区间内，未再出现 METADATA_UNSUPPORTED。
 
 ## 界面
