@@ -18,7 +18,7 @@ set -uo pipefail
 
 SRC="${1:-../dist}"
 shift || true
-MODE="$1"
+MODE="${1:-}"
 PROFILE="${2:-}"
 SRC="$(cd "${SRC}" 2>/dev/null && pwd)" || { echo "找不到发布目录：${SRC}" >&2; exit 2; }
 EXE="PhantomWorkshop.exe"
