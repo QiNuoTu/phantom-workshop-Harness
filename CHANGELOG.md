@@ -55,7 +55,7 @@
 - `bash tools/run_tests.sh --jobs 4` 退出 0：**67 个套件 + `bench_contour`，4930 条断言、0 失败、0 崩溃**。新增 `test_plugin_dependencies`（17 条，覆盖单级 / 传递 / 恢复 / 依赖报告口径）；`test_plugin_lifecycle` 的「缺失依赖」断言按新口径改写（缺提供者不再算启动故障）。
 - 成品包启动（新增 `tools/verify_portable_boot.sh`）：干净配置 → 工作台启动、插件检查 122 步、0 问题；**本机真实配置**（5 个停用插件）→ 工作台启动、117 步、0 问题、1 条「已自动停用」提示。同一个脚本拿 0.3.4-rc3 的包跑会红在「启动流程没走完」，判据有效。
 - 便携包：`PhantomWorkshop.exe` 109 197 312 B + `PhantomWorkshop.pck` 5 579 444 B；审计 `ok`、根 DLL 0。
-- 产物：`phantom-workshop-0.3.5-rc3-win64.zip` 291 357 730 B / 2157 文件，sha256 `020b82a9019897012e296e4d57b3ca488306673d8f412cf224f304462abe0543`（GitHub 侧摘要已核对一致）。
+- 产物：`phantom-workshop-0.3.5-rc3-win64.zip`（2157 个文件；大小与 sha256 见发布页，GitHub 侧摘要已核对一致——写进这里会和「包内文档是快照」自相矛盾）。
 - 发布页：<https://github.com/QiNuoTu/phantom-workshop-Harness/releases/tag/v0.3.5-rc3>；0.3.4-rc3 已加更正横幅指向本版。
 
 ## 0.3.4-rc3：坏掉的节点自己会说、窄屏检查器不再横着拖、关窗先问一句
