@@ -54,6 +54,7 @@
 
 - `bash tools/run_tests.sh --jobs 4` 退出 0：**67 个套件 + `bench_contour`，4930 条断言、0 失败、0 崩溃**。新增 `test_plugin_dependencies`（17 条，覆盖单级 / 传递 / 恢复 / 依赖报告口径）；`test_plugin_lifecycle` 的「缺失依赖」断言按新口径改写（缺提供者不再算启动故障）。
 - 成品包启动（新增 `tools/verify_portable_boot.sh`）：干净配置 → 工作台启动、插件检查 122 步、0 问题；**本机真实配置**（5 个停用插件）→ 工作台启动、117 步、0 问题、1 条「已自动停用」提示。同一个脚本拿 0.3.4-rc3 的包跑会红在「启动流程没走完」，判据有效。
+- **发版验收加了一条 `--all-enabled`**：额外要求「一条 `已自动停用` 都没有」，也就是 82 个插件全部装载、依赖全部就位。本机先把早前调试留下的 5 条停用记录清空（`disabled=[]`）后复验：插件检查 122 步、诊断里 `inactive/missing/cycles` 全为 0、四工作区面板与预览都正常渲染。
 - 便携包：`PhantomWorkshop.exe` 109 197 312 B + `PhantomWorkshop.pck` 5 579 444 B；审计 `ok`、根 DLL 0。
 - 产物：`phantom-workshop-0.3.5-rc3-win64.zip`（2157 个文件；大小与 sha256 见发布页，GitHub 侧摘要已核对一致——写进这里会和「包内文档是快照」自相矛盾）。
 - 发布页：<https://github.com/QiNuoTu/phantom-workshop-Harness/releases/tag/v0.3.5-rc3>；0.3.4-rc3 已加更正横幅指向本版。
